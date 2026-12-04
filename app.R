@@ -697,7 +697,7 @@ server <- function(input, output, session) {
       ),
 
       if (has_permission(store, "Settings Access")) tagList(
-        div(class = "nav-section-label", "SYSTEM"),
+        div(class = "nav-section-label", "ADMIN"),
         nav_button("go_settings", "Settings", "settings", page, "ST"),
         if (has_permission(store, "Manage Users") || has_permission(store, "Manage Data & Backup")) nav_button("go_system", "System", "system", page, "SY")
       ),

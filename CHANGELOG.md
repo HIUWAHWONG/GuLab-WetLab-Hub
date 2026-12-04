@@ -1,5 +1,9 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.4.39 (2026-12-04)
+- Sidebar: the SYSTEM group is now called ADMIN, so it no longer shares its name with the System page.
+- Includes v1.4.38 to v1.4.23.
+
 ## v1.4.38 (2026-12-04)
 - New sidebar page System, next to Settings: Audit log, Update (GitHub / package, Roll back) and Update history moved here from the Settings tabs.
 - Includes v1.4.37 to v1.4.23.
