@@ -25,7 +25,7 @@ af_add_column <- function(display, df) { if (!nrow(display) || !"Item ID" %in% n
   display[, c(names(display)[seq_len(pos)][names(display)[seq_len(pos)] != "Alarm"], "Alarm", setdiff(names(display)[-seq_len(pos)], "Alarm")), drop = FALSE] }
 af_blank <- function() list(name = "", brand = "", tag = "", serial = "", building = "@@site_building@@", room = "", department = "@@site_department@@", pi = "@@site_pi@@", emergency_power = "Yes", setpoint = "", type = "", node = "", input = "",
   form_by = "", form_ext = "", form_date = format(Sys.Date()), source = "",
-  contacts = @@@alarm_contacts_blank@@@)
+  contacts = site_cfg("alarm_contacts_blank", list()))
 af_get <- function(key) { v <- af_all()[[key]] %||% list(); r <- utils::modifyList(af_blank(), v[setdiff(names(v), "contacts")], keep.null = FALSE); if (length(v$contacts)) r$contacts <- v$contacts; r }
 af_save <- function(key, rec) { all <- af_all(); all[[key]] <- rec; dir.create(dirname(af_store_path()), recursive = TRUE, showWarnings = FALSE); writeLines(jsonlite::toJSON(all, auto_unbox = TRUE, pretty = TRUE), af_store_path(), useBytes = TRUE); invisible(TRUE) }
 af_delete <- function(key) { all <- af_all(); all[[key]] <- NULL; writeLines(jsonlite::toJSON(all, auto_unbox = TRUE, pretty = TRUE), af_store_path(), useBytes = TRUE) }

@@ -199,7 +199,7 @@ ln2_ident_fields <- list(
   list(k = "department", l = "Department"), list(k = "pi", l = "Lab PI"), list(k = "emergency_power", l = "Emergency power"), list(k = "setpoint", l = "Temp. setpoint (C)"), list(k = "level_alarm", l = "Level alarms"),
   list(k = "monitor", l = "Monitor"), list(k = "monitor_node", l = "Monitor node"), list(k = "monitor_tag", l = "Monitor COH tag"), list(k = "sensor", l = "Wireless sensor"),
   list(k = "pm_due", l = "Preventive maintenance due"), list(k = "form_by", l = "Alarm form prepared by"), list(k = "form_ext", l = "COH extension"), list(k = "form_date", l = "Form date"))
-ln2_ident_seeds <- @@@ln2_ident_seeds@@@
+ln2_ident_seeds <- site_cfg("ln2_ident_seeds", list())
 ln2_photo_dir <- function() file.path(ln2_dir(), "photos")
 ln2_photo_cols <- c("Tank", "File", "Caption", "Date", "By")
 ln2_photo_read <- function() {
