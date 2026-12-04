@@ -135,6 +135,17 @@ gulab_github_download <- function() {
   f
 }
 
+# Startup check: is a newer version published on GitHub? Cached for 6 hours per program run; any network problem just means "no notice".
+.gulab_update_cache <- new.env(parent = emptyenv())
+gulab_update_available <- function() {
+  now <- as.numeric(Sys.time())
+  if (!is.null(.gulab_update_cache$when) && now - .gulab_update_cache$when < 6 * 3600) return(.gulab_update_cache$ver)
+  old <- options(timeout = 5); on.exit(options(old), add = TRUE)
+  v <- tryCatch({ lat <- gulab_github_latest()$version; if (gulab_version_newer(lat, gulab_current_version())) lat else NULL }, error = function(e) NULL)
+  .gulab_update_cache$when <- now; .gulab_update_cache$ver <- v
+  v
+}
+
 gulab_upgrade_ui <- function(ns) {
   shiny::tagList(
     shiny::tags$head(shiny::tags$link(rel = "stylesheet", href = "protocols.css"), shiny::tags$script(shiny::HTML("Shiny.addCustomMessageHandler('gulab_restart',function(m){var o=document.createElement('div');o.style.cssText='position:fixed;inset:0;background:rgba(15,23,42,.82);color:#fff;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;font:16px sans-serif;text-align:center';o.innerHTML='<div style=\"font-size:20px;font-weight:700;margin-bottom:8px\">Updated to '+m.version+'</div><div>Restarting GuLab... this page reloads by itself.</div>';document.body.appendChild(o);var t=0;setTimeout(function poll(){fetch('./',{cache:'no-store'}).then(function(r){if(r.ok&&t>0)location.reload();else{t++;t++;if(t==16){o.lastChild.innerHTML='Still restarting... If this page does not come back in a minute, double-click <b>START_HERE_GuLab_Inventory.bat</b> on the server computer. (Details: logs\\\\restart.log)';}setTimeout(poll,2500);}}).catch(function(){t++;setTimeout(poll,2500);});},9000);});"))),

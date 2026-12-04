@@ -7,7 +7,7 @@ docs/alarm_seed/
 docs/namelib_seed/
 docs/protocol_seed/
 docs/tank_seed/
-site_config.R
+/site_config.R
 *.log
 *.rds
 .Rhistory

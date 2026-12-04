@@ -1,5 +1,9 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.4.37 (2026-12-04)
+- Fix: v1.4.36 did not start after installing (R/site_config.R was missing from the package). Now included.
+- Includes v1.4.36 to v1.4.23.
+
 ## v1.4.36 (2026-12-04)
 - Settings > System > Update: new "Update from GitHub" button - checks the public repository for a newer released version, installs it and restarts, with the usual Roll back. Lab data never leaves this PC.
 - The program code no longer contains anything specific to one institution (ERP host, network share, contacts, phone numbers, tank identity cards). These live in the lab PC's own data/system/site_config.R; docs/site_config.example.R shows the format.
