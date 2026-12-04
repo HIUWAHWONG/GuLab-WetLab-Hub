@@ -24,6 +24,7 @@ echo.
 echo   VERSIONS
 echo     6   Release a new version   version number, update history, Git
 echo     7   Save a checkpoint       Git snapshot, no version change
+echo     E   Roll back            emergency: put back the version before the last update
 echo.
 echo   SETUP ON THIS PC  (run again after moving or renaming the folder)
 echo     8   Keep GuLab running   auto-start, watchdog, daily backup, no sleep
@@ -36,8 +37,9 @@ echo     C   Open the app folder
 echo     D   Folder links         let the Open folder button work on this PC
 echo     0   Exit
 echo.
-choice /c 123456789ABCD0 /n /m "Choose: "
-if errorlevel 14 goto done
+choice /c 123456789ABCDE0 /n /m "Choose: "
+if errorlevel 15 goto done
+if errorlevel 14 goto rollback
 if errorlevel 13 goto folderlinks
 if errorlevel 12 goto folder
 if errorlevel 11 goto address
@@ -195,6 +197,10 @@ goto menu
 :folderlinks
 call "%APP%\tools\Enable_Folder_Links.bat"
 goto back
+
+:rollback
+call "%APP%\GuLab_Rollback.bat"
+goto menu
 
 :done
 endlocal

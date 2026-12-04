@@ -2,6 +2,7 @@
 
 ## v1.4.37 (2026-12-04)
 - Fix: v1.4.36 did not start after installing (R/site_config.R was missing from the package). Now included.
+- Administrator menu: new option E, Roll back. It puts back the program files saved before the last update and starts GuLab again, even when GuLab will not start. Also available as GuLab_Rollback.bat (double-click).
 - Includes v1.4.36 to v1.4.23.
 
 ## v1.4.36 (2026-12-04)
