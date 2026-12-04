@@ -1,5 +1,9 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.4.38 (2026-12-04)
+- New sidebar page System, next to Settings: Audit log, Update (GitHub / package, Roll back) and Update history moved here from the Settings tabs.
+- Includes v1.4.37 to v1.4.23.
+
 ## v1.4.37 (2026-12-04)
 - Fix: v1.4.36 did not start after installing (R/site_config.R was missing from the package). Now included.
 - Administrator menu: new option E, Roll back. It puts back the program files saved before the last update and starts GuLab again, even when GuLab will not start. Also available as GuLab_Rollback.bat (double-click).

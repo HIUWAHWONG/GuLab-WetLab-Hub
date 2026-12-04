@@ -698,7 +698,8 @@ server <- function(input, output, session) {
 
       if (has_permission(store, "Settings Access")) tagList(
         div(class = "nav-section-label", "SYSTEM"),
-        nav_button("go_settings", "Settings", "settings", page, "ST")
+        nav_button("go_settings", "Settings", "settings", page, "ST"),
+        if (has_permission(store, "Manage Users") || has_permission(store, "Manage Data & Backup")) nav_button("go_system", "System", "system", page, "SY")
       ),
 
       div(class = "nav-section-label", "HELP"),
@@ -752,7 +753,7 @@ server <- function(input, output, session) {
       funding_projects = "Funding Projects",
       disposal = "Disposal",
       reports = "Reports",
-      settings = "Settings", help = "Help",
+      settings = "Settings", system = "System", help = "Help",
       login = "Sign In",
       access_denied = "Access",
       {
@@ -785,7 +786,7 @@ server <- function(input, output, session) {
       requisitions = "View Requisitions", funding_projects = "View Funding Projects",
       disposal = "Dispose Items",
       reports = "View Reports",
-      settings = "Settings Access", help = "Help",
+      settings = "Settings Access", system = "Settings Access", help = "Help",
       if (startsWith(page, "asset_")) "Manage Inventory" else if (startsWith(page, "ln2_")) "View Inventory" else "View Dashboard"
     )
     if (!identical(required, "Help") && !has_permission(store, required)) {
@@ -806,7 +807,7 @@ server <- function(input, output, session) {
       page,
       dashboard = "View Dashboard", inventory = "View Inventory", equipment_directory = "View Inventory", protocols = "View Inventory", locations = "View Inventory",
       physical_count = "Perform Physical Count", requisitions = "View Requisitions", funding_projects = "View Funding Projects",
-      disposal = "Dispose Items", reports = "View Reports", settings = "Settings Access", help = "Help",
+      disposal = "Dispose Items", reports = "View Reports", settings = "Settings Access", system = "Settings Access", help = "Help",
       if (startsWith(page, "asset_")) "Manage Inventory" else if (startsWith(page, "ln2_")) "View Inventory" else "View Dashboard"
     )
     if (!identical(required, "Help") && !has_permission(store, required)) {
@@ -850,6 +851,7 @@ server <- function(input, output, session) {
   observeEvent(input$go_reports, go_to_page("reports"))
   observeEvent(input$go_help, go_to_page("help"))
   observeEvent(input$go_settings, go_to_page("settings"))
+  observeEvent(input$go_system, go_to_page("system"))
 
   observeEvent(input$dashboard_open_purchase, go_to_page("inventory"))
   observeEvent(input$dashboard_open_requisitions, {store$task_request_target<-list(queue=if(has_permission(store,"Manage Requisitions"))"Unfulfilled requisitions"else"My unfulfilled requisitions",days=14L,nonce=as.numeric(Sys.time()));go_to_page("requisitions")})
@@ -877,6 +879,7 @@ server <- function(input, output, session) {
     disposal_module_server("disposal", store)
     reports_module_server("reports", store, asset_definitions)
     settings_module_server("settings", store)
+    system_module_server("system", store)
   })
 
   overview_data <- reactiveVal(NULL)
@@ -1455,6 +1458,7 @@ observeEvent(input$task_missing_locations, dash_view("missing"))
     if (identical(page, "settings")) {
       return(shiny::isolate(settings_module_ui("settings", store)))
     }
+    if (identical(page, "system")) return(shiny::isolate(system_module_ui("system", store)))
     if (startsWith(page, "asset_")) {
       key <- sub("^asset_", "", page)
       req(key %in% names(asset_definitions))

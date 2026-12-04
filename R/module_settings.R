@@ -12,7 +12,18 @@ settings_module_ui <- function(id, store) {
         value = "erp_connection"), if (has_permission(store, "Manage Data & Backup")) nav_panel("Data & backup", tagList(div(class = "settings-grid equal-card-grid", section_card("Automatic protection", "Every Add, Edit, Delete or imported replacement is written to its module Excel file immediately.", tags$details(tags$summary("How automatic backups work"), tags$ul(class = "backup-rule-list", 
         tags$li("The first change to each module each day copies the previous file to backups/changes/."), tags$li("Later edits on the same day keep updating the current module file without creating extra change backups."), tags$li("Manual snapshots remain available when you want a complete point-in-time copy."), tags$li("Backups older than 30 days are removed automatically."))), uiOutput(ns("backup_status"))), section_card("Manual snapshot", "Create a complete point-in-time copy of all inventory, requisition and system data files.", 
         actionButton(ns("backup_now"), "Create snapshot", class = "btn-primary-soft"), downloadButton(ns("download_bundle"), "Export data ZIP", class = "btn-secondary-soft"))), section_card("Online backup (NAS)", uiOutput(ns("online_backup_ui")), div(style = "display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;", div(style = "flex:1 1 320px;", textInput(ns("online_backup_path"), "Backup folder (network path)", value = gulab_online_backup_target(), width = "100%")), actionButton(ns("online_backup_path_save"), "Save address", class = "btn-secondary-soft"), actionButton(ns("online_backup_now"), "Back up now", class = "btn-primary-soft"))), div(class = "backup-pair", section_card("Restore a snapshot", "Restoring first creates a pre-restore snapshot of the current data, then replaces all module files.", div(class = "backup-restore-row", selectInput(ns("snapshot"), "Available snapshot", choices = character()), actionButton(ns("restore"), "Restore snapshot", class = "btn-danger-soft")), div(class = "backup-snap-scroll", DTOutput(ns("snapshot_table")))), 
-        section_card("Import data", "Import a complete modular ZIP bundle or a compatible legacy all-in-one workbook. The current files are automatically snapshotted before import.", div(class = "backup-import-row", fileInput(ns("upload"), NULL, accept = c(".zip", ".xlsx")), actionButton(ns("import"), "Replace data", class = "btn-primary-soft")), div(class = "ln2-hint", "Tip: use Export data ZIP above to keep a copy first.")))), value = "data_backup"), (function() {
+        section_card("Import data", "Import a complete modular ZIP bundle or a compatible legacy all-in-one workbook. The current files are automatically snapshotted before import.", div(class = "backup-import-row", fileInput(ns("upload"), NULL, accept = c(".zip", ".xlsx")), actionButton(ns("import"), "Replace data", class = "btn-primary-soft")), div(class = "ln2-hint", "Tip: use Export data ZIP above to keep a copy first.")))), value = "data_backup"))
+    tabs <- Filter(Negate(is.null), tabs)
+    if (!length(tabs)) 
+        return(div(class = "gulab-settings-page", page_header("Settings", "Manage the application"), p("No settings are available for this role.")))
+    div(class = "gulab-settings-page", page_header("Settings", "Users, lab setup, ERP and data"), do.call(bslib::navset_card_tab, c(list(id = ns("settings_tab")), tabs)))
+}
+
+
+
+# System page: audit log, program update and update history (own sidebar page beside Settings).
+system_module_ui <- function(id, store) {
+    ns <- NS(id)
         can_data <- has_permission(store, "Manage Data & Backup"); can_users <- has_permission(store, "Manage Users")
         sec <- function(title, sub, ...) div(class = "sysx-sec", div(class = "sysx-h", span(class = "sysx-dot"), span(class = "sysx-t", title), span(class = "sysx-s", sub)), div(class = "sysx-body", ...))
         left <- if (can_data) div(class = "sysx-card sysx-left", sec("Audit log", "who changed what, and when", audit_log_ui(ns("audit_log"))))
@@ -20,15 +31,15 @@ settings_module_ui <- function(id, store) {
             if (can_users) div(class = "sysx-upd", sec("Update", "install a new version", gulab_upgrade_ui(ns))),
             if (can_data) div(class = "sysx-hist", sec("Update history", "what changed in each version", uiOutput(ns("update_history")))))
         if (is.null(left) && is.null(right)) return(NULL)
-        nav_panel("System", tags$head(tags$link(rel = "stylesheet", href = paste0("system-ui.css?v=", tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0")))), div(class = "sysx-grid", left, right), value = "system")
-    })())
-    tabs <- Filter(Negate(is.null), tabs)
-    if (!length(tabs)) 
-        return(div(class = "gulab-settings-page", page_header("Settings", "Manage the application"), p("No settings are available for this role.")))
-    div(class = "gulab-settings-page", page_header("Settings", "Users, lab setup, ERP, data and system"), do.call(bslib::navset_card_tab, c(list(id = ns("settings_tab")), tabs)))
+        div(class = "gulab-settings-page", page_header("System", "Audit log, updates and version history"), tags$head(tags$link(rel = "stylesheet", href = paste0("system-ui.css?v=", tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0")))), div(class = "sysx-grid", left, right))
 }
-
-
+system_module_server <- function(id, store) {
+    moduleServer(id, function(input, output, session) {
+        output$update_history <- renderUI(gulab_update_history_ui())
+        gulab_upgrade_server(input, output, session, store)
+        audit_log_server("audit_log", store)
+    })
+}
 
 audit_log_ui <- function(id) {
     ns <- NS(id)
@@ -480,8 +491,6 @@ generic_settings_server <- function(id, store, sheet_name, allow_delete = TRUE, 
 
 settings_module_server <- function(id, store) {
     moduleServer(id, function(input, output, session) {
-        output$update_history <- renderUI(gulab_update_history_ui())  # gulab_update_history
-        gulab_upgrade_server(input, output, session, store)
         active_settings_tab <- reactiveVal("users")
         observe({
             req(store$page_ready("settings"))
@@ -516,7 +525,6 @@ settings_module_server <- function(id, store) {
         generic_settings_server("inventory_fields", store, "Inventory_Field_Definitions", required_permission = "Manage Workspace", after_change = function() restore_settings_tab("field_dictionary"))
         lookup_lists_server("lookup_lists", store, after_change = function() restore_settings_tab("controlled_vocabularies"))
         generic_settings_server("workspace_config", store, "Workspace_Config", allow_delete = FALSE, required_permission = "Manage Workspace", after_change = function() restore_settings_tab("workspace_setup"))
-        audit_log_server("audit_log", store)
         namelib_server("namelib", store)
         alarmform_server("alarmform", store)
         snapshot_refresh <- reactiveVal(0)
