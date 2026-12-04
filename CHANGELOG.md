@@ -1,0 +1,247 @@
+# Gu Lab Wet Lab Hub changelog
+
+## v1.4.36 (2026-12-04)
+- Settings > System > Update: new "Update from GitHub" button - checks the public repository for a newer released version, installs it and restarts, with the usual Roll back. Lab data never leaves this PC.
+- The program code no longer contains anything specific to one institution (ERP host, network share, contacts, phone numbers, tank identity cards). These live in the lab PC's own data/system/site_config.R; docs/site_config.example.R shows the format.
+- Includes v1.4.35 to v1.4.23.
+
+## v1.4.35 (2026-12-04)
+- Sync with ERP: the "n new records / n to update" summary and the Import / Update and Close buttons now sit in the title bar at the top-right (no longer at the bottom of the window).
+- Includes v1.4.34 to v1.4.23.
+
+## v1.4.34 (2026-12-02)
+- All dialogs: Save / Cancel (and other window actions) now sit in the title bar at the top-right, on the same row as the dialog title, so they are always in view. The Sync with ERP window keeps its action bar right under the title.
+- Includes v1.4.33 to v1.4.23.
+
+## v1.4.33 (2026-12-02)
+- Sync with ERP: the review window now fits the screen and its Import / Update button stays pinned at the bottom - no more scrolling to the bottom of a long list before you can click it. Only the middle part scrolls.
+- Requisitions: Super Admin can double-click any row (any cell other than the inline-edit ones) to open Edit request and change anything.
+- All dialogs: action buttons (Save / Cancel / Close, Import / Update) now sit at the top-left under the title; only the body scrolls, so nothing is hidden at the bottom of a long form.
+- Includes v1.4.32 to v1.4.23.
+
+## v1.4.32 (2026-11-30)
+- Tank page: the Quick guide "Pick a box" icon is now drawn like the real numbered box buttons in the Rack panel.
+- The top-right rack navigator is wider and one row (all box buttons spread evenly), no longer tied to the Recent activity width; it never covers the toolbar.
+- Includes v1.4.31 to v1.4.23.
+
+## v1.4.31 (2026-11-30)
+- Tank box map: every control squeezed so the slot grid is as large as possible - the box title, note/move links, search, selected-slot message and Take out / Put in now share one toolbar row; tabs move up; slot rows resize to the window so all 81 slots show without scrolling.
+- Fixed: empty boxes (e.g. Rack F box 12/13) could not be clicked because the tab strip overlapped the navigator's second row - the navigator now floats above everything, so any box, empty or not, opens its map and new vials can be put in.
+- The rack navigator is flush right, same width as the Recent activity column, chips spread evenly in two rows.
+- Includes v1.4.30 to v1.4.23.
+
+## v1.4.29 (2026-11-30)
+- Tank page: the top-right navigator is compacted to the height the header had before (small tank picture, two rows of box chips), so the page frame is the same size as before and no space is lost.
+- Includes v1.4.28 to v1.4.23.
+
+## v1.4.28 (2026-11-30)
+- Tank page: the visual menu is now a fixed panel at the top right instead of a pop-over. It holds the tank picture (click a rack) and the boxes of that rack (click a box) with their fill bars, so switching view is always two clicks away. The old rack/box row above the map is gone; "Show all racks" is in the panel. The start-up guide card is kept.
+- Includes v1.4.27 to v1.4.23.
+
+## v1.4.27 (2026-11-30)
+- Tank page: the tank picture is now a visual menu. The empty Box map page shows it large; from any view, "Tank layout" under the small picture opens a pop-over with the tank on the left and the boxes of the chosen rack on the right (rack, then box, two clicks to the map).
+- Recent activity: filter by person; each entry shows its position (for example "Rack B, Box 1, Slot 12"), and clicking it opens that box and highlights the slot.
+- New "Move / swap box" (next to Box note, managers): moves a whole box, with its note, to another rack and box position; if the target already holds a box, the two swap. It is logged in Recent activity and the Audit log.
+- Includes v1.4.26 to v1.4.23.
+
+## v1.4.26 (2026-11-30)
+- Tank log: a Super Admin can now delete a Recent activity entry (double-click it > Delete entry), with the entry's void record. Stock and the Box map are not changed, and the deletion is written to the Audit log. Managers still edit or void as before.
+- Rack colours: racks in the same column (Tank 1) or quarter (Tank 2) of the tank share a colour on the tank picture, the Rack label, the box chips and the Locations window, so what you click matches what you see.
+- Box chips show a small fill meter (slots used of 81); the "Pick a box" icon now looks like a real 9 x 9 freezer box. The box row is more compact and stays on one line for 13 boxes.
+- Includes v1.4.25, v1.4.24 and v1.4.23.
+
+## v1.4.25 (2026-11-30)
+- Tank box map: the vial search box and the Take out / Put in buttons now sit together in one toolbar directly above the map (they were at the top of the page and at the far right). The selected-slot message is in the same bar.
+- Includes v1.4.24 (New request crash fix) and v1.4.23.
+
+## v1.4.24 (2026-11-30)
+- Fix: "New request" (and "Order again" / "Update my request") crashed the whole session, leaving a grey screen and a dead page, for every user. The form builder referred to sections that do not exist; it now builds from what the form really contains.
+- Includes everything in v1.4.23 (cell line fields, STR / mycoplasma reminders, tank vial fields).
+
+## v1.4.23 (2026-11-27)
+- Cell lines: the record now holds identity (Cellosaurus ID, tissue, disease, donor, lot, MTA), QC (STR and mycoplasma test dates, STR result), culture (medium, additives, growth mode, split ratio, BSL, engineered traits), freezing (date, passage, medium, batch, frozen by) and PDX (patient code, mouse strain, PDX passage). New columns are added on first start (the original file is backed up first); existing data is unchanged.
+- Notices: cell lines whose last STR test is older than 12 months, or last mycoplasma test older than 3 months, are listed under the bell.
+- Tank boxes: each vial can now carry freezing medium, cells per vial, freeze batch and mycoplasma tested at freeze. The vial dialog shows the linked cell line's STR / mycoplasma status.
+
+## v1.4.22 (2026-11-24)
+- ERP sync: a new order that ERP lists without item details (list only) is no longer blocked with "Confirm item totals in New order settings". It is added as one item with the ERP order total and is ready to import; the hidden confirmation checkbox is gone (a short note explains that multi-item orders can be split by reading their item details).
+- ERP sync: the reason an order is not imported is now shown in plain sight (under the New / updates / need review counts and in the footer), and New order settings opens by itself when a new order needs something from you.
+- Location error messages now point to the real menu (Settings > Lab setup > Locations).
+
+## v1.4.20 (2026-11-24)
+- Requisitions: a request made in the Hub and not yet in ERP is now "Requested" (it was "Open", which is also an ERP status). Admins are notified of Requested items; ERP "Open" keeps its meaning. Existing Open requests without an ERP requisition number are renamed once on first start (backup in backups\status_requested). The queue filter and card are now "Requested / pending".
+
+## v1.4.19 (2026-11-24)
+- Tables: long text (for example a long Item Description) is shortened with an ellipsis to fit its column, and hovering the cell shows the full text in a small tooltip. Applies to every list.
+
+## v1.4.18 (2026-11-24)
+- Lab Equipment: new Alarm column (Yes where the equipment has an alarm system; linked to its alarm form by Item ID or tag, and to the tank forms), Alarm system status and an Alarm form button in the record details; Emergency power must now be chosen explicitly.
+
+## v1.4.17 (2026-11-24)
+- Tank care: new Tank identity card (COH name, asset tag, serial, building/room, department, PI, emergency power, setpoint, monitor and sensor, PM due, alarm-form details, 3 emergency contacts) and tank photos (whole tank + detail shots). Admins can edit the identity and add photos (audit-logged). Alarm forms: the COH "Alarmed Equipment Data" sheet is now a template. Tank care has an Alarm form download per tank; Lab Equipment has an Alarm form button, and a newly added equipment asks "Does it have an alarm system?" and fills the sheet; Settings > Lab setup > Alarm forms lists every alarmed device (the 9 sheets already posted are imported) with Node/Input, a status check (all fields, 3 contacts with phone, refresh every 6 months), a printable device list and a Rees quick reference. Tank 1 and Tank 2 come pre-filled from their Alarmed Equipment Data forms, each with 5 photos.
+
+## v1.4.16 (2026-11-24)
+- Find: the record summary is one short line ("3,220 records in 7 categories", full breakdown on hover) and the filter row stays on a single line.
+
+## v1.4.15 (2026-11-24)
+- Name library (new, Settings > Lab setup > Name library): approved material names and aliases, seeded from the calibrated cell line names; people can keep their own spelling, which then waits in a review list for an admin (add / make alias / dismiss).
+- Tank Put in: live name check under Material - spellings that differ only by case, spaces or hyphens, and known aliases, are saved under the approved name; unknown names show "did you mean" suggestions.
+- Admins can correct note, person and date of a history entry (double-click in Recent activity); edits are recorded in the Audit log.
+
+## v1.4.14 (2026-11-24)
+- Settings > Data & backup: Restore a snapshot and Import data now sit side by side in one compact row.
+
+## v1.4.13 (2026-11-24)
+- ERP sync: "Read ERP updates" now opens the ERP sign-in window by itself when it is not open; after you sign in the window hides (minimizes) and the orders are read automatically.
+- Colored admin buttons (Sync with ERP, Open ERP, etc.) keep their tinted look under the new theme.
+
+## v1.4.12 (2026-11-24)
+- ERP sync: the new Total Price is now offered for every header-level (no ERP line) record whose ERP total changed, even if the stored ERP reference total had already been updated by an earlier read.
+
+## v1.4.11 (2026-11-24)
+- Wording aligned with the COH PeopleSoft ERP job aids and screens: Entered By, Total Amount, Budget Check Status, Web Suppliers (punchout). Stored data and column names are unchanged.
+
+## v1.4.10 (2026-11-24)
+- ERP sync: when the ERP total of a one-line requisition changes (e.g. PO increased after a final quote), the new Total Price is offered and selected by default. Multi-line requisitions are unchanged.
+- New app-wide look (theme-tech.css): softer cards, gradient primary buttons, tabs, table headers, inputs, dialogs and sidebar share one style.
+- Settings > System restyled: two equal-height cards (Audit log | Update + Update history), Update history scrolls inside its card, softer card/gradient look.
+
+## v1.4.9 (2026-11-20)
+- Box map: Take out / Put in now share the full width of the Recent activity column (each half, 50 px high) and line up with it on the right edge.
+
+## v1.4.8 (2026-11-20)
+- Liquid Nitrogen Tank: the Find box now sits in the top row next to the tank name, giving the slot grid more room.
+- Settings > System is one tab again, laid out as two panels side by side: Audit log on the left, Update + Update history on the right.
+
+## v1.4.7 (2026-11-20)
+- Box map: Rack and box numbers moved up into the tab row.
+- Take out / Put in buttons larger; the message now says whether the selected slot is filled (Take out) or empty (Put in), which is why the other button is greyed.
+- Recent activity and Out now panel are back on the right of the Box map (also still in List).
+
+## v1.4.6 (2026-11-20)
+- Box map: one slot at a time. Clicking a slot selects it (and clears any other); click it again to deselect. Guide and protocol wording updated.
+
+## v1.4.5 (2026-11-20)
+- Quick guide on the tank pages and protocol GL-PRO-003 rewritten for the select-slots-then-button flow (no more "item row" / "click the vial" wording).
+
+## v1.4.4 (2026-11-20)
+- Box map: the selection message now lists the slot numbers ("Selected: slots 1, 2, 7, 9") instead of only a count, so it matches the numbers on the grid.
+- Found list: clicking a row jumps to that box AND selects that slot (tick), so Take out is one click away.
+- The page stylesheet is reloaded after every update (an older cached copy could hide the slot highlight).
+
+## v1.4.3 (2026-11-20)
+- Take out / Put in buttons are now level and the same size (a style clash with the "Out now" panel had pushed Take out up), on the Box map and in the List.
+
+## v1.4.2 (2026-11-20)
+- Liquid Nitrogen Tank page tidied: the header holds only the title, status and tank picture; rack, box and search are one navigation card above the map; the box heading and Take out / Put in sit on one row; the Found list shows only while searching. The Items tab is now called List.
+
+## v1.4.1 (2026-11-20)
+- Liquid Nitrogen Tank: the page opens on the Box map. Click slots to select them (several at once), then Take out (filled) or Put in (empty) at the top right. Double-click a slot for details. One Undo reverses a multi-vial entry.
+- A picture guide (rack, box, slots, buttons) shows until a box is open; the tank picture pulses until a rack is chosen.
+- Tank seed data: names of people no longer in the lab are not listed.
+
+## v1.4.0 (2026-11-20)
+- Liquid Nitrogen Tank: "Level" is gone. Every vial now has Rack - Box - Slot (81 slots per box). New Box map tab with a 9 x 9 grid per box, box update dates and notes, search for a vial across the tank, click a slot to see / edit / take out / put in. Both tanks are pre-filled from the lab's layout files (Tank 1: 4,706 vials, Tank 2: 355); original wording is kept per slot.
+- Find: the sidebar Items and Locations are one page, "Find". The Locations button opens a popup; double-click a location to see everything in it. The Dashboard has the same search box. Search results stored in a tank have an Open in Tank button.
+- Tank Items list: position shown under the item name, so the columns fit.
+- Protocol GL-PRO-003 rewritten (Rack / Box / Slot, Find, figures); untouched drafts are refreshed on update.
+
+## v1.3.11 (2026-11-19)
+- Requisitions: new Cancel request button in the request details (reason required); protocol GL-PRO-004 updated for canceling and deleting.
+
+## v1.3.10 (2026-11-19)
+- New protocol GL-PRO-004 (draft): purchase request to ERP requisition, ordering, receiving and adding to inventory.
+
+## v1.3.9 (2026-11-19)
+- Identifier column no longer shows N/A or empty placeholders. Take out (amber) and Put in (green) buttons recoloured. Protocol review steps say who can review and approve.
+- Requisitions: Rush Requested / Rush Reason removed from the form, details and export (old values stay in the Excel file). Write any urgency in the notes.
+
+## v1.3.8 (2026-11-19)
+- Restart after an update: the restart helper is now started outside the old process, so it is not stopped together with it. Details in logs\restart.log.
+
+## v1.3.7 (2026-11-19)
+- Stay signed in: after you sign in, this browser stays signed in for 30 days (renewed each time you use it). A page reload, a dropped connection or an update restart no longer asks for the PIN again. Sign out ends it.
+- Liquid Nitrogen Tank pages redrawn: smaller tank picture, levels in one row with the number of tubes under each level, Quick guide as a small button beside the title, larger item list.
+- Naming: sidebar section and location names use "Liquid Nitrogen"; "Go back" is now "Roll back".
+
+## v1.3.6 (2026-11-19)
+- Restart after an update is more reliable: a small helper waits until the old copy has released the port, then starts GuLab again, and writes logs\restart.log. If the page does not come back, it tells you what to do.
+
+## v1.3.5 (2026-11-19)
+- Liquid nitrogen tank pictures: racks are larger and fill the tank (Tank 1: A-G, 13 levels per rack; Tank 2: 1-12 in four areas of 3, 12 levels per rack).
+
+## v1.3.4 (2026-11-19)
+- Liquid nitrogen tank pictures now follow the real tanks: square racks standing in rows (Tank 1: A-G in columns of 2-3-2), and Tank 2 split by a cross into 4 areas of 3 racks (1-12). Click a rack to filter.
+- The level buttons (with item counts) now sit in the page header beside the picture.
+
+## v1.3.3 (2026-11-19)
+- Liquid nitrogen tank pages: top-view rack picture in the page header (Tank 1: racks A-G, 13 levels; Tank 2: racks 1-12 in 4 groups of 3, 12 levels). Click a rack, then one of its levels, to filter the list (Box / slot is the box on that level).
+- Page titles and dialogs say "Liquid Nitrogen Tank"; the sidebar list keeps the short "LN2".
+
+## v1.3.2 (2026-11-19)
+- Updates are one step: pick the zip in Settings > Data > Upgrade; it installs, restarts and the page reloads by itself (Roll back stays available).
+- LN2 tanks: top Take out / Put in buttons removed (use the buttons at the end of each row; "Item not listed?" for other items); wider item table, narrower activity list; example top-view tank diagram with racks A-F - click a rack to filter; Tank care is visible to admins only.
+- Items: Category and Task filter always share one row with enough width.
+
+## v1.3.1 (2026-11-19)
+- Sidebar renamed by one rule: sections say what you are doing (FIND, LN2 TANKS, LAB PROCEDURES, PURCHASING, ASSETS, STOCK & REPORTS); items are short nouns (Items, Locations). Daily lab work on top, upkeep below.
+- LN2 tank pages: items on the left with Take out / Put in buttons at the end of each row (Item ID hidden), Out now + recent activity on the right, Undo message after each save, Tank care tab.
+- Position is now Rack + Level + optional Box / slot (dropdowns that remember your last choice; Rack/Level counts set per tank). Stored in Location Detail as "Rack 3, Level 2, Box B". New Change position action.
+- Tank care: anyone reports problems and logs level / refill; admins add maintenance, resolve alerts, set check interval. Alerts show as a banner and in the admin bell.
+
+## v1.3.0 (2026-11-19)
+
+- By Item: new **All categories** view (default) searches every category at once; double-click a row to open it in its category. By Location search also finds locations by the items stored in them.
+- Every inventory sheet gets a **Category** column (filled automatically, Cell Lines and PDX Models told apart) and a **Location Detail** column. A backup of each changed file is kept in the backup folder (category_column).
+- Storage Locations: the single LN2-TANK is replaced by **LN2-TANK-1** and **LN2-TANK-2**.
+- New Find It pages **LN2 Tank 1** and **LN2 Tank 2**: Take out / Put in with who (captured), item (list or typed), quantity and note; stock quantity and the stock ledger are updated; items marked "will put back" wait in Out now; level / refill log; void for the same day or managers. The notification bell reminds people of items still out and managers of tank entries not yet in the inventory.
+- New draft protocol GL-PRO-003 (LN2 tank access and logging) for review and approval.
+- Protocols: lists every file in the protocol folder with a pop-up viewer (Word, PDF, images, text, Excel; previous / next); new reading layout with a side panel for review and approval; "To do" column and filter; review and approval dialogs show a summary; rarely used actions moved under More.
+
+## v1.2.2 (2026-11-18)
+
+- New "Location Detail" column shown right after Location Code in By Item lists: the exact spot inside the storage location (for example a box or slot in a fridge).
+
+## v1.2.1 (2026-11-18)
+
+- New notification bell in the top bar. "Needs your action" lists purchase requests waiting to be ordered and protocols to review or approve (by permission); "Recent updates" lists what other people did in the last 14 days (new requests, status changes, protocol changes). A red number shows what is new; it clears when you close the panel. Click an item to open its page.
+- Protocols: administrators can edit the review and approval record (Edit record). People are chosen from a drop-down and dates from a date picker. Every change goes to the Audit log.
+- Protocols: the record date is the Word file's own created date; the two first protocols show the lab manager as author.
+- Protocol reference paths are shown as full network paths (\\your-nas\share\Protocols\...).
+- Protocols: the date of a version is read from the created date of the Word file. Admins (Manage Users) get an "Edit record" button to correct dates, people and status of any version; every edit is written to the Audit log.
+- The two first protocols now show the lab manager as author and the Word file created dates.
+- Settings > System: the "Upgrade" tab is now called "Update".
+
+## v1.2.0 (2026-11-17)
+
+- New name: Gu Lab Wet Lab Hub. Inventory, protocols and purchasing are now tools of one wet lab app.
+- New Protocols page (LAB PROCEDURES): lab procedures are shown as clean pages with a document number (GL-PRO-001...), category, owner, version and a review and approval record. Everyone can read them; inventory editors import Word files and record reviews; Super Admins approve. The Word files on the NAS stay untouched and the path is shown as a reference.
+- Protocols that are not yet approved are marked DRAFT; each version is kept, older approved versions are marked as older, and every change is written to the Audit Log. Print / save as PDF is built in.
+- First protocols added: P80R mouse bone marrow or spleen cell culture (GL-PRO-001) and ALL cell co-culture with OP9 (GL-PRO-002).
+- Settings > System > Update (Super Admin): install a new version from an update package (.zip). Data, logs and backups are never changed, the current program files are saved first, and one click goes back to the previous version. Future updates will be delivered as update packages.
+- Settings reorganised: Users & access, Lab setup (Locations, Controlled lists, Inventory Setup), ERP, Data & backup, and System (Audit log, Update history, Update). The sidebar section is now LAB PROCEDURES.
+- The cumulative update script is retired; use update packages from now on.
+
+## v1.1.0 (2026-11-12)
+
+- Sync with ERP rebuilt as one step: Read ERP updates reads orders, project numbers and PO numbers; the result is one list to review (Add / Remove) and one Update button. Nothing is saved without review.
+- PO numbers are read for every requisition that is past the PO stage and has none recorded, whether or not ERP lists it on the orders page; finished, cancelled and already-filled ones are skipped.
+- Requisition details: Files panel for the request folder (list, download, upload) and a compact, aligned details layout.
+- Every search box has a clear (x) button.
+- Stable running on the shared PC: auto-start, watchdog, daily backup and no sleep, installed with one script.
+- Version management: the version number comes from the VERSION file; GuLab_Admin.bat > Release a new version updates it, adds an entry to this history and saves to Git; Settings > Data > Update history shows it.
+- Folder tidy-up: one administrator menu (GuLab_Admin.bat); setup and maintenance scripts are in tools\, documents in docs\.
+- Read ERP updates: blank PO numbers are saved automatically (switch: Auto-save PO numbers, on by default). PO numbers that already exist are never changed, every automatic save is recorded in the Audit Log, and everything else still waits for Update.
+- One administrator menu does status, start, stop, repair, backup, release, checkpoint and keep-running setup. The separate setup, Git, commit and auto-start scripts in tools\ are gone; running Keep GuLab running again always points the scheduled tasks at the current folder, so the app folder can be renamed or moved safely.
+- The backup, watchdog and hidden-start helper scripts now live in tools\, and the server log is logs\server.log, so the app folder shows only the files people use. After updating, run GuLab_Admin.bat option 8 once so the scheduled tasks point to the new locations.
+- Help page: the role introduction now sits beside the page title, and the "On this page" menu is numbered and highlights the section you are reading.
+- Find by Location: double-clicking a location showed 0 items for lab members when the counts came from the shared summary. The item list now always loads the inventory first (view only for lab members).
+
+## v1.0 - first lab release (2026-11-06)
+
+- Requisition to Inventory link: received quantities can be added to stock from the request drawer (existing or new item); Physical Count now writes a stock ledger (receipts, consumption, count gains) in the Usage workbook.
+- Roles: new Inventory_Manager (inventory + purchasing + count); Physical Count permission follows the role table.
+- Requisitions: Sync with ERP is for managers only; lab users see Received / completed instead of project budgets.
+- Compact Dashboard: settings live inside their cards; request progress and unfulfilled requests share one card with a friendly empty state.
+- Account activation needs the PIN twice instead of three times; desktop shortcut after activation.
+- Shared-PC deployment: auto-start, daily online backup with daily snapshots, Git version management.

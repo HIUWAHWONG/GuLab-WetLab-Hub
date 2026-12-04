@@ -1,0 +1,23 @@
+/* GuLab Settings alignment */
+.settings-toolbar:has(#settings-lookup_lists-list_type) { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 12px; padding: 12px 14px; }
+.settings-toolbar:has(#settings-lookup_lists-list_type) > .form-group { margin: 0; flex: 0 0 340px; max-width: 100%; }
+.settings-toolbar:has(#settings-lookup_lists-list_type) .form-group label { margin-bottom: 4px; font-weight: 600; font-size: 12.5px; color: #4a5a78; }
+.settings-toolbar:has(#settings-lookup_lists-list_type) .selectize-input { min-height: 38px; display: flex; align-items: center; }
+.settings-toolbar:has(#settings-lookup_lists-list_type) > .shiny-html-output { display: flex; align-items: center; gap: 10px; min-height: 38px; margin: 0; }
+.settings-toolbar:has(#settings-lookup_lists-list_type) > .shiny-html-output .btn { margin: 0; height: 34px; }
+.settings-toolbar:has(#settings-lookup_lists-list_type) > .table-selection-hint { margin: 0 0 9px auto; text-align: right; flex: 1 1 280px; font-size: 12px; }
+.settings-table-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.settings-table-toolbar .settings-table-actions { display: flex; align-items: center; gap: 8px; }
+.settings-table-toolbar .settings-table-actions .btn { height: 34px; margin: 0; }
+.settings-table-toolbar .table-selection-hint { margin: 0; }
+.full-table-panel table.dataTable thead th { text-align: left; vertical-align: middle; }
+.full-table-panel table.dataTable tbody td { vertical-align: middle; }
+.full-table-panel table.dataTable thead th, .full-table-panel table.dataTable tbody td { padding-left: 9px !important; padding-right: 9px !important; }
+.full-table-panel div.dataTables_scrollBody > table > thead { visibility: collapse; }
+.full-table-panel .dataTables_scrollHead, .full-table-panel .dataTables_scrollHeadInner { padding-bottom: 0 !important; margin-bottom: 0 !important; }
+.full-table-panel .dataTables_scrollHeadInner > table { margin-bottom: 0 !important; }
+.full-table-panel .dataTables_scrollBody > table { margin-top: 0 !important; }
+.full-table-panel div.dataTables_scrollBody > table > thead th { font-size: 0 !important; }
+.full-table-panel div.dataTables_scrollBody > table > thead > tr > th,
+.full-table-panel div.dataTables_scrollBody > table > thead > tr > td { height: 0 !important; padding-top: 0 !important; padding-bottom: 0 !important; border-top: 0 !important; border-bottom: 0 !important; line-height: 0 !important; }
+.full-table-panel div.dataTables_scrollBody > table > thead > tr > th > div.dataTables_sizing { height: 0 !important; overflow: hidden !important; margin: 0 !important; padding: 0 !important; }

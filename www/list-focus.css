@@ -1,0 +1,118 @@
+/* GuLab list workspace: scoped to operational pages; Dashboard keeps its layout. */
+#main_page.gulab-list-page { width:100%; max-width:none; }
+.content-wrap:has(>#main_page.gulab-list-page) { padding:14px 18px 16px; }
+#main_page.gulab-list-page .page-header { margin-bottom:9px; gap:12px; align-items:center; }
+#main_page.gulab-list-page .page-header h1 { font-size:23px; }
+#main_page.gulab-list-page .page-header p { font-size:12px; }
+#main_page.gulab-list-page .metric-grid { gap:8px; margin-bottom:9px; align-items:stretch; }
+#main_page.gulab-list-page .metric-card { min-height:44px; padding:9px 12px; border-radius:8px; box-shadow:none; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 12px; align-items:center; }
+#main_page.gulab-list-page .metric-label { font-size:12px; }
+#main_page.gulab-list-page .metric-value { font-size:21px; margin:0; }
+#main_page.gulab-list-page .metric-helper { display:none; }
+#main_page.gulab-list-page .full-table-panel { padding:8px; border-radius:9px; }
+#main_page.gulab-list-page .section-card { margin-bottom:9px; }
+#main_page.gulab-list-page .section-card-header { padding:8px 11px 6px; }
+#main_page.gulab-list-page .section-card-body { padding:8px 10px; }
+#main_page.gulab-list-page .asset-toolbar,
+#main_page.gulab-list-page .settings-toolbar { padding:7px 9px; margin-bottom:8px; gap:8px; box-shadow:none; }
+#main_page.gulab-list-page .asset-toolbar .btn,
+#main_page.gulab-list-page .page-actions .btn,
+#main_page.gulab-list-page .settings-toolbar .btn { min-height:32px; padding:6px 11px; }
+#main_page.gulab-list-page .dataTables_info { padding-top:6px; font-size:12px; }
+#main_page.gulab-list-page .datatables.html-widget-output { height:auto!important; flex:0 0 auto!important; min-height:0; }
+#main_page.gulab-list-page .card-body:has(.datatables) { overflow:visible; }
+#main_page.gulab-list-page .dataTables_scrollBody.gulab-list-scroll { max-height:var(--gulab-list-height)!important; height:var(--gulab-list-height)!important; }
+#main_page.gulab-list-page .dataTables_scrollHeadInner,
+#main_page.gulab-list-page .dataTables_scrollHeadInner>table.dataTable,
+#main_page.gulab-list-page .dataTables_scrollBody>table.dataTable { min-width:100%!important; }
+#main_page.gulab-list-page .reports-page .card-body { padding:9px 11px; }
+#main_page.gulab-list-page .reports-page>.card,
+#main_page.gulab-list-page .reports-page>.bslib-card { height:auto!important; max-height:none; }
+#main_page.gulab-list-page .reports-page .task-note { margin-bottom:7px; }
+#main_page.gulab-list-page .funding-controls,
+#main_page.gulab-list-page .funding-settings-actions { margin:7px 0; gap:8px; }
+#main_page.gulab-list-page .funding-overview { margin:8px 0; }
+#main_page.gulab-list-page .funding-small { margin:7px 0 0; }
+
+/* Requisition summary: two small counts beside compact project progress. */
+#main_page.gulab-list-page [id$="requisitions-metrics"] { grid-template-columns:minmax(135px,.75fr) minmax(125px,.75fr) minmax(440px,3.5fr); }
+#main_page.gulab-list-page .req-project-usage { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px 14px; padding:7px 11px; }
+#main_page.gulab-list-page .req-project-heading { grid-column:1/-1; margin:0; min-height:25px; }
+#main_page.gulab-list-page .req-project-heading strong { font-size:12px; }
+#main_page.gulab-list-page .req-project-heading .btn { min-height:24px; padding:3px 7px; }
+#main_page.gulab-list-page .req-project-line { grid-template-columns:64px minmax(0,1fr); gap:7px; margin:0; align-items:center; }
+#main_page.gulab-list-page .req-project-label { font-size:12px; }
+#main_page.gulab-list-page .req-project-state,
+#main_page.gulab-list-page .req-project-period,
+#main_page.gulab-list-page .req-project-usage>.task-note { display:none; }
+#main_page.gulab-list-page .req-project-usage .funding-meter-track { height:6px; }
+#main_page.gulab-list-page .req-project-usage .funding-meter small { font-size:10.5px; margin-top:2px; white-space:nowrap; }
+#main_page.gulab-list-page .req-layout-toolbar { display:flex!important; flex-wrap:wrap; align-items:center; padding:8px!important; margin-bottom:8px!important; gap:8px 14px; }
+#main_page.gulab-list-page .req-toolbar-filters { display:flex; flex:1 1 400px; gap:8px; }
+#main_page.gulab-list-page .req-toolbar-filters>.shiny-input-container:first-child { flex:1 1 210px!important; }
+#main_page.gulab-list-page .req-toolbar-filters>.shiny-input-container:last-child { flex:0 1 210px!important; }
+#main_page.gulab-list-page .req-toolbar-bottom { flex:1 1 610px; margin:0; padding:0; border:0; gap:8px; }
+#main_page.gulab-list-page .req-primary-actions,
+#main_page.gulab-list-page .req-secondary-actions { gap:7px; }
+#main_page.gulab-list-page .req-layout-toolbar .btn { min-height:32px; padding:6px 10px; }
+#main_page.gulab-list-page .req-toolbar-filters .form-control,
+#main_page.gulab-list-page .req-toolbar-filters .form-select { min-height:34px; height:34px; padding-top:5px; padding-bottom:5px; }
+#main_page.gulab-list-page .req-column-chooser>summary { padding:6px 10px; }
+#main_page.gulab-list-page .req-main-table table td { padding-top:7px!important; padding-bottom:7px!important; }
+#main_page.gulab-list-page .req-main-table .req-inline-status,
+#main_page.gulab-list-page .req-main-table .req-inline-priority { min-height:30px; padding:4px 6px; font-size:12px; }
+
+/* Inventory keeps its filters and actions, with less explanation and decoration. */
+#main_page.gulab-list-page .gulab-inventory-filters { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(330px,1fr); column-gap:8px; }
+#main_page.gulab-list-page .gulab-inventory-filters>.inventory-switcher { margin-top:7px; }
+#main_page.gulab-list-page .inventory-task-controls.gulab-default-task .inventory-task-summary,
+#main_page.gulab-list-page .inventory-task-controls.gulab-default-task [id$="task_summary"] { display:none; }
+#main_page.gulab-list-page .inventory-global-find { padding:8px 10px; margin-bottom:8px; box-shadow:none; }
+#main_page.gulab-list-page .inventory-global-find>p { display:none; }
+#main_page.gulab-list-page .inventory-global-find>.toolbar-kicker { display:none; }
+#main_page.gulab-list-page .inventory-global-find .asset-toolbar { margin:7px 0 0; padding:7px 0 0; }
+#main_page.gulab-list-page .inventory-global-find .global-search-bar input.form-control,
+#main_page.gulab-list-page .inventory-global-find .global-search-button { height:34px; min-height:34px; }
+#main_page.gulab-list-page .asset-find-filter .form-select { min-height:32px; height:32px; }
+#main_page.gulab-list-page .asset-find-button-row .btn { min-height:32px; }
+#main_page.gulab-list-page .inventory-task-controls { margin:7px 0; padding:6px 9px; gap:8px 12px; align-items:center; box-shadow:none; }
+#main_page.gulab-list-page .inventory-task-controls .shiny-input-container { display:flex; gap:9px; align-items:center; min-width:240px; width:390px; max-width:100%; }
+#main_page.gulab-list-page .inventory-task-controls label { flex:0 0 auto; margin:0; font-size:12px; }
+#main_page.gulab-list-page .inventory-task-controls .shiny-input-container>div { flex:1; min-width:0; }
+#main_page.gulab-list-page .inventory-task-controls select { min-width:0; height:32px; font-size:12px; }
+#main_page.gulab-list-page .inventory-task-controls .selectize-control { flex:1; min-width:0; margin:0; }
+#main_page.gulab-list-page .inventory-task-controls .selectize-input { min-height:32px; padding:5px 8px; font-size:12px; }
+#main_page.gulab-list-page .inventory-switcher { grid-template-columns:100px minmax(220px,360px); justify-content:start; gap:12px; padding:6px 10px; margin-bottom:7px; color:var(--ink,#172033); background:#fff; border:1px solid var(--line,#e4e9f2); border-radius:8px; box-shadow:none; }
+#main_page.gulab-list-page .inventory-switcher-copy p { display:none; }
+#main_page.gulab-list-page .switcher-label { color:var(--muted,#667085); font-size:10px; }
+#main_page.gulab-list-page .inventory-switcher .form-select { min-height:32px; height:32px; border-color:var(--line,#e4e9f2); }
+#main_page.gulab-list-page [id$="category_ui"] .page-header h1 { font-size:18px; }
+#main_page.gulab-list-page [id$="category_ui"] .page-header p { display:none; }
+#main_page.gulab-list-page .inventory-coverage-note { padding:2px 1px 5px; font-size:11px; }
+#main_page.gulab-list-page .inventory-search-summary { margin-bottom:5px; font-size:11px; }
+#main_page.gulab-list-page .count-steps { gap:7px; margin-bottom:8px; }
+#main_page.gulab-list-page .count-step { min-height:0; padding:6px 9px; gap:6px; }
+#main_page.gulab-list-page .count-step span { width:22px; height:22px; line-height:22px; font-size:11px; }
+#main_page.gulab-list-page .count-step p { margin:0; font-size:12px; }
+
+@media(max-width:1100px) {
+  #main_page.gulab-list-page [id$="requisitions-metrics"] { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+  #main_page.gulab-list-page .req-project-usage { grid-column:1/-1; }
+  #main_page.gulab-list-page .req-project-heading { grid-column:auto; grid-row:1/3; align-self:center; flex-direction:column; align-items:flex-start; gap:3px; }
+  #main_page.gulab-list-page .req-project-usage { grid-template-columns:155px minmax(0,1fr); }
+}
+@media(max-width:650px) {
+  .content-wrap:has(>#main_page.gulab-list-page) { padding:10px; }
+  #main_page.gulab-list-page .metric-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #main_page.gulab-list-page .metric-card { padding:7px 10px; }
+  #main_page.gulab-list-page .req-project-usage { grid-template-columns:1fr; }
+  #main_page.gulab-list-page .req-project-heading { grid-column:1; grid-row:auto; flex-direction:row; align-items:center; }
+  #main_page.gulab-list-page .req-toolbar-filters { flex-wrap:wrap; }
+  #main_page.gulab-list-page .req-toolbar-filters>.shiny-input-container:last-child { flex:1 1 170px!important; }
+  #main_page.gulab-list-page .req-toolbar-bottom { flex-basis:100%; }
+  #main_page.gulab-list-page .req-primary-actions,
+  #main_page.gulab-list-page .req-secondary-actions { flex-wrap:wrap; }
+  #main_page.gulab-list-page .inventory-switcher { grid-template-columns:75px minmax(0,1fr); }
+  #main_page.gulab-list-page .gulab-inventory-filters { display:block; }
+  #main_page.gulab-list-page .inventory-task-summary { display:none; }
+}

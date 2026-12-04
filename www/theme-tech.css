@@ -1,0 +1,74 @@
+/* Gu Lab Wet Lab Hub - unified "tech / friendly" theme (loaded last) */
+:root{--primary:#3b5bdb;--primary-soft:#eef2ff;--accent:#12b5cb;--line:#dfe6f5;--canvas:#f3f6fd;--radius:14px;
+  --shadow:0 6px 22px rgba(39,53,143,.07),0 1px 2px rgba(39,53,143,.05);--grad:linear-gradient(135deg,#3b5bdb 0%,#2f7be0 55%,#12b5cb 100%)}
+body{background:radial-gradient(1200px 500px at 85% -10%,#e6ecff 0%,rgba(230,236,255,0) 60%),var(--canvas)!important}
+/* page titles */
+h1,.page-header h1,.page-title{letter-spacing:.1px;color:#18225e}
+.page-header,.gulab-page-header{position:relative}
+/* cards / panels */
+.card,.well,.full-table-panel,.ln2-panel,.dashboard-card,.stat-card,.summary-card{border-radius:var(--radius)!important;border:1px solid var(--line)!important;box-shadow:var(--shadow)!important;background:linear-gradient(180deg,#fff 0%,#fafcff 100%)}
+/* buttons */
+.btn{border-radius:10px!important;transition:box-shadow .15s,transform .05s,background .15s}
+.btn:active{transform:translateY(1px)}
+.btn-primary{background:var(--grad)!important;border:0!important;color:#fff!important;box-shadow:0 2px 10px rgba(59,91,219,.32)}
+.btn-primary:hover{box-shadow:0 4px 14px rgba(59,91,219,.42)}
+.btn-default,.btn-outline-secondary,.btn-light{border:1px solid var(--line)!important;background:#fff!important;color:#2a3a8c!important}
+.btn-default:hover,.btn-light:hover{background:#f1f5ff!important;border-color:#c9d6f7!important}
+.btn-danger{border-radius:10px!important}
+/* inputs */
+.form-control,.selectize-input,select.form-control{border-radius:10px!important;border-color:var(--line)!important;background:#fff}
+.form-control:focus,.selectize-input.focus{border-color:#7a93f0!important;box-shadow:0 0 0 3px rgba(59,91,219,.16)!important}
+/* tabs */
+.nav-tabs{border-bottom:1px solid var(--line)}
+.nav-tabs .nav-link{border-radius:10px 10px 0 0;color:#3b5bdb}
+.nav-tabs .nav-link.active{color:#18225e!important;font-weight:600;border-color:var(--line) var(--line) #fff!important;box-shadow:inset 0 3px 0 var(--accent)}
+.nav-tabs .nav-link:hover{background:#f1f5ff}
+/* tables */
+table.dataTable thead th{background:#f1f5ff!important;color:#2a3a8c!important;border-bottom:1px solid #dbe4fb!important;font-weight:600}
+table.dataTable tbody tr:hover{background:#f6f9ff!important}
+table.dataTable.stripe tbody tr.odd,table.dataTable.display tbody tr.odd{background:#fafcff}
+.dataTables_wrapper .dataTables_paginate .paginate_button.current{background:var(--grad)!important;color:#fff!important;border:0!important;border-radius:8px}
+/* sidebar */
+.sidebar,#sidebar,.app-sidebar{background:linear-gradient(180deg,#0f1733 0%,#131d44 100%)!important}
+.sidebar .nav-link.active,.sidebar a.active,.sidebar .active>a{background:linear-gradient(90deg,rgba(59,91,219,.55),rgba(18,181,203,.18))!important;box-shadow:inset 3px 0 0 var(--accent)}
+/* chips, badges, pills */
+.badge,.chip,.ln2-chip,.ln2-guide-pill{border-radius:999px}
+/* scrollbars */
+*{scrollbar-width:thin;scrollbar-color:#b9c6ef transparent}
+/* modals */
+.modal-content{border-radius:16px!important;border:1px solid var(--line)!important;box-shadow:0 18px 50px rgba(20,30,90,.25)!important}
+.modal-header{background:linear-gradient(90deg,#eef2ff,#fff);border-bottom:1px solid var(--line);border-radius:16px 16px 0 0}
+
+/* keep the coloured admin buttons */
+.btn.btn-primary-soft{background:#e8efff!important;border:1px solid #b6c8fb!important;color:#2447b8!important;font-weight:600}
+.btn.btn-primary-soft:hover{background:#d9e5ff!important}
+.btn.btn-secondary-soft{background:#eef2f7!important;border:1px solid #cfd8e6!important;color:#334155!important;font-weight:600}
+.btn.btn-danger-soft{background:#ffecee!important;border:1px solid #f3b9c0!important;color:#b4263a!important;font-weight:600}
+
+/* Settings > Data & backup: Restore | Import side by side */
+.backup-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:stretch;margin-top:16px}
+.backup-pair>.settings-card,.backup-pair>section,.backup-pair>div{min-width:0;height:100%}
+.backup-pair .backup-restore-row{display:flex;gap:10px;align-items:flex-end;flex-wrap:nowrap}
+.backup-pair .backup-restore-row .form-group{flex:1 1 auto;margin:0;min-width:0}
+.backup-pair .backup-restore-row .btn{flex:0 0 auto;height:38px;margin-bottom:0}
+.backup-snap-scroll{max-height:190px;overflow:auto;margin-top:10px}
+.backup-import-row{display:flex;gap:10px;align-items:flex-start}
+.backup-import-row .form-group{flex:1 1 auto;margin:0;min-width:0}
+.backup-import-row .btn{flex:0 0 auto;height:38px}
+@media(max-width:1100px){.backup-pair{grid-template-columns:1fr}}
+
+/* Find / list filter rows: everything on one line; long summaries are cut with ... (full text on hover) */
+.inventory-filter-grid{flex-wrap:nowrap!important}
+.inventory-search-summary{white-space:nowrap!important;overflow:hidden;text-overflow:ellipsis;min-width:0;max-width:100%}
+.inventory-filter-grid>*,.asset-toolbar>*{min-width:0}
+.inventory-filter-grid .btn,.asset-toolbar .btn{white-space:nowrap}
+/* Alarm form editor (used on Lab Equipment, Settings and Tank care) */
+.ln2-id-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 14px}
+.ln2-ct-row{display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:10px}
+.modal .ln2-sub{font-weight:700;color:#1b2a4e;margin:10px 0 6px}
+.modal .ln2-hint{color:#6b7a99;font-size:12.5px;margin-bottom:8px}
+.af-drawer-line{display:flex;gap:10px;align-items:baseline;padding:8px 12px;margin-bottom:10px;border:1px solid #dbe4f3;border-radius:10px;background:#f6f9ff}.af-k{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#6b7a99}.af-v{font-weight:600;color:#1b2a4e}.af-v.is-none{color:#8a97b3;font-weight:400}
+
+/* v1.4.19: long cell text is clipped to the column; hover shows the full text */
+table.dataTable tbody td.gl-clip{max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gl-tip{display:none;position:fixed;z-index:20000;max-width:420px;padding:7px 11px;border-radius:8px;background:#14213d;color:#fff;font-size:12.5px;line-height:1.4;box-shadow:0 6px 20px rgba(20,33,61,.28);pointer-events:none;white-space:normal;word-break:break-word}

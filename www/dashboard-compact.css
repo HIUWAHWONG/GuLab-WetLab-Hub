@@ -1,0 +1,37 @@
+/* GuLab compact Dashboard */
+#main_page:has(.dash-wrap) .page-header { margin-bottom: 8px; align-items: center; }
+#main_page:has(.dash-wrap) .page-header h1 { font-size: 23px; }
+#main_page:has(.dash-wrap) .page-header p { font-size: 12px; }
+.dash-wrap .task-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.dash-card { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 10px 12px; background: #fff;
+  border: 1px solid #dce4f1; border-top: 3px solid #3157d5; border-radius: 10px; }
+.dash-card.amber { border-top-color: #d4890c; } .dash-card.teal { border-top-color: #119585; } .dash-card.red { border-top-color: #c64c60; }
+.dash-card .shiny-html-output { display: flex; flex-direction: column; gap: 3px; }
+.dash-card-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.dash-card-title { font-size: 13px; font-weight: 650; color: #122e52; }
+.dash-count { font-size: 26px; font-weight: 700; line-height: 1; color: #122e52; }
+.dash-detail { display: block; min-height: 30px; font-size: 11.5px; line-height: 1.35; color: #687993; }
+.dash-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; min-height: 28px; }
+.dash-card-foot .btn.dash-card-link { padding: 2px 0; border: 0; background: none; box-shadow: none; color: #3157d5; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.dash-card-foot .btn.dash-card-link:hover { text-decoration: underline; background: none; }
+.dash-inline { display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: #4a5b78; white-space: nowrap; }
+.dash-inline .shiny-input-container { width: auto !important; max-width: none !important; margin: 0 !important; }
+.dash-inline input.form-control { width: 58px; height: 26px; padding: 2px 6px; font-size: 12px; }
+.dash-inline select { width: auto; height: 26px; padding: 0 24px 0 8px; font-size: 12px; }
+.dash-split { display: grid; grid-template-columns: minmax(280px, .8fr) minmax(0, 1.6fr); gap: 18px; align-items: start; }
+.dash-split-left, .dash-split-right { min-width: 0; }
+.dash-split-right > .btn { margin-bottom: 8px; }
+@media (max-width: 900px) { .dash-split { grid-template-columns: minmax(0, 1fr); } }
+.task-dashboard-grid { gap: 12px; }
+.task-dashboard-grid .section-card-header { padding: 9px 12px 6px; }
+.task-dashboard-grid .section-card-body { padding: 8px 12px; }
+.task-budget-row { padding: 9px 0; }
+@media (max-width: 650px) { .dash-wrap .task-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.dash-split { align-items: stretch; }
+.dash-split-right { display: flex; flex-direction: column; gap: 8px; }
+.dash-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 190px;
+  padding: 24px; text-align: center; background: #f8faff; border: 1px dashed #cdd7ea; border-radius: 10px; }
+.dash-empty strong { font-size: 15px; color: #122e52; }
+.dash-empty span { font-size: 12.5px; color: #687993; max-width: 420px; }
+.dash-split-left .task-coverage { margin-top: 10px; }

@@ -1,0 +1,19 @@
+# Lab data, backups and anything institution-specific stay on the lab's own PC - never in this repository.
+data/
+backups/
+server/
+docs_archive/
+docs/alarm_seed/
+docs/namelib_seed/
+docs/protocol_seed/
+docs/tank_seed/
+site_config.R
+*.log
+*.rds
+.Rhistory
+# Local helper scripts bound to one site's network share
+tools/Backup_GuLab_Online.bat
+tools/Enable_Folder_Links.bat
+tools/open_folder.vbs
+www/Enable_Folder_Links.bat
+site_seed/

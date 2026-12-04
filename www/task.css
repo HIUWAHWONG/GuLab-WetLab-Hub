@@ -1,0 +1,206 @@
+/* GuLab task views 1.9: shared presentation without changing stored statuses. */
+.topbar{gap:18px;flex-wrap:wrap;height:auto!important;min-height:58px}.topbar #global_search_bar{flex:1 1 260px;max-width:540px}.topbar .global-search-bar{margin:0;display:flex;gap:7px}.topbar .shiny-input-container{margin:0!important}.topbar-actions{margin-left:auto}
+.task-controls{display:flex;gap:16px;align-items:end;flex-wrap:wrap;margin-bottom:14px}.task-controls .shiny-input-container{width:180px;margin:0}.task-controls .task-home-note{flex:1;min-width:220px;color:#62728c;font-size:13px}
+.task-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:12px;margin-bottom:18px}.task-action-card.btn{display:flex;flex-direction:column;align-items:flex-start;text-align:left;white-space:normal;background:#fff;color:#122e52;border:1px solid #dce4f1;border-top:3px solid #3157d5;border-radius:11px;padding:15px 17px;box-shadow:0 4px 12px #152f5008;min-height:154px}.task-action-card:hover{background:#f5f8ff;transform:translateY(-1px)}.task-action-card.amber{border-top-color:#d4890c}.task-action-card.teal{border-top-color:#119585}.task-action-card.red{border-top-color:#c64c60}.task-action-title{font-size:13px;font-weight:650}.task-action-card strong{font-size:30px;line-height:1.3;margin:5px 0}.task-action-detail{font-size:12px;color:#687993;line-height:1.4;flex:1}.task-action-link{font-size:12px;color:#3157d5;margin-top:10px}
+.task-dashboard-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:18px}.task-dashboard-grid .section-card{min-width:0;height:100%}.task-dashboard-grid .section-card-body{min-width:0}.task-budget-row{padding:14px 0;border-bottom:1px solid #edf0f5}.task-budget-head{display:flex;justify-content:space-between;gap:10px;margin-bottom:7px}.task-budget-head strong{font-size:15px}.task-budget-row .funding-meter{max-width:none}.task-budget-meta{font-size:12px;color:#697991;margin-top:7px;display:flex;gap:12px;flex-wrap:wrap}.task-budget-row:last-child{border-bottom:0}.task-budget-actions{margin-top:12px}
+.task-funnel-row{display:flex;align-items:center;gap:10px;margin:13px 0}.task-funnel-label{width:145px;flex:0 0 145px;font-size:12px}.task-funnel-track{height:17px;border-radius:4px;background:#eef1f7;flex:1;overflow:hidden}.task-funnel-fill{height:100%;background:#d7a03e}.task-funnel-fill.progress{background:#5571db}.task-funnel-fill.complete{background:#2c9b8b}.task-funnel-row strong{width:35px;text-align:right;font-size:14px}.task-note{font-size:12px;color:#6c7b91;line-height:1.6}.task-coverage{background:#f7f9fd;border-radius:7px;padding:10px 12px;margin-top:15px}.task-coverage .btn{margin-top:6px}
+.task-status{display:inline-block;border-radius:12px;padding:3px 9px;font-size:12px;white-space:nowrap;background:#fff4d9;color:#805b13}.task-status[data-tone=progress],.req-inline-status[data-tone=progress]{background:#eef1ff;color:#354eaf}.task-status[data-tone=complete],.req-inline-status[data-tone=complete]{background:#e9f7f2;color:#19785c}.task-status[data-tone=exception],.req-inline-status[data-tone=exception]{background:#fff0f2;color:#a33149}.task-status[data-tone=unknown]{background:#f1f3f7;color:#6b778a}.req-inline-status[data-tone=pending]{background:#fff7e7;color:#805b13}
+.inventory-columns{position:relative;display:inline-block;margin-left:8px}.inventory-columns>summary{cursor:pointer;border:1px solid #d9e2f1;border-radius:7px;background:#fff;padding:8px 14px;color:#3157d5;list-style:none}.inventory-column-panel{position:absolute;right:0;top:calc(100% + 7px);z-index:1100;width:min(500px,85vw);background:white;border:1px solid #d9e2f1;border-radius:9px;padding:14px;box-shadow:0 8px 26px #17335426}.inventory-column-panel .shiny-input-checkboxgroup{max-height:330px;overflow:auto;width:100%!important}.inventory-column-panel .shiny-options-group{display:grid;grid-template-columns:1fr 1fr;gap:5px 10px}.inventory-column-panel .checkbox{margin:0}.inventory-column-panel .checkbox label{font-size:12px}.inventory-column-actions{display:flex;gap:8px;margin-top:10px}.inventory-task-controls{display:flex;gap:14px;align-items:end;flex-wrap:wrap;background:#fff;padding:12px;border:1px solid #dee6f3;border-radius:9px;margin:12px 0}.inventory-task-controls .shiny-input-container{margin:0;min-width:240px;width:330px}.inventory-task-summary{flex:1;font-size:12px;color:#687993}.inventory-coverage-note{font-size:12px;color:#6b7c96;padding:7px 1px;line-height:1.5}
+.req-form-section{border-top:1px solid #e6ebf4;padding:12px 0;margin:5px 0}.req-form-section>summary{cursor:pointer;font-weight:650;color:#29486d;padding:3px 0 10px}.req-form-essential{padding-bottom:10px}.task-dashboard-grid+.section-card{margin-top:18px}
+@media(max-width:1100px){.task-dashboard-grid{grid-template-columns:minmax(0,1fr)}.topbar #global_search_bar{order:3;max-width:none;flex-basis:100%}.task-actions{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}}@media(max-width:600px){.task-actions{grid-template-columns:1fr 1fr}.task-action-card.btn{padding:12px;min-height:165px}.inventory-column-panel .shiny-options-group{grid-template-columns:1fr}.task-funnel-label{width:125px;flex-basis:125px}}
+
+.req-layout-toolbar{display:block!important;padding:12px!important;margin-bottom:12px!important}
+.req-toolbar-filters{display:grid;grid-template-columns:minmax(220px,1fr) minmax(180px,300px);gap:10px;align-items:center}
+.req-layout-toolbar .req-toolbar-filters>.shiny-input-container{width:100%!important;min-width:0!important;margin:0!important;flex:initial!important}
+.req-layout-toolbar .req-toolbar-filters .form-control,.req-layout-toolbar .req-toolbar-filters .selectize-input{min-height:38px}
+.req-toolbar-bottom{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-top:10px;margin-top:10px;border-top:1px solid #eef1f6}
+.req-primary-actions,.req-secondary-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.req-layout-toolbar .btn{white-space:nowrap;min-height:38px;display:inline-flex;align-items:center;justify-content:center;gap:5px}
+.req-layout-toolbar .req-display-toggle{display:flex;align-items:center;padding:0 8px 0 0}
+.req-layout-toolbar .req-display-toggle .shiny-input-container{width:auto!important;min-width:0!important;flex:0 0 auto!important;margin:0!important}
+.req-layout-toolbar .req-display-toggle .checkbox,.req-layout-toolbar .req-display-toggle .form-check{margin:0!important;padding-top:0!important;padding-bottom:0!important}
+.req-layout-toolbar .req-display-toggle label{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;margin:0!important;line-height:1.3;font-size:12px}
+.req-layout-toolbar .req-display-toggle input{position:static!important;margin:0!important;flex:0 0 auto}
+@media(max-width:680px){.req-toolbar-filters{grid-template-columns:minmax(0,1fr)}.req-toolbar-bottom{align-items:flex-start}.req-secondary-actions{justify-content:flex-start;gap:8px}.req-layout-toolbar .req-display-toggle{min-height:38px}.req-layout-toolbar .btn{padding-left:10px;padding-right:10px}}
+.req-inline-priority{min-width:90px;border:1px solid #cdd6e6;border-radius:5px;background:white;color:#142e52;padding:5px 7px;cursor:pointer}.req-inline-priority[data-value=High]{color:#a83421;background:#fff0ec}.req-inline-priority[data-value=Low]{color:#52627d}.capture-drop{border:1px dashed #94a6c6;border-radius:8px;padding:12px;margin:10px 0}.capture-drop:focus{outline:2px solid #3157d5}.capture-total{padding:10px 12px;background:#eef3ff;border-radius:6px}.capture-drop .shiny-input-container{margin:8px 0 0;width:100%}
+.funding-period-button{display:inline-flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;font-size:12px;min-width:158px;width:auto}.funding-period-button.has-usage{color:#ad2941;border-color:#e5bac5}.funding-month-popover{position:fixed;z-index:6000;width:292px;padding:12px;background:white;border:1px solid #d8e0ee;border-radius:10px;box-shadow:0 10px 35px #17335430;box-sizing:border-box}.funding-month-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}.funding-month-head button{border:0;background:#eef3fc;color:#3157d5;border-radius:5px;font-size:23px;width:30px;line-height:28px}.funding-month-head input{width:95px;border:1px solid #d8e0ee;border-radius:5px;padding:4px 7px;text-align:center;font-weight:600}.funding-month-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.funding-month-choice{border:1px solid transparent;background:#f5f7fb;color:#4e607d;border-radius:6px;padding:9px 5px;font-size:12px}.funding-month-choice.has-usage{background:#fff0f2;color:#b32944;font-weight:650}.funding-month-choice.is-selected{border-color:#3157d5;box-shadow:inset 0 0 0 1px #3157d5}.funding-month-choice:focus{outline:2px solid #3157d5;outline-offset:1px}.funding-month-legend{font-size:11px;color:#ad2941;margin-top:10px}
+.funding-copy-wrap{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}.funding-copy-btn{visibility:hidden;border:1px solid #cdd6e6;border-radius:4px;background:white;color:#3157d5;font-size:11px;padding:2px 6px;cursor:pointer}.funding-copy-wrap:hover .funding-copy-btn,.funding-copy-wrap:focus-within .funding-copy-btn{visibility:visible}@media(hover:none){.funding-copy-btn{visibility:visible}}.funding-controls{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin:12px 0}.funding-controls .form-group{margin-bottom:0;min-width:180px}.funding-controls .btn{min-height:38px}.funding-overview{margin:16px 0}.funding-period{display:flex;gap:6px;align-items:end}.funding-period .form-group{min-width:150px}.funding-table{padding:12px}.funding-settings-actions{display:flex;gap:8px;margin:12px 0}.funding-details summary{cursor:pointer;font-weight:600;padding:12px 0}.funding-controls .form-control{min-height:38px}.datepicker-dropdown{z-index:4000!important}.req-main-table table.dataTable{min-width:0!important}.req-main-table table td.req-nowrap{white-space:nowrap!important;overflow-wrap:normal}.req-main-table table td{vertical-align:middle;max-width:260px;white-space:normal!important;overflow-wrap:anywhere}.req-main-table table td:first-child{white-space:nowrap!important}.req-main-grid{margin-top:14px;margin-bottom:18px}.req-main-grid .shiny-input-container,.req-date-grid .shiny-input-container{width:100%!important}.req-section-heading{font-size:16px;font-weight:600;margin:16px 0 12px}.req-date-grid{margin-bottom:8px}.req-editor-title{display:flex;gap:12px;align-items:center;color:#61708a}.req-editor-title span{overflow-wrap:anywhere}.record-form-grid .shiny-date-input{width:100%}.funding-period-input{width:150px;padding:5px 7px;border:1px solid #cdd6e6;border-radius:5px;background:white;color:#142e52}.funding-period-label{font-size:11px;color:#64738a;margin-top:3px}.funding-transactions-controls{display:flex;gap:12px;align-items:end;flex-wrap:wrap}.funding-transactions-controls .form-group{margin-bottom:8px;min-width:180px}.funding-meter{min-width:170px;max-width:270px}.funding-meter-track{height:9px;background:#e6eaf3;border-radius:8px;overflow:hidden}.funding-meter-fill{height:100%;background:#3157d5}.funding-meter.near .funding-meter-fill{background:#d98b00}.funding-meter.over .funding-meter-fill{background:#d83c4f}.funding-meter small{display:block;margin-top:4px;color:#52627d;white-space:nowrap}.funding-small{font-size:12px;color:#65718a}.funding-project-cell{cursor:pointer;text-decoration:underline dotted;text-underline-offset:4px}.req-inline-status{min-width:150px;max-width:185px;width:100%;border:1px solid #cdd6e6;border-radius:5px;background:white;color:#142e52;padding:5px 7px;cursor:pointer}.funding-inline-project{width:100%;min-width:140px;max-width:280px;border:1px solid #3157d5;border-radius:5px;background:white;padding:4px}.funding-notice{border-left:3px solid #d98b00;padding:7px 12px;margin:8px 0;color:#725415}.funding-table table{font-size:12px}.funding-details{margin-top:18px}.funding-table .dataTables_scrollBody{max-height:62vh}
+
+.req-project-usage{min-width:0}.req-project-usage .funding-meter{min-width:0;max-width:none}.req-project-usage .funding-meter small{white-space:normal;font-size:10.5px}.req-project-usage .btn{white-space:nowrap}.req-admin-editable{cursor:text}.req-column-chooser{position:relative}.req-column-chooser>summary{list-style:none;cursor:pointer;border:1px solid #d9e2f1;border-radius:7px;padding:8px 14px;color:#3157d5;background:white}.req-column-panel{position:absolute;right:0;top:calc(100% + 7px);z-index:1100;width:min(480px,85vw);padding:14px;background:white;border:1px solid #d9e2f1;border-radius:9px;box-shadow:0 8px 26px #17335426}.req-column-panel .shiny-input-checkboxgroup{width:100%!important;max-height:330px;overflow:auto}.req-column-panel .shiny-options-group{display:grid;grid-template-columns:1fr 1fr;gap:5px 10px}.req-column-panel .checkbox{margin:0}.req-column-foot{display:flex;gap:8px;margin:10px 0}.req-column-panel small{font-size:11px}
+
+/* Requisition project overview 1.9.3 */
+.req-workflow-version{font-size:11px;color:#65718a;white-space:nowrap}
+.req-project-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap;min-width:0}
+.req-project-heading .btn{padding:4px 8px;min-height:28px;font-size:11px}
+.req-project-line{display:grid;grid-template-columns:78px minmax(0,1fr);gap:9px;align-items:start;margin-top:8px}
+.req-project-label{display:flex;flex-direction:column;font-size:12px;gap:2px}
+.req-project-state{font-size:10px;color:#0b7668}
+.req-project-budget{min-width:0}
+.req-project-period{display:block;font-size:10px;color:#65718a;margin-top:1px}
+
+.capture-ocr-status{padding:12px 14px;margin:10px 0;border:1px solid #dce4f1;border-radius:8px;background:#f8faff}.capture-ocr-status p{margin:5px 0;font-size:12px}.capture-ocr-status.needs-setup{border-left:3px solid #d18a00}.capture-ocr-status.is-ready{border-left:3px solid #0b8c79}.capture-ocr-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:7px}.capture-ocr-actions .btn{padding:5px 10px;min-height:28px;font-size:12px}.capture-ocr-result{font-weight:500}
+
+.capture-target-panel{border:1px solid #dce4f1;border-radius:8px;padding:12px;margin:10px 0}.capture-target-panel table{font-size:11px}.capture-comparison-scroll{max-height:36vh;overflow:auto;border:1px solid #dce4f1;border-radius:7px;margin:12px 0}.capture-comparison{font-size:12px;margin:0}.capture-comparison td{white-space:pre-wrap;overflow-wrap:anywhere;max-width:340px}.capture-comparison th{position:sticky;top:0;background:#f4f7fc}.capture-web-notice{display:block;color:#167868;margin-top:5px}
+
+/* ERP browser import/sync: task controls and comparisons share one panel. */
+#shiny-modal:has(.erp-sync-panel) .modal-dialog{width:min(1320px,96vw);max-width:96vw}
+.erp-sync-panel{max-height:70vh;overflow:auto;padding:0 4px}
+.erp-sync-actions{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.erp-sync-panel details{background:#f8faff;border:1px solid #dce4f4;border-radius:8px;padding:10px 12px;margin:10px 0}
+.erp-sync-panel summary{font-weight:600;cursor:pointer}
+.erp-sync-panel .checkbox-group-input{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:4px 12px}
+.erp-sync-panel pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f5f7fb}
+.erp-sync-panel .dataTables_wrapper{width:100%;min-width:0}
+.req-primary-actions .shiny-html-output{display:contents}
+
+/* ERP browser import/sync: task controls and comparisons share one panel. */
+#shiny-modal:has(.erp-sync-panel) .modal-dialog{width:min(1320px,96vw);max-width:96vw}
+.erp-sync-panel{max-height:70vh;overflow:auto;padding:0 4px}
+.erp-sync-actions{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.erp-sync-panel details{background:#f8faff;border:1px solid #dce4f4;border-radius:8px;padding:10px 12px;margin:10px 0}
+.erp-sync-panel summary{font-weight:600;cursor:pointer}
+.erp-sync-panel .checkbox-group-input{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:4px 12px}
+.erp-sync-panel pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f5f7fb}
+.erp-sync-panel .dataTables_wrapper{width:100%;min-width:0}
+.req-primary-actions .shiny-html-output{display:contents}
+
+/* ERP browser import/sync: task controls and comparisons share one panel. */
+#shiny-modal:has(.erp-sync-panel) .modal-dialog{width:min(1320px,96vw);max-width:96vw}
+.erp-sync-panel{max-height:70vh;overflow:auto;padding:0 4px}
+.erp-sync-actions{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.erp-sync-panel details{background:#f8faff;border:1px solid #dce4f4;border-radius:8px;padding:10px 12px;margin:10px 0}
+.erp-sync-panel summary{font-weight:600;cursor:pointer}
+.erp-sync-panel .checkbox-group-input{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:4px 12px}
+.erp-sync-panel pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f5f7fb}
+.erp-sync-panel .dataTables_wrapper{width:100%;min-width:0}
+.req-primary-actions .shiny-html-output{display:contents}
+
+/* ERP browser import/sync: task controls and comparisons share one panel. */
+#shiny-modal:has(.erp-sync-panel) .modal-dialog{width:min(1320px,96vw);max-width:96vw}
+.erp-sync-panel{max-height:70vh;overflow:auto;padding:0 4px}
+.erp-sync-actions{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.erp-sync-panel details{background:#f8faff;border:1px solid #dce4f4;border-radius:8px;padding:10px 12px;margin:10px 0}
+.erp-sync-panel summary{font-weight:600;cursor:pointer}
+.erp-sync-panel .checkbox-group-input{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:4px 12px}
+.erp-sync-panel pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f5f7fb}
+.erp-sync-panel .dataTables_wrapper{width:100%;min-width:0}
+.req-primary-actions .shiny-html-output{display:contents}
+
+/* ERP browser import/sync: task controls and comparisons share one panel. */
+#shiny-modal:has(.erp-sync-panel) .modal-dialog{width:min(1320px,96vw);max-width:96vw}
+.erp-sync-panel{max-height:70vh;overflow:auto;padding:0 4px}
+.erp-sync-actions{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.erp-sync-panel details{background:#f8faff;border:1px solid #dce4f4;border-radius:8px;padding:10px 12px;margin:10px 0}
+.erp-sync-panel summary{font-weight:600;cursor:pointer}
+.erp-sync-panel .checkbox-group-input{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:4px 12px}
+.erp-sync-panel pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f5f7fb}
+.erp-sync-panel .dataTables_wrapper{width:100%;min-width:0}
+.req-primary-actions .shiny-html-output{display:contents}
+
+/* ERP browser import/sync: task controls and comparisons share one panel. */
+#shiny-modal:has(.erp-sync-panel) .modal-dialog{width:min(1320px,96vw);max-width:96vw}
+.erp-sync-panel{max-height:70vh;overflow:auto;padding:0 4px}
+.erp-sync-actions{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.erp-sync-panel details{background:#f8faff;border:1px solid #dce4f4;border-radius:8px;padding:10px 12px;margin:10px 0}
+.erp-sync-panel summary{font-weight:600;cursor:pointer}
+.erp-sync-panel .checkbox-group-input{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:4px 12px}
+.erp-sync-panel pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f5f7fb}
+.erp-sync-panel .dataTables_wrapper{width:100%;min-width:0}
+.req-primary-actions .shiny-html-output{display:contents}
+
+/* ERP browser import/sync: task controls and comparisons share one panel. */
+#shiny-modal:has(.erp-sync-panel) .modal-dialog{width:min(1320px,96vw);max-width:96vw}
+.erp-sync-panel{max-height:70vh;overflow:auto;padding:0 4px}
+.erp-sync-actions{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.erp-sync-panel details{background:#f8faff;border:1px solid #dce4f4;border-radius:8px;padding:10px 12px;margin:10px 0}
+.erp-sync-panel summary{font-weight:600;cursor:pointer}
+.erp-sync-panel .checkbox-group-input{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:4px 12px}
+.erp-sync-panel pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f5f7fb}
+.erp-sync-panel .dataTables_wrapper{width:100%;min-width:0}
+.req-primary-actions .shiny-html-output{display:contents}
+
+/* GuLab ERP unify 1.9.7 */
+.erp-sync-panel{max-height:66vh}
+.erp-sync-actions{position:sticky;top:0;z-index:5;background:#fff;padding:6px 0;margin:0 0 8px}
+.erp-sync-panel .shiny-options-group{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:2px 18px}
+.erp-sync-panel .checkbox{margin:2px 0;font-size:13px;line-height:1.35}
+.erp-sync-panel .shiny-text-output{padding:6px 10px;font-size:12px;min-height:0;margin:0 0 6px}
+.erp-sync-panel details .erp-sync-actions{position:static;background:transparent;padding:0;margin:6px 0}
+.erp-sync-panel h4{font-size:16px;margin:10px 0 4px}
+
+/* GuLab ERP unify 1.9.7b: compact chips */
+#shiny-modal:has(.erp-sync-panel) .modal-body,#shiny-modal:has(.erp-sync-panel) .modal-footer{padding:8px 14px}
+.erp-sync-panel{max-height:74vh;font-size:13px}
+.erp-sync-panel .task-note{font-size:12px;color:#6b7280;margin:2px 0 6px}
+.erp-sync-actions .btn{padding:3px 10px;font-size:12.5px}
+.erp-sync-panel details{padding:6px 10px;margin:6px 0}
+.erp-sync-panel details>.shiny-input-checkboxgroup{max-height:180px;overflow:auto;padding:2px;margin:4px 0}
+.erp-sync-panel .shiny-options-group{grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:4px 8px}
+.erp-sync-panel .shiny-options-group>.checkbox,.erp-sync-panel .shiny-options-group>.form-check{margin:0;border:1px solid #dce4f4;border-radius:6px;background:#fff;padding:3px 8px;min-width:0}
+.erp-sync-panel .shiny-options-group>.checkbox:has(input:checked),.erp-sync-panel .shiny-options-group>.form-check:has(input:checked){background:#eaf1ff;border-color:#9db8f0}
+.erp-sync-panel .shiny-options-group label{display:flex;align-items:center;gap:6px;margin:0;width:100%;min-width:0}
+.erp-sync-panel .shiny-options-group label span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.erp-sync-panel table.dataTable td,.erp-sync-panel table.dataTable th{padding:3px 8px!important;font-size:12px}
+.erp-sync-panel .dataTables_info,.erp-sync-panel .dataTables_paginate,.erp-sync-panel .dataTables_length,.erp-sync-panel .dataTables_filter{font-size:12px}
+
+/* GuLab ERP unify 1.9.7c: responsive width (Shiny limits inputs to 300px by default) */
+.erp-sync-panel .shiny-input-container,.erp-sync-panel .form-group{width:100%!important;max-width:none!important}
+.erp-sync-panel{max-height:calc(100vh - 210px);overflow-y:auto;overflow-x:hidden}
+.erp-sync-panel details>.shiny-input-checkboxgroup{max-height:min(280px,34vh);overflow-y:auto;overflow-x:hidden}
+.erp-sync-panel .shiny-options-group{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:6px 10px}
+.erp-sync-panel .shiny-options-group label{white-space:nowrap}
+.erp-sync-panel .shiny-input-container>.checkbox label,.erp-sync-panel .shiny-input-container>.form-check label{white-space:normal}
+.erp-sync-panel .dataTables_length{display:none}
+.erp-sync-panel .dataTables_wrapper{overflow-x:auto}
+@media (max-width:700px){.erp-sync-actions .btn{flex:1 1 45%}.erp-sync-panel .shiny-options-group{grid-template-columns:1fr}}
+
+/* GuLab ERP unify 1.9.7d: theme polish (uses the app's own colour tokens) */
+#shiny-modal:has(.erp-sync-panel) .modal-content{border:0;border-radius:16px;box-shadow:0 24px 60px rgba(23,32,51,.22);overflow:hidden}
+#shiny-modal:has(.erp-sync-panel) .modal-header{padding:14px 20px;border-bottom:1px solid var(--line,#e4e9f2);background:var(--surface,#fff)}
+#shiny-modal:has(.erp-sync-panel) .modal-title{font-size:17px;font-weight:650;color:var(--ink,#172033)}
+#shiny-modal:has(.erp-sync-panel) .modal-body{background:var(--canvas,#f5f7fb);padding:14px 20px}
+#shiny-modal:has(.erp-sync-panel) .modal-footer{background:var(--surface,#fff);border-top:1px solid var(--line,#e4e9f2);padding:10px 20px;gap:8px}
+#shiny-modal:has(.erp-sync-panel) .modal-footer .btn{border-radius:10px;padding:7px 16px;font-weight:600}
+#shiny-modal:has(.erp-sync-panel) .modal-footer .btn-primary{background:var(--primary,#3157d5);border-color:var(--primary,#3157d5);box-shadow:0 4px 12px rgba(49,87,213,.28)}
+.erp-sync-panel{color:var(--ink,#172033)}
+.erp-sync-panel>.task-note:first-child{background:var(--primary-soft,#eef2ff);border-left:3px solid var(--primary,#3157d5);border-radius:8px;padding:8px 12px;color:#44507a;margin:0 0 10px}
+.erp-sync-actions{background:transparent;gap:8px}
+.erp-sync-actions .btn{border-radius:999px;padding:5px 14px;font-weight:600;border:1px solid var(--line,#e4e9f2);background:var(--surface,#fff);color:var(--ink,#172033);box-shadow:0 1px 2px rgba(23,32,51,.05);transition:all .15s}
+.erp-sync-actions .btn:hover{border-color:var(--primary,#3157d5);color:var(--primary,#3157d5);transform:translateY(-1px)}
+.erp-sync-actions .btn-primary{background:var(--primary,#3157d5);border-color:var(--primary,#3157d5);color:#fff}
+.erp-sync-actions .btn-primary:hover{color:#fff;filter:brightness(1.08)}
+.erp-sync-panel pre.shiny-text-output{font-family:inherit;font-size:13px;background:var(--surface,#fff);border:1px solid var(--line,#e4e9f2);border-left:3px solid var(--success,#15856f);border-radius:8px;color:var(--ink,#172033);padding:8px 12px}
+.erp-sync-panel details{background:var(--surface,#fff);border:1px solid var(--line,#e4e9f2);border-radius:12px;box-shadow:0 1px 3px rgba(23,32,51,.05);padding:10px 14px}
+.erp-sync-panel summary{font-size:14px;font-weight:650;color:var(--ink,#172033);padding:2px 0}
+.erp-sync-panel h4{font-size:15px;font-weight:650;margin:14px 0 8px;padding-left:10px;border-left:3px solid var(--primary,#3157d5)}
+.erp-sync-panel input[type=checkbox]{accent-color:var(--primary,#3157d5);width:16px;height:16px;flex:none}
+.erp-sync-panel .shiny-options-group>.checkbox,.erp-sync-panel .shiny-options-group>.form-check{border-radius:10px;padding:6px 10px;transition:all .12s}
+.erp-sync-panel .shiny-options-group>.checkbox:hover,.erp-sync-panel .shiny-options-group>.form-check:hover{border-color:var(--primary,#3157d5);box-shadow:0 2px 8px rgba(49,87,213,.12)}
+.erp-sync-panel .shiny-options-group>.checkbox:has(input:checked),.erp-sync-panel .shiny-options-group>.form-check:has(input:checked){background:var(--primary-soft,#eef2ff);border-color:var(--primary,#3157d5)}
+.erp-sync-panel .dataTables_wrapper{background:var(--surface,#fff);border:1px solid var(--line,#e4e9f2);border-radius:12px;padding:8px 10px;margin:6px 0}
+.erp-sync-panel table.dataTable thead th{font-size:11px!important;text-transform:uppercase;letter-spacing:.04em;color:var(--muted,#667085);border-bottom:1px solid var(--line,#e4e9f2)!important;background:#fafbfe}
+.erp-sync-panel table.dataTable tbody tr:hover>td{background:var(--primary-soft,#eef2ff)!important}
+.erp-sync-panel table.dataTable tbody td{border-top:1px solid #f0f3f9!important}
+.erp-sync-panel .dataTables_filter input{border:1px solid var(--line,#e4e9f2);border-radius:8px;padding:3px 8px}
+.erp-sync-panel::-webkit-scrollbar,.erp-sync-panel *::-webkit-scrollbar{width:8px;height:8px}
+.erp-sync-panel::-webkit-scrollbar-thumb,.erp-sync-panel *::-webkit-scrollbar-thumb{background:#c9d2e3;border-radius:8px}
+
+/* GuLab ERP unify 1.9.7e: dual-list selector + sticky bar fix */
+.erp-sync-panel>.erp-sync-actions{background:var(--canvas,#f5f7fb)!important;position:sticky;top:0;z-index:30;padding:8px 0 10px;margin:0 0 6px;box-shadow:0 6px 8px -8px rgba(23,32,51,.35)}
+.erp-sync-panel details,.erp-sync-panel .dataTables_wrapper{position:relative;z-index:1}
+.xfer{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:stretch;margin:6px 0}
+.xfer-col{display:flex;flex-direction:column;gap:6px;min-width:0;background:var(--surface,#fff);border:1px solid var(--line,#e4e9f2);border-radius:12px;padding:8px}
+.xfer-col:last-child{border-color:var(--primary,#3157d5);background:#f8faff}
+.xfer-h{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--ink,#172033)}
+.xfer-h span{background:var(--primary-soft,#eef2ff);color:var(--primary,#3157d5);border-radius:999px;padding:0 9px;font-weight:600}
+.xfer-f{height:30px;font-size:12.5px;border-radius:8px}
+.xfer-list{height:min(300px,36vh);overflow-y:auto;display:flex;flex-direction:column;gap:3px}
+.xfer-item{padding:4px 8px;border:1px solid transparent;border-left-width:3px;border-radius:6px;font-size:12.5px;line-height:1.35;cursor:pointer;user-select:none;word-break:break-word}
+.xfer-item.k-new{border-left-color:var(--success,#15856f)}.xfer-item.k-ex{border-left-color:var(--primary,#3157d5)}.xfer-item.k-am{border-left-color:#d97706}
+.xfer-item:hover{background:var(--primary-soft,#eef2ff)}
+.xfer-item.on{background:var(--primary-soft,#eef2ff);border-color:var(--primary,#3157d5)}
+.xfer-mid{display:flex;flex-direction:column;justify-content:center;gap:8px}
+.xfer-mid button{width:40px;height:34px;border-radius:10px;border:1px solid var(--line,#e4e9f2);background:#fff;color:var(--primary,#3157d5);font-size:20px;font-weight:700;line-height:1;cursor:pointer}
+.xfer-mid button:hover{background:var(--primary,#3157d5);color:#fff}
+.xfer-empty{color:var(--muted,#667085);font-size:12.5px;padding:12px;text-align:center}
+@media (max-width:760px){.xfer{grid-template-columns:1fr}.xfer-mid{flex-direction:row;justify-content:center}.xfer-mid button{transform:rotate(90deg)}}

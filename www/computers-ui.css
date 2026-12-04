@@ -1,0 +1,183 @@
+/* Fill application content and keep modal form fields inside their columns. */
+.content-wrap > .shiny-html-output { width:100%; max-width:none !important; margin:0; }
+.modal .shiny-input-container { width:100% !important; max-width:none; min-width:0; }
+.modal textarea.form-control, .modal .shiny-input-container > .input-group { width:100%; }
+.modal .row > [class*="col-"] { min-width:0; }
+.modal textarea::placeholder { color:#8792a4; opacity:1; }
+.modal .dataTables_wrapper, .modal .html-widget { max-width:100%; min-width:0; }
+.modal .modal-body { overflow-wrap:anywhere; }
+
+/* Computer lists: identity and actions first, compact filters, the table fills the page. */
+.gulab-computers-page { width:100%; min-width:0; }
+.gulab-computers-page .page-header { gap:16px; flex-wrap:wrap; }
+.pc-page-actions, .pc-selection-tools { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.pc-page-actions .btn { margin:0; }
+.gulab-pc-toolbar { display:grid !important; grid-template-columns:minmax(240px,2fr) minmax(150px,1fr) minmax(150px,1fr) auto; gap:12px; align-items:end; }
+.gulab-pc-toolbar > .shiny-input-container { width:100% !important; min-width:0 !important; max-width:none; margin:0; }
+.gulab-pc-toolbar .pc-filter-actions { display:flex; gap:8px; padding-bottom:1px; }
+.pc-selectionbar { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin:10px 0; }
+.pc-selectionbar .task-note { margin:0; }
+.pc-selection-tools .pc-selection-divider { width:1px; height:24px; background:#dce3ee; margin:0 3px; }
+.gulab-computers-page .full-table-panel { width:100%; min-width:0; }
+.gulab-computers-page .dataTables_wrapper, .gulab-computers-page .html-widget { width:100% !important; min-width:0; }
+.pc-selectionbar .btn:disabled { opacity:.42; cursor:default; }
+
+/* Import: a full-width source, followed by the editable preview and a single Save action. */
+.gulab-computers-import .modal-dialog { width:calc(100vw - 48px); max-width:1240px; margin:24px auto; }
+.gulab-computers-import .modal-content { max-height:calc(100dvh - 48px); display:flex; flex-direction:column; }
+.gulab-computers-import .modal-header, .gulab-computers-import .modal-footer { flex:none; }
+.gulab-computers-import .modal-body { min-height:0; flex:1 1 auto; overflow:auto; }
+.gulab-computers-import .modal-footer { display:flex; justify-content:flex-end; gap:10px; margin:0; }
+.gulab-computers-import .modal-footer .btn { margin:0; }
+.gulab-computers-import .pc-import-source { width:100%; margin-bottom:12px; }
+.gulab-computers-import textarea { width:100% !important; min-height:190px; resize:vertical; line-height:1.5; }
+.gulab-computers-import .pc-import-options { margin:10px 0; }
+.gulab-computers-import .pc-import-options summary { color:#53657e; cursor:pointer; }
+.gulab-computers-import .pc-import-options .row { margin-top:10px; }
+.pc-import-previewbar { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin:14px 0 8px; }
+.pc-import-previewbar .pc-preview-selection { display:flex; gap:8px; }
+.gulab-computers-import .pc-import-editor { padding:14px; margin:10px 0; }
+.gulab-computers-import .pc-import-editor textarea { min-height:88px; }
+.gulab-computers-import .dataTables_wrapper { width:100% !important; }
+.gulab-computers-import .dataTables_scrollBody { max-height:min(42vh,440px) !important; }
+@media (max-width:900px) {
+  .gulab-pc-toolbar { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+  .gulab-pc-toolbar > .shiny-input-container:first-child { grid-column:1/-1; }
+  .gulab-pc-toolbar .pc-filter-actions { grid-column:1/-1; justify-content:flex-end; }
+  .gulab-computers-import .modal-dialog { width:calc(100vw - 20px); margin:10px auto; }
+  .gulab-computers-import .modal-content { max-height:calc(100dvh - 20px); }
+}
+@media (max-width:560px) {
+  .gulab-pc-toolbar { grid-template-columns:minmax(0,1fr); }
+  .pc-selectionbar, .pc-import-previewbar { align-items:flex-start; }
+  .pc-selection-tools { width:100%; }
+  .gulab-computers-import .modal-body { padding:12px; }
+}
+
+/* Settings: concise navigation, wide tables, and compact management tools. */
+.gulab-settings-page { width:100%; min-width:0; }
+.gulab-settings-page > .card { width:100%; min-width:0; }
+.gulab-settings-page .nav-tabs { gap:4px; flex-wrap:wrap; }
+.gulab-settings-page .nav-tabs .nav-link { padding:10px 16px; }
+.gulab-settings-page .dropdown-menu { min-width:200px; max-height:65vh; overflow-y:auto; }
+.gulab-settings-page .tab-content, .gulab-settings-page .tab-pane, .gulab-settings-page .html-widget { min-width:0; width:100%; }
+.gulab-settings-page .settings-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:10px 16px; margin:0 0 12px; }
+.gulab-settings-page .settings-toolbar > .shiny-input-container { width:min(320px,100%); margin:0; }
+.gulab-settings-page .settings-table-toolbar { justify-content:space-between; }
+.gulab-settings-page .settings-table-actions { display:flex; gap:8px; }
+.gulab-settings-page .table-selection-hint { font-size:12px; color:#697b96; }
+.gulab-settings-page .full-table-panel { width:100%; min-width:0; padding:10px; }
+.gulab-settings-page .dataTables_wrapper { width:100% !important; min-width:0; }
+.gulab-settings-page .dataTables_filter { margin:0 0 10px; }
+.gulab-settings-page .dataTables_filter label { width:100%; margin:0; }
+.gulab-settings-page .dataTables_filter input { width:260px; max-width:100%; margin:0; }
+.gulab-settings-page .settings-info-note { margin:0 0 12px; }
+.gulab-settings-page details > summary { cursor:pointer; color:#53657e; margin-bottom:10px; }
+.gulab-settings-page .settings-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+.gulab-settings-page .settings-grid > * { min-width:0; }
+.gulab-settings-page .settings-erp-panel { max-width:920px; padding:8px 4px; }
+.gulab-settings-page .settings-erp-panel h3 { margin:0 0 8px; }
+.gulab-settings-page .settings-erp-panel > .btn { margin:4px 0 12px; }
+.gulab-settings-page .settings-erp-steps { line-height:1.9; padding-left:20px; margin:0 0 20px; }
+@media (max-width:700px) {
+ .gulab-settings-page .settings-grid { grid-template-columns:minmax(0,1fr); }
+ .gulab-settings-page .nav-tabs .nav-link { padding:9px 11px; }
+ .gulab-settings-page .dataTables_filter { float:none; text-align:left; }
+ .gulab-settings-page .dataTables_filter input { width:100%; }
+}
+
+/* Shared sign-in and activation: a single brand row and an aligned, quiet form. */
+.login-page-wrap { width:100%; min-height:calc(100dvh - 130px); padding:28px 16px; }
+.login-page-wrap .login-card { box-sizing:border-box; width:min(480px,100%); padding:32px; border-radius:20px; border-color:#e1e7f0; box-shadow:0 14px 40px rgba(23,32,51,.07); }
+.login-brand-row { display:flex; align-items:center; gap:14px; margin-bottom:22px; min-width:0; }
+.login-brand-icon { display:block; width:58px; height:58px; flex:0 0 58px; object-fit:contain; }
+.login-brand-text { min-width:0; }
+.login-card .login-brand-text h2 { margin:0; font-size:28px; font-weight:650; line-height:1.2; letter-spacing:-.6px; color:#172033; }
+.login-brand-caption { margin:5px 0 0; font-size:13px; line-height:1.35; color:#718096; }
+.login-card .login-subtitle { margin:0 0 24px; font-size:14px; line-height:1.55; color:#64748b; }
+.login-card .shiny-input-container { width:100% !important; min-width:0; margin:0 0 18px; }
+.login-card .control-label { display:block; margin:0 0 7px; font-size:13px; font-weight:600; color:#384860; }
+.login-card .form-control { width:100%; min-height:44px; border-radius:10px; padding:10px 12px; border:1px solid #dce3ee; background:#f8faff; font-size:14px; color:#172033; box-shadow:none; }
+.login-card .form-control:focus { border-color:#5875e2; background:#fff; box-shadow:0 0 0 3px rgba(49,87,213,.12); outline:none; }
+.login-card .login-remember-account { margin:0 0 20px !important; font-size:13px; color:#64748b; }
+.login-card .login-remember-account label { font-weight:400; line-height:1.5; cursor:pointer; }
+.login-card .login-remember-account input { accent-color:#3157d5; }
+.login-card .login-submit { min-height:44px; width:100%; margin:0; border-radius:10px; font-size:14px; font-weight:650; }
+.login-card .login-secondary-action { display:block; margin-top:12px; min-height:38px; padding:9px 4px; font-size:13px; white-space:normal; }
+.login-card .login-help { margin-top:18px; padding-top:18px; border-top:1px solid #edf0f5; font-size:12px; line-height:1.6; color:#8190a4; }
+.login-card .activation-account-summary { margin-bottom:20px; font-size:13px; }
+.login-card .login-error { font-size:13px; line-height:1.5; margin-bottom:16px; }
+@media (max-width:520px) {
+ .login-page-wrap { padding:16px 8px; min-height:calc(100dvh - 100px); }
+ .login-page-wrap .login-card { padding:24px 20px; border-radius:16px; }
+ .login-brand-row { gap:11px; margin-bottom:20px; }
+ .login-brand-icon { width:48px; height:48px; flex-basis:48px; }
+ .login-card .login-brand-text h2 { font-size:clamp(20px,5.5vw,26px); letter-spacing:-.45px; }
+}
+
+/* Operational workspaces: one action row, compact controls, and room for the list. */
+#main_page.gulab-list-page { max-width:none!important; width:100%; }
+#main_page.gulab-list-page .operational-actions,
+#main_page.gulab-list-page .pc-page-actions { display:flex; align-items:center; justify-content:flex-end; flex-wrap:nowrap; gap:6px; }
+#main_page.gulab-list-page .operational-actions .btn,
+#main_page.gulab-list-page .pc-page-actions .btn { min-height:32px; padding:6px 10px; white-space:nowrap; }
+#main_page.gulab-list-page .pc-selection-tools { flex-wrap:nowrap; gap:6px; }
+#main_page.gulab-list-page .pc-overview-row { display:flex; align-items:center; justify-content:space-between; margin:3px 0 8px; gap:8px; }
+#main_page.gulab-list-page .pc-overview-row>[id$='metrics'] { flex:1; min-width:0; }
+#main_page.gulab-list-page .pc-overview-row .inventory-search-summary { padding:0!important; margin:0; gap:14px!important; justify-content:flex-start; }
+#main_page.gulab-list-page .pc-overview-row .task-note { font-size:11px; white-space:nowrap; margin:0; }
+#main_page.gulab-list-page .gulab-pc-toolbar { grid-template-columns:minmax(180px,2fr) minmax(130px,1fr) minmax(130px,1fr); padding:7px 9px; gap:10px; }
+#main_page.gulab-list-page .asset-find-toolbar { display:grid!important; grid-template-columns:minmax(140px,1fr) minmax(120px,.8fr) minmax(120px,.7fr); gap:10px; align-items:end; }
+#main_page.gulab-list-page .asset-find-toolbar .asset-find-filter { min-width:0; }
+#main_page.gulab-list-page .asset-find-toolbar .form-group { width:100%!important; min-width:0!important; }
+#main_page.gulab-list-page .asset-find-toolbar label,
+#main_page.gulab-list-page .inventory-filter-grid label { margin:0 0 4px; font-size:12px; font-weight:500; color:#52647d; }
+#main_page.gulab-list-page .asset-find-attention .form-check { min-height:34px; padding:7px 0 0 20px; border:0; background:transparent; }
+#main_page.gulab-list-page .inventory-filter-grid { display:grid; grid-template-columns:minmax(170px,1fr) minmax(160px,1fr) minmax(420px,3fr); gap:10px; padding:8px 10px; margin:0 0 9px; border:1px solid #e4e9f2; border-radius:9px; background:#fff; align-items:end; }
+#main_page.gulab-list-page .inventory-filter-grid .shiny-input-container { min-width:0!important; width:100%!important; margin:0; }
+#main_page.gulab-list-page .inventory-filter-grid .asset-toolbar { padding:0; margin:0; border:0; box-shadow:none; }
+#main_page.gulab-list-page .inventory-filter-grid .asset-find-toolbar { grid-template-columns:minmax(130px,1fr) minmax(110px,.8fr) minmax(120px,.8fr); }
+#main_page.gulab-list-page .inventory-filter-grid .form-select { width:100%; }
+#main_page.gulab-list-page .asset-overview-strip { display:flex; align-items:center; flex-wrap:wrap; gap:6px 18px; margin:2px 0 8px; font-size:11px; }
+#main_page.gulab-list-page .asset-overview-strip [id$='metrics'] { flex:0 1 auto; }
+#main_page.gulab-list-page .asset-overview-strip .metric-grid { display:flex; gap:18px; margin:0; }
+#main_page.gulab-list-page .asset-overview-strip .metric-card { display:flex; min-height:0; padding:0; border:0; box-shadow:none; background:transparent; gap:7px; }
+#main_page.gulab-list-page .asset-overview-strip .metric-card::before { display:none; }
+#main_page.gulab-list-page .asset-overview-strip .metric-label { font-size:11px; color:#64748b; }
+#main_page.gulab-list-page .asset-overview-strip .metric-value { font-size:13px; font-weight:650; }
+#main_page.gulab-list-page .asset-overview-strip .inventory-search-summary { margin:0; }
+#main_page.gulab-list-page .asset-data-notes { margin-left:auto; font-size:11px; color:#718096; }
+#main_page.gulab-list-page .asset-data-notes summary { cursor:pointer; }
+#main_page.gulab-list-page .asset-data-notes[open] { width:100%; margin:0; }
+#main_page.gulab-list-page .gulab-lab-equipment-page .tab-pane>.gulab-asset-workspace>.page-header { justify-content:flex-end; margin:7px 0; }
+#main_page.gulab-list-page .gulab-lab-equipment-page .tab-pane>.gulab-asset-workspace>.page-header>div:first-child { display:none; }
+#main_page.gulab-list-page .shared-directory-actions { justify-content:flex-start; margin:9px 0 7px; }
+#main_page.gulab-list-page .shared-directory-actions .task-note { margin:0 0 0 auto; font-size:11px; }
+#main_page.gulab-list-page .shared-directory-filters { display:grid; grid-template-columns:1fr 1fr 2fr; align-items:end; }
+#main_page.gulab-list-page .shared-directory-filters .shiny-input-container { width:100%!important; min-width:0; }
+#main_page.gulab-list-page .gulab-settings-page .card-body { display:block!important; padding:10px!important; margin:0!important; }
+#main_page.gulab-list-page .gulab-settings-page .tab-pane { gap:0!important; }
+#main_page.gulab-list-page .gulab-settings-page .settings-info-note { margin:0 0 8px; padding:7px 10px; font-size:12px; }
+#main_page.gulab-list-page .gulab-settings-page .settings-table-toolbar { margin:0 0 8px; padding:0; min-height:32px; border:0; box-shadow:none; background:transparent; }
+#main_page.gulab-list-page .gulab-settings-page .dataTables_filter { margin-bottom:7px; }
+#main_page.gulab-list-page .gulab-settings-page .full-table-panel { margin:0; }
+#main_page.gulab-list-page .record-form-grid .shiny-input-container { width:100%!important; min-width:0; }
+@media(max-width:1150px) {
+ #main_page.gulab-list-page .operational-actions,
+ #main_page.gulab-list-page .pc-page-actions { flex-wrap:wrap; justify-content:flex-start; }
+ #main_page.gulab-list-page .pc-overview-row { flex-wrap:wrap; }
+ #main_page.gulab-list-page .inventory-filter-grid { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+ #main_page.gulab-list-page .inventory-filter-grid>[id$='toolbar_ui'] { grid-column:1/-1; }
+}
+@media(max-width:650px) {
+ #main_page.gulab-list-page .gulab-pc-toolbar,
+ #main_page.gulab-list-page .shared-directory-filters { grid-template-columns:minmax(0,1fr); }
+ #main_page.gulab-list-page .asset-find-toolbar { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+ #main_page.gulab-list-page .asset-overview-strip .metric-grid { flex-wrap:wrap; gap:8px 14px; }
+}
+
+.settings-sys-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}
+.settings-sys-grid:has(> .settings-sys-box:only-child){grid-template-columns:1fr}
+.settings-sys-box{border:1px solid #e3e7ee;border-radius:12px;padding:12px 14px;background:#fff;min-width:0;overflow:auto}
+.settings-sys-h{font-weight:700;font-size:15px;color:#27358f;margin:0 0 8px}.settings-sys-h2{margin-top:18px;padding-top:12px;border-top:1px solid #e3e7ee}
+@media(max-width:1100px){.settings-sys-grid{grid-template-columns:1fr}}
