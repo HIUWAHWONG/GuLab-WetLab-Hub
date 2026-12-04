@@ -116,22 +116,21 @@ gulab_restart_app <- function() {
   shiny::stopApp()
 }
 
-# Update straight from the public GitHub repository (code only; lab data never leaves this PC).
+# Update straight from the public GitHub repository (code only; lab data never leaves this PC). The published version is the VERSION file on the main branch.
 GULAB_GITHUB_REPO <- "HIUWAHWONG/GuLab-WetLab-Hub"
 gulab_github_repo <- function() as.character(site_cfg("github_repo", GULAB_GITHUB_REPO))
-gulab_github_latest <- function() {   # newest vX.Y.Z tag on GitHub, or an error message
-  f <- tempfile(fileext = ".json"); on.exit(unlink(f), add = TRUE)
-  ok <- tryCatch({ utils::download.file(paste0("https://api.github.com/repos/", gulab_github_repo(), "/tags?per_page=100"), f, mode = "wb", quiet = TRUE); TRUE }, error = function(e) FALSE, warning = function(w) FALSE)
+gulab_github_branch <- function() as.character(site_cfg("github_branch", "main"))
+gulab_github_latest <- function() {   # version of the published code on GitHub (its VERSION file), or an error message
+  f <- tempfile(fileext = ".txt"); on.exit(unlink(f), add = TRUE)
+  ok <- tryCatch({ utils::download.file(paste0("https://raw.githubusercontent.com/", gulab_github_repo(), "/", gulab_github_branch(), "/VERSION"), f, mode = "wb", quiet = TRUE); TRUE }, error = function(e) FALSE, warning = function(w) FALSE)
   if (!ok || !file.exists(f)) stop("GitHub could not be reached from this PC. Check the network, or use the update package instead.")
-  tg <- tryCatch(jsonlite::fromJSON(f)$name, error = function(e) NULL)
-  tg <- tg[grepl("^v[0-9]+([.][0-9]+){1,2}$", tg)]
-  if (!length(tg)) stop("No released version was found on GitHub yet.")
-  best <- tg[1]; for (t in tg[-1]) if (gulab_version_newer(sub("^v", "", t), sub("^v", "", best))) best <- t
-  list(tag = best, version = sub("^v", "", best))
+  v <- trimws(readLines(f, n = 1L, warn = FALSE))
+  if (!grepl("^[0-9]+([.][0-9]+){1,2}$", v)) stop("GitHub returned an unexpected version: ", substr(v, 1, 30))
+  list(version = v)
 }
-gulab_github_download <- function(tag) {
+gulab_github_download <- function() {
   f <- tempfile(fileext = ".zip")
-  ok <- tryCatch({ utils::download.file(paste0("https://github.com/", gulab_github_repo(), "/archive/refs/tags/", tag, ".zip"), f, mode = "wb", quiet = TRUE); TRUE }, error = function(e) FALSE, warning = function(w) FALSE)
+  ok <- tryCatch({ utils::download.file(paste0("https://github.com/", gulab_github_repo(), "/archive/refs/heads/", gulab_github_branch(), ".zip"), f, mode = "wb", quiet = TRUE); TRUE }, error = function(e) FALSE, warning = function(w) FALSE)
   if (!ok || !file.exists(f) || file.size(f) < 1000) stop("The update could not be downloaded from GitHub.")
   f
 }
@@ -169,7 +168,7 @@ gulab_upgrade_server <- function(input, output, session, store) {
       lat <- tryCatch(gulab_github_latest(), error = function(e) { err(conditionMessage(e)); NULL }); if (is.null(lat)) return()
       if (!gulab_version_newer(lat$version, cur)) return(shiny::showNotification(paste0("Already up to date (version ", cur, ")."), type = "message"))
       shiny::setProgress(0.5, message = paste0("Downloading version ", lat$version, "..."))
-      r <- tryCatch(gulab_upgrade_inspect(gulab_github_download(lat$tag)), error = function(e) { err(conditionMessage(e)); NULL }); if (is.null(r)) return()
+      r <- tryCatch(gulab_upgrade_inspect(gulab_github_download()), error = function(e) { err(conditionMessage(e)); NULL }); if (is.null(r)) return()
       out <- tryCatch({ gulab_upgrade_install(r); TRUE }, error = function(e) { err(conditionMessage(e)); FALSE }); if (!isTRUE(out)) return()
       safe_append_audit_log(store, "Update installed", "Settings", r$version, field = "Version", old_value = cur, new_value = r$version, details = paste("GitHub,", length(r$files), "files"))
       result(list(version = r$version, from = cur, notes = r$notes, n = length(r$files)))

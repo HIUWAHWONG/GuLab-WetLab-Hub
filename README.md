@@ -12,4 +12,4 @@ Updates: Settings > System > Update installs an update package (.zip). Your data
 
 This repository holds code only. Everything that belongs to one lab (ERP host, network share, contacts, tank identity cards) is read at start-up from `<data folder>/system/site_config.R` on the lab PC; see `docs/site_config.example.R`. Lab data, backups and that file are never committed.
 
-Settings > System > Update has an **Update from GitHub** button that installs the newest `vX.Y.Z` release tag of this repository, keeping data, logs and backups, and saving the old program files so you can roll back.
+Settings > System > Update has an **Update from GitHub** button that installs the version published on the `main` branch of this repository, keeping data, logs and backups, and saving the old program files so you can roll back.
