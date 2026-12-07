@@ -14,8 +14,8 @@ jobs:
         with:
           use-public-rspm: true
       - name: Install packages
+        # Uses the prebuilt Linux binaries that setup-r configures (no compiling).
         run: |
-          Rscript tools/install_packages.R
-          Rscript -e 'install.packages("testthat", repos = "https://cloud.r-project.org")'
+          Rscript -e 'install.packages(c("shiny", "bslib", "DT", "readxl", "openxlsx", "dplyr", "stringr", "lubridate", "zip", "digest", "jsonlite", "processx", "testthat"))'
       - name: Run tests
         run: Rscript tests/testthat.R
