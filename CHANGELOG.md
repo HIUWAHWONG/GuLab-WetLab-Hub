@@ -1,5 +1,9 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.4.41 (2026-12-07)
+- Liquid nitrogen tank boxes: slots are now named A1-I9 (letter = row, number = column; A1 is the top-left slot, I9 the bottom-right) instead of 1-81. Shown on the box map, dialogs, tables and the activity log. Stored data does not change; older log entries with numbers still work, and typing either A1 or a number is accepted.
+- Includes v1.4.40 to v1.4.23.
+
 ## v1.4.40 (2026-12-07)
 - New version notice: when an administrator signs in, GuLab checks GitHub by itself and shows a message with an Open System page button, plus a NEW badge on System in the sidebar.
 - System > Update redesigned: one card shows "up to date" or "Version X is available" with a single Update button and what is new; installing from a .zip file is tucked under "Install from a package file instead".

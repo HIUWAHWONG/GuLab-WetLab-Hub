@@ -32,7 +32,13 @@ ln2_slots_seed <- function() {
   invisible(n)
 }
 ln2_slot_key <- function(d) paste(d$Tank, d$Rack, d$Box, d$Slot, sep = "|")
-ln2_slot_label <- function(rack, box, slot) paste0("Rack ", rack, ", Box ", box, ", Slot ", slot)
+# Slots are stored as 1-81 (row by row) but shown as A1-I9: the letter is the row, the number the column (slot 1 = A1, slot 9 = A9, slot 10 = B1).
+ln2_slot_name <- function(n) { n <- suppressWarnings(as.integer(n)); ok <- !is.na(n) & n >= 1L & n <= 81L; out <- as.character(n); out[ok] <- paste0(LETTERS[(n[ok] - 1L) %/% 9L + 1L], (n[ok] - 1L) %% 9L + 1L); out[is.na(n)] <- ""; out }
+ln2_slot_num <- function(x) {   # "B3", "b3" or the old number "12" -> 12; anything else -> NA
+  x <- toupper(trimws(as.character(x))); out <- suppressWarnings(as.integer(x)); m <- grepl("^[A-I][1-9]$", x)
+  out[m] <- (match(substr(x[m], 1, 1), LETTERS) - 1L) * 9L + as.integer(substr(x[m], 2, 2)); out[!is.na(out) & (out < 1L | out > 81L)] <- NA_integer_; out }
+ln2_slot_show <- function(x) { x <- as.character(x); n <- ln2_slot_num(x); ifelse(is.na(n), x, ln2_slot_name(n)) }
+ln2_slot_label <- function(rack, box, slot) paste0("Rack ", rack, ", Box ", box, ", Slot ", ln2_slot_show(slot))
 # Default boxes per rack: Tank 1 = 13 in every rack; Tank 2 = as in the layout file (rack 6: 11, rack 8: 12, others 10).
 ln2_default_boxes <- function(tank, racks) {
   if (identical(tank, "LN2-TANK-2")) { b <- c(10L, 10L, 10L, 10L, 10L, 11L, 10L, 12L); c(b, rep(10L, max(0L, racks - length(b))))[seq_len(racks)] } else rep(13L, racks)

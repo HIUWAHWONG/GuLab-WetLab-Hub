@@ -66,7 +66,7 @@ ln2_ledger <- function(store, tank) {
 # Slot position written in a log entry ("Rack B, Box 1, Slot 12" or "Rack B, Box 1, Slots 3, 4") -> list(rack, box, slot of the first slot)
 ln2_pos_slot <- function(pos) {
   pos <- as.character(pos %||% ""); g <- function(re) { m <- regmatches(pos, regexec(re, pos)); if (length(m[[1]]) > 1L) trimws(m[[1]][2]) else "" }
-  list(rack = g("Rack ([^,]+)"), box = g("Box ([^,]+)"), slot = g("Slots? ([0-9]+)"))
+  list(rack = g("Rack ([^,]+)"), box = g("Box ([^,]+)"), slot = { sn <- ln2_slot_num(g("Slots? ([A-Ia-i]?[0-9]+)")); if (is.na(sn)) "" else as.character(sn) })
 }
 ln2_status <- function(led) {
   # status of every take-out: Out now / Returned / Voided / (blank for not expected back)
@@ -116,7 +116,7 @@ ln2_adjust_stock <- function(store, definitions, key, item_id, delta, tank = NUL
 # ---- Position (rack + box + slot), tank setup and care log -------------------------------------------------
 ln2_pos_compose <- function(rack = "", box = "", slot = "") {
   rack <- trimws(rack %||% ""); box <- trimws(box %||% ""); slot <- trimws(slot %||% "")
-  paste(c(if (nzchar(rack)) paste("Rack", rack), if (nzchar(box)) paste("Box", box), if (nzchar(slot)) paste("Slot", slot)), collapse = ", ")
+  paste(c(if (nzchar(rack)) paste("Rack", rack), if (nzchar(box)) paste("Box", box), if (nzchar(slot)) paste("Slot", ln2_slot_show(slot))), collapse = ", ")
 }
 ln2_pos_parse <- function(txt) {
   txt <- as.character(txt); txt[is.na(txt)] <- ""
@@ -358,7 +358,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       if (!nrow(d)) { e <- character(); return(data.frame(Item = e, Available = e, Rack = e, Box = e, Slot = e, Vials = integer(), Where = e, Category = e, `Item ID` = e, Identifier = e, `Location Detail` = e, .asset_key = e, check.names = FALSE, stringsAsFactors = FALSE)) }
       for (k in c("Available", "Identifier", "Location Detail", "Category")) if (!k %in% names(d)) d[[k]] <- ""
       p <- ln2_pos_parse(d[["Location Detail"]])
-      d$Rack <- p$rack; d$Box <- p$box; d$Slot <- p$slot
+      d$Rack <- p$rack; d$Box <- p$box; d$Slot <- ln2_slot_show(p$slot)
       d$Vials <- 0L; d$Where <- ifelse(nzchar(d$Rack), paste(c(d$Rack), d$Box, sep = "-"), "")
       sl <- slots(); sl <- sl[nzchar(sl[["Item ID"]]), , drop = FALSE]
       if (nrow(sl)) {
@@ -505,7 +505,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       p <- ln2_pos_slot(v[["Position"]][i]); if (!nzchar(p$rack) || !nzchar(p$box)) return()
       if (!p$rack %in% rack_labels()) return(showNotification(paste0("Rack ", p$rack, " is not in this tank any more."), type = "warning"))
       pre_sel(if (nzchar(p$slot)) p$slot else NULL); rack_f(p$rack); box_f(p$box); updateTabsetPanel(session, "tab", selected = "map")
-      sl <- slots(); if (nzchar(p$slot) && !any(sl$Rack == p$rack & sl$Box == p$box & sl$Slot == p$slot)) showNotification(paste0("Slot ", p$slot, " is empty now (the vial was taken out or moved)."), type = "message", duration = 5)
+      sl <- slots(); if (nzchar(p$slot) && !any(sl$Rack == p$rack & sl$Box == p$box & sl$Slot == p$slot)) showNotification(paste0("Slot ", ln2_slot_show(p$slot), " is empty now (the vial was taken out or moved)."), type = "message", duration = 5)
     })
     output$log <- renderDT(log_dt("calc(100vh - 480px)"), server = FALSE)
     output$log_m <- renderDT(log_dt("calc(100vh - 560px)"), server = FALSE)
@@ -530,12 +530,12 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
     box_choices <- function(rack) { cf <- cfg(); n <- if (nzchar(rack)) ln2_boxes_for(cf, rack_labels(), rack) else max(unlist(cf$boxes)); as.character(seq_len(n)) }
     slot_choices <- function(rack, box, occupied) {
       sl <- slots(); s <- sl[sl$Rack == rack & sl$Box == box, , drop = FALSE]; k <- as.character(1:81)
-      if (occupied) { s <- s[order(as.integer(s$Slot)), , drop = FALSE]; setNames(s$Slot, paste0(s$Slot, " - ", s$Material)) } else { free <- setdiff(k, s$Slot); setNames(free, free) }
+      if (occupied) { s <- s[order(as.integer(s$Slot)), , drop = FALSE]; setNames(s$Slot, paste0(ln2_slot_name(s$Slot), " - ", s$Material)) } else { free <- setdiff(k, s$Slot); setNames(free, ln2_slot_name(free)) }
     }
     pos_ui <- function(rack = "", box = "", slot = "") {
       cf <- cfg(); lp <- last_pos(); if (!nzchar(rack)) rack <- lp$rack; if (!nzchar(box)) box <- lp$box
       mk <- function(id, lab, ch, cur) selectizeInput(ns(id), lab, choices = c("", unique(c(ch, cur[nzchar(cur)]))), selected = cur, width = "100%", options = list(create = FALSE, placeholder = lab))
-      div(class = "ln2-three", mk("f_rack", "Rack", rack_labels(), rack), mk("f_box", "Box", box_choices(rack), box), mk("f_slot", "Slot (1-81)", if (nzchar(rack) && nzchar(box)) names(slot_choices(rack, box, FALSE)) else as.character(1:81), slot))
+      div(class = "ln2-three", mk("f_rack", "Rack", rack_labels(), rack), mk("f_box", "Box", box_choices(rack), box), selectizeInput(ns("f_slot"), "Slot (A1-I9)", choices = c(c(" " = ""), if (nzchar(rack) && nzchar(box)) slot_choices(rack, box, FALSE) else setNames(as.character(1:81), ln2_slot_name(1:81))), selected = if (nzchar(slot) && !is.na(ln2_slot_num(slot))) as.character(ln2_slot_num(slot)) else "", width = "100%", options = list(create = FALSE, placeholder = "Slot")))
     }
     item_position <- function(id) { d <- items_all(); i <- match(id, d[["Item ID"]]); if (is.na(i)) NULL else list(rack = d$Rack[i], box = d$Box[i], slot = d$Slot[i]) }
     open_dialog <- function(kind, selected = NULL) {
@@ -579,7 +579,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
     observeEvent(input$f_rack, { if (!dlg() %in% c("in", "move")) return(); r <- input$f_rack %||% ""; updateSelectizeInput(session, "f_box", choices = c("", box_choices(r)), selected = if ((input$f_box %||% "") %in% box_choices(r)) input$f_box else "") }, ignoreInit = TRUE)
     observeEvent(list(input$f_rack, input$f_box), {
       if (dlg() != "in") return(); r <- input$f_rack %||% ""; b <- input$f_box %||% ""; if (!nzchar(r) || !nzchar(b)) return()
-      fr <- names(slot_choices(r, b, FALSE)); updateSelectizeInput(session, "f_slot", choices = c("", fr), selected = if (length(fr)) fr[1] else "")
+      fr <- slot_choices(r, b, FALSE); updateSelectizeInput(session, "f_slot", choices = c(c(" " = ""), fr), selected = if (length(fr)) unname(fr)[1] else "")
     }, ignoreInit = TRUE)
 
     resolve_item <- function(value) {
@@ -607,7 +607,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       ln2_slots_edit(function(d) {
         used <- d$Slot[d$Tank == tank & d$Rack == rack & d$Box == box]
         free <- setdiff(as.character(seq.int(first, 81L)), used)
-        if (length(free) < n) stop(paste0("Not enough free slots in Rack ", rack, ", Box ", box, " from slot ", first, " (need ", n, ", free ", length(free), ")."))
+        if (length(free) < n) stop(paste0("Not enough free slots in Rack ", rack, ", Box ", box, " from slot ", ln2_slot_name(first), " (need ", n, ", free ", length(free), ")."))
         free <- free[seq_len(n)]
         rows <<- data.frame(Tank = tank, Rack = rack, Box = box, Slot = free, Material = it$name, Passage = "", Amount = "", Source = "", Person = person, Date = date, `Item ID` = it$id, Note = note, Original = "", Updated = format(Sys.time(), "%Y-%m-%d %H:%M"), `Updated By` = actor_id(), check.names = FALSE, stringsAsFactors = FALSE)
         rows <<- ln2_fill_cols(rows)
@@ -629,7 +629,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
         if (kind == "move" && !it$linked) stop("Pick an item from the list to change its position.")
         from <- if (kind == "out") as.character(input$f_from %||% character()) else character()
         q <- if (kind == "move") 0 else if (length(from)) length(from) else suppressWarnings(as.numeric(input$f_qty)); if (kind != "move" && (is.na(q) || q <= 0)) stop("Enter how many (more than 0).")
-        sl1 <- suppressWarnings(as.integer(input$f_slot %||% "")); if (kind != "out" && !is.na(sl1) && (sl1 < 1L || sl1 > 81L)) stop("Slot must be between 1 and 81.")
+        sl1 <- suppressWarnings(as.integer(input$f_slot %||% "")); if (kind != "out" && !is.na(sl1) && (sl1 < 1L || sl1 > 81L)) stop("Slot must be between A1 and I9.")
         rk <- trimws(input$f_rack %||% ""); bx <- trimws(input$f_box %||% "")
         if (kind == "in" && !is.na(sl1) && (!nzchar(rk) || !nzchar(bx))) stop("Pick the rack and box for that slot.")
         note <- trimws(input$f_note %||% ""); pos <- if (kind == "out") "" else ln2_pos_compose(rk, bx, if (is.na(sl1)) "" else as.character(sl1))
@@ -674,7 +674,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       ks <- as.character(unlist(input$slot_sel)); sl <- slots(); filled <- sl$Slot[sl$Rack == rf & sl$Box == bf]
       nf <- sum(ks %in% filled); ne <- sum(!ks %in% filled)
       can_out <- nf > 0L && ne == 0L; can_in <- ne > 0L && nf == 0L
-      ks <- ks[order(as.integer(ks))]; lab <- if (length(ks) <= 6L) paste(ks, collapse = ", ") else paste0(paste(ks[1:6], collapse = ", "), " ... (", length(ks), " in all)")
+      ks <- ks[order(as.integer(ks))]; kn <- ln2_slot_name(ks); lab <- if (length(ks) <= 6L) paste(kn, collapse = ", ") else paste0(paste(kn[1:6], collapse = ", "), " ... (", length(ks), " in all)")
       msg <- if (!length(ks)) "Click a slot" else if (nf && ne) "Select only filled or only empty slots" else paste0(if (length(ks) == 1L) "Slot " else "Slots ", lab, if (nf) " - filled" else " - empty")
       div(class = "ln2-actbar", span(class = paste("ln2-actmsg", if (nf && ne) "is-warn" else ""), msg),
         tags$button(type = "button", class = "btn btn-sm ln2-rowbtn ln2-out", disabled = if (!can_out) NA else NULL, title = "Take out the vial in the selected slot (needs a filled slot)", onclick = sprintf("Shiny.setInputValue('%s',Date.now(),{priority:'event'})", ns("act_take")), "Take out"),
@@ -701,11 +701,11 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       where <- paste0("Rack ", rf, ", Box ", bf)
       if (identical(kind, "take")) {
         showModal(modalDialog(size = "m", easyClose = FALSE, title = paste0("Take out ", nrow(s0), " vial", if (nrow(s0) == 1L) "" else "s", " - ", where), who_ui(),
-          div(class = "ln2-sel-list", lapply(seq_len(nrow(s0)), function(i) div(span(class = "ln2-sel-n", paste0("Slot ", s0$Slot[i])), span(paste(c(s0$Material[i], if (nzchar(s0$Passage[i])) paste0("P", s0$Passage[i]), s0$Date[i]), collapse = "  "))))),
+          div(class = "ln2-sel-list", lapply(seq_len(nrow(s0)), function(i) div(span(class = "ln2-sel-n", paste0("Slot ", ln2_slot_name(s0$Slot[i]))), span(paste(c(s0$Material[i], if (nzchar(s0$Passage[i])) paste0("P", s0$Passage[i]), s0$Date[i]), collapse = "  "))))),
           textAreaInput(ns("sl_note"), "Note (optional)", rows = 2, width = "100%", placeholder = "e.g. 50 uL from one tube, for the Friday experiment"),
           footer = tagList(modalButton("Cancel"), actionButton(ns("sl_take"), "Take out", class = "btn ln2-out-btn"))))
       } else {
-        showModal(modalDialog(size = "m", easyClose = FALSE, title = paste0("Put in ", length(ks), " vial", if (length(ks) == 1L) "" else "s", " - ", where, ", slot", if (length(ks) == 1L) " " else "s ", paste(ks, collapse = ", ")), who_ui(), slot_fields(NULL),
+        showModal(modalDialog(size = "m", easyClose = FALSE, title = paste0("Put in ", length(ks), " vial", if (length(ks) == 1L) "" else "s", " - ", where, ", slot", if (length(ks) == 1L) " " else "s ", paste(ln2_slot_name(ks), collapse = ", ")), who_ui(), slot_fields(NULL),
           div(class = "ln2-hint", "One vial goes into each selected slot."),
           footer = tagList(modalButton("Cancel"), actionButton(ns("sl_put"), "Put in", class = "btn btn-primary"))))
       }
@@ -718,12 +718,12 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       cells <- lapply(1:81, function(k) {
         i <- match(as.character(k), s$Slot); dbl <- sprintf("Shiny.setInputValue('%s',%d,{priority:'event'})", ns("slot_click"), k)
         click <- sprintf("var b=this;var g=b.closest('.ln2-slotgrid');var was=b.classList.contains('is-sel');[].forEach.call(g.querySelectorAll('.is-sel'),function(x){x.classList.remove('is-sel')});if(!was)b.classList.add('is-sel');Shiny.setInputValue('%s',[].map.call(g.querySelectorAll('.is-sel'),function(x){return x.getAttribute('data-k')}),{priority:'event'});", ns("slot_sel"))
-        if (is.na(i)) return(tags$button(type = "button", class = paste("ln2-slot is-empty", if (length(tk)) "is-dim" else "", if (identical(pre, as.character(k))) "is-sel" else ""), onclick = click, ondblclick = dbl, `data-k` = k, title = paste0("Slot ", k, " - empty. Click to select, double-click to put a vial in."), span(class = "ln2-slot-n", k)))
+        if (is.na(i)) return(tags$button(type = "button", class = paste("ln2-slot is-empty", if (length(tk)) "is-dim" else "", if (identical(pre, as.character(k))) "is-sel" else ""), onclick = click, ondblclick = dbl, `data-k` = k, title = paste0("Slot ", ln2_slot_name(k), " - empty. Click to select, double-click to put a vial in."), span(class = "ln2-slot-n", ln2_slot_name(k))))
         hit <- length(tk) && all(vapply(tk, function(t) grepl(t, txt[i], fixed = TRUE), logical(1)))
         sub <- paste(c(if (nzchar(s$Passage[i])) paste0("P", s$Passage[i]), if (!is.na(suppressWarnings(as.Date(s$Date[i])))) format(as.Date(s$Date[i]), "%m/%d/%y")), collapse = " ")
         tags$button(type = "button", class = paste("ln2-slot", if (identical(pre, as.character(k))) "is-sel" else "", if (length(tk) && hit) "is-hit" else if (length(tk)) "is-dim" else ""), style = sprintf("--h:%d", hue[i]), onclick = click, ondblclick = dbl, `data-k` = k,
-          title = paste0("Slot ", k, " (click to select, double-click for details)\n", if (nzchar(s$Original[i])) s$Original[i] else paste(c(s$Material[i], s$Passage[i], s$Amount[i], s$Person[i], s$Date[i]), collapse = " | ")),
-          span(class = "ln2-slot-n", k), span(class = "ln2-slot-m", s$Material[i]), span(class = "ln2-slot-d", sub))
+          title = paste0("Slot ", ln2_slot_name(k), " (click to select, double-click for details)\n", if (nzchar(s$Original[i])) s$Original[i] else paste(c(s$Material[i], s$Passage[i], s$Amount[i], s$Person[i], s$Date[i]), collapse = " | ")),
+          span(class = "ln2-slot-n", ln2_slot_name(k)), span(class = "ln2-slot-m", s$Material[i]), span(class = "ln2-slot-d", sub))
       })
       div(class = "ln2-slotgrid", cells, tags$script(HTML(sprintf("Shiny.setInputValue('%s',%s,{priority:'event'});", ns("slot_sel"), if (is.null(pre)) "[]" else sprintf("['%s']", pre)))))
     })
@@ -733,7 +733,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       txt <- slot_text(sl); ok <- rep(TRUE, nrow(sl)); for (t in tk) ok <- ok & grepl(t, txt, fixed = TRUE); d <- sl[ok, , drop = FALSE]
       if (!nrow(d)) return(datatable(data.frame(Message = "No vial matches."), rownames = FALSE, selection = "none", options = list(dom = "t")))
       d <- d[order(d$Rack, as.integer(d$Box), as.integer(d$Slot)), , drop = FALSE]
-      show <- data.frame(Rack = d$Rack, Box = d$Box, Slot = d$Slot, Material = d$Material, Passage = d$Passage, Date = d$Date, Person = d$Person, check.names = FALSE, stringsAsFactors = FALSE)
+      show <- data.frame(Rack = d$Rack, Box = d$Box, Slot = ln2_slot_name(d$Slot), Material = d$Material, Passage = d$Passage, Date = d$Date, Person = d$Person, check.names = FALSE, stringsAsFactors = FALSE)
       opts <- compact_dt_options(pageLength = 15, scrollX = FALSE, columns = names(show)); opts$scrollX <- FALSE; opts$scrollY <- "calc(100vh - 360px)"
       datatable(show, rownames = FALSE, selection = "single", escape = TRUE, options = opts, class = "stripe hover")
     }, server = FALSE)
@@ -752,7 +752,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
         div(class = "ln2-hint", "Double-click a row to open that box on the Box map."),
         tags$table(class = "ln2-mini", tags$thead(tags$tr(lapply(c("Rack", "Box", "Slot", "Passage", "Date", "Person"), tags$th))),
           tags$tbody(lapply(seq_len(nrow(s)), function(k) tags$tr(ondblclick = sprintf("Shiny.setInputValue('%s','%s|%s',{priority:'event'})", ns("loc_go"), s$Rack[k], s$Box[k]),
-            tags$td(s$Rack[k]), tags$td(s$Box[k]), tags$td(s$Slot[k]), tags$td(s$Passage[k]), tags$td(s$Date[k]), tags$td(s$Person[k])))))) else
+            tags$td(s$Rack[k]), tags$td(s$Box[k]), tags$td(ln2_slot_name(s$Slot[k])), tags$td(s$Passage[k]), tags$td(s$Date[k]), tags$td(s$Person[k])))))) else
         div(class = "ln2-hint", if (nzchar(d$Rack[i])) paste0("Recorded position: ", d[["Location Detail"]][i]) else "No position recorded yet. Use Change position, or click an empty slot on the Box map.")
       btn <- function(act, txt, cls) tags$button(type = "button", class = paste("btn btn-sm", cls), onclick = sprintf("Shiny.setInputValue('%s',{id:'%s',act:'%s',t:Date.now()},{priority:'event'})", ns("info_act"), id, act), txt)
       showModal(modalDialog(size = "m", easyClose = TRUE, title = d$Item[i],
@@ -792,7 +792,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
         meta <- paste(c(paste0(nrow(s), " of 81 slots used"), if (nrow(nt) && nzchar(nt$Updated[1])) paste0("box updated ", nt$Updated[1]), if (nrow(nt) && nzchar(nt$Note[1])) nt$Note[1]), collapse = " - ")
         div(class = "ln2-loc-box", div(class = "ln2-loc-title", paste0("Rack ", r, ", Box ", b), span(class = "ln2-hint", meta)),
           if (!nrow(s)) div(class = "ln2-loc-empty", "This box is empty.") else div(class = "ln2-loc-scroll", tags$table(class = "ln2-mini", tags$thead(tags$tr(lapply(c("Slot", "Material", "Passage", "Amount", "Person", "Date"), tags$th))),
-            tags$tbody(lapply(seq_len(nrow(s)), function(k) tags$tr(tags$td(s$Slot[k]), tags$td(s$Material[k]), tags$td(s$Passage[k]), tags$td(s$Amount[k]), tags$td(s$Person[k]), tags$td(s$Date[k])))))))
+            tags$tbody(lapply(seq_len(nrow(s)), function(k) tags$tr(tags$td(ln2_slot_name(s$Slot[k])), tags$td(s$Material[k]), tags$td(s$Passage[k]), tags$td(s$Amount[k]), tags$td(s$Person[k]), tags$td(s$Date[k])))))))
       } else {
         m <- sl[nzchar(sl$Material), , drop = FALSE]
         if (!nrow(m)) return(div(class = "ln2-loc-empty", paste0("Rack ", r, " has no vials recorded.")))
@@ -887,7 +887,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
         r <- r[1, , drop = FALSE]
         showModal(modalDialog(size = "m", easyClose = FALSE, title = ln2_slot_label(rf, bf, k),
           if (nzchar(r$Original)) div(class = "ln2-orig", tags$b("As written: "), r$Original), who_ui(), { q <- cell_line_qc_line(store, r[["Item ID"]]); if (nzchar(q)) div(class = "ln2-orig", tags$b("Cell line QC: "), q) }, slot_fields(r),
-          div(class = "ln2-three", selectizeInput(ns("sl_rack"), "Move to rack", rack_labels(), selected = rf, width = "100%"), selectizeInput(ns("sl_box"), "Box", box_choices(rf), selected = bf, width = "100%"), selectizeInput(ns("sl_slotno"), "Slot", as.character(1:81), selected = k, width = "100%")),
+          div(class = "ln2-three", selectizeInput(ns("sl_rack"), "Move to rack", rack_labels(), selected = rf, width = "100%"), selectizeInput(ns("sl_box"), "Box", box_choices(rf), selected = bf, width = "100%"), selectizeInput(ns("sl_slotno"), "Slot", setNames(as.character(1:81), ln2_slot_name(1:81)), selected = k, width = "100%")),
           footer = tagList(modalButton("Cancel"), actionButton(ns("sl_take"), "Take out", class = "btn ln2-out-btn"), actionButton(ns("sl_save"), "Save changes", class = "btn btn-primary"))))
       }
     })
@@ -914,7 +914,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       ln2_slots_edit(function(d) { if (any(d$Tank == tank & d$Rack == ss$rack & d$Box == ss$box & d$Slot %in% ks)) stop("One of those slots was just filled by someone else. Refresh.")
         rows <<- do.call(rbind, lapply(ks, function(k) data.frame(Tank = tank, Rack = ss$rack, Box = ss$box, Slot = k, Material = it$name, Passage = trimws(input$sl_passage %||% ""), Amount = trimws(input$sl_amount %||% ""), Source = trimws(input$sl_source %||% ""), Person = person, Date = sl_when(), `Item ID` = it$id, Note = trimws(input$sl_note %||% ""), Original = "", Updated = format(Sys.time(), "%Y-%m-%d %H:%M"), `Updated By` = actor_id(), `Freeze Medium` = trimws(input$sl_fmed %||% ""), `Cell Number` = trimws(input$sl_cells %||% ""), Batch = trimws(input$sl_batch %||% ""), `Myco Tested` = trimws(input$sl_myco %||% ""), check.names = FALSE, stringsAsFactors = FALSE)))
         rbind(d, ln2_fill_cols(rows)) })
-      pos <- if (n == 1L) ln2_slot_label(ss$rack, ss$box, ks) else paste0("Rack ", ss$rack, ", Box ", ss$box, ", Slots ", paste(ks, collapse = ", ")); stock <- NULL
+      pos <- if (n == 1L) ln2_slot_label(ss$rack, ss$box, ks) else paste0("Rack ", ss$rack, ", Box ", ss$box, ", Slots ", paste(ln2_slot_name(ks), collapse = ", ")); stock <- NULL
       if (it$linked) stock <- ln2_adjust_stock(store, defs(), it$key, it$id, n, tank = tank, position = ln2_pos_compose(ss$rack, ss$box, ""))
       { raw_m <- trimws(input$sl_material %||% ""); chk <- tryCatch(nl_check(raw_m), error = function(e) NULL)
         if (!is.null(chk) && identical(chk$action, "confirm")) tryCatch(nl_record_pending(raw_m, paste(tank, "put in"), chk$suggestions, person), error = function(e) NULL) }
@@ -929,7 +929,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       for (g in unique(grp)) {
         r <- removed[grp == g, , drop = FALSE]; n <- nrow(r)
         it <- if (nzchar(r[["Item ID"]][1])) resolve_item(r[["Item ID"]][1]) else list(linked = FALSE, id = "", name = r$Material[1], key = "")
-        pos <- if (n == 1L) ln2_slot_label(r$Rack, r$Box, r$Slot) else paste0("Rack ", r$Rack[1], ", Box ", r$Box[1], ", Slots ", paste(r$Slot, collapse = ", ")); stock <- NULL
+        pos <- if (n == 1L) ln2_slot_label(r$Rack, r$Box, r$Slot) else paste0("Rack ", r$Rack[1], ", Box ", r$Box[1], ", Slots ", paste(ln2_slot_name(r$Slot), collapse = ", ")); stock <- NULL
         if (it$linked) stock <- ln2_adjust_stock(store, defs(), it$key, it$id, -n)
         ids <- c(ids, log_entry("out", it, -n, trimws(input$sl_note %||% ""), list(`Will Return` = "N", Position = pos, `Book Quantity` = if (is.null(stock)) "" else stock_fmt(stock$old), `Counted Quantity` = if (is.null(stock)) "" else stock_fmt(stock$new))))
         safe_append_audit_log(store, "LN2 take out", "LN2", record_id = if (nzchar(it$id)) it$id else it$name, details = paste0(tank, " ", pos)); lastname <- it$name
