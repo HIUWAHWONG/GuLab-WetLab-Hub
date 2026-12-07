@@ -10,7 +10,7 @@ Colleagues need only a browser. The shared PC runs the app.
 ## Windows settings
 - [ ] Power: screen and sleep = Never. Log in with the dedicated account and stay logged in
 - [ ] Note the device name (Settings > System > About)
-- [ ] The account can write to V:\Requisitions_Inventory\APP_backup (NAS)
+- [ ] The account can write to the backup folder on your network share (NAS)
 
 ## Install
 - [ ] R for Windows (r-project.org), then check `Rscript --version` in a NEW command prompt

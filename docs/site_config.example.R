@@ -2,6 +2,9 @@
 # It stays on that PC only - the code on GitHub never contains institution-specific names, hosts, paths or phone numbers.
 # Any key you leave out falls back to a neutral default (the matching feature simply stays empty or switched off).
 list(
+  account_label = "account name",          # how people sign in, e.g. "COH account name" or "university login"
+  inst_short = "Institution",              # short institution name on labels, e.g. "COH"
+  inst_name = "your institution",          # full name in sentences, e.g. "City of Hope"
   erp_host = "erp.example.org",            # host name of the ERP / purchasing website (ERP sync only talks to this host)
   erp_site = "ERPSITE",                    # ERP environment id used in its URLs
   nas_unc = "\\\\nas\\share",              # network share that holds protocols and requisition folders

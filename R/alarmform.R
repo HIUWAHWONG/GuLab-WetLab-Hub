@@ -1,8 +1,14 @@
-# Alarmed Equipment Data form (Facilities/Engineering sheet) - one record per alarmed device, filled into the COH template.
-# Template: DATA_ROOT/templates/Alarmed_Equipment_Data_Template.xlsx (copied from docs/templates on first use; replace the file when COH issues a new revision).
+# Alarmed Equipment Data form (Facilities/Engineering sheet) - one record per alarmed device, filled into the facility's template.
+# Template: DATA_ROOT/templates/Alarmed_Equipment_Data_Template.xlsx. It is the institution's own form, so it is not part of the public code:
+# put it in that folder (or in site_seed/templates, delivered privately with an update) and replace it when your facility issues a new revision.
 af_template_path <- function() {
   f <- file.path(DATA_ROOT, "templates", "Alarmed_Equipment_Data_Template.xlsx")
-  if (!file.exists(f)) { dir.create(dirname(f), recursive = TRUE, showWarnings = FALSE); file.copy(file.path(APP_ROOT, "docs", "templates", "Alarmed_Equipment_Data_Template.xlsx"), f) }
+  if (!file.exists(f)) {
+    src <- c(file.path(APP_ROOT, "site_seed", "templates", basename(f)), file.path(APP_ROOT, "docs", "templates", basename(f)))
+    src <- src[file.exists(src)]
+    if (length(src)) { dir.create(dirname(f), recursive = TRUE, showWarnings = FALSE); file.copy(src[1], f) }
+  }
+  if (!file.exists(f)) stop("No alarmed equipment form template yet. An administrator can copy your facility's form (.xlsx) to ", f, ".")
   f
 }
 af_store_path <- function() file.path(DATA_ROOT, "system", "alarm_forms.json")
@@ -38,7 +44,7 @@ af_from_tank <- function(tank) {
   nd <- regmatches(g("monitor_node"), regexec("(?i)node\\s*(\\d+)\\s*(?:IN|input)\\s*(\\d+)", g("monitor_node"), perl = TRUE))[[1]]; if (length(nd) == 3L) { rec$node <- nd[2]; rec$input <- nd[3] }
   rec
 }
-# Rees/COH rules: every field filled (PI and setpoint included), at least 3 contacts with a phone, sheet refreshed twice a year or when a contact changes.
+# Facility rules (Rees alarm system): every field filled (PI and setpoint included), at least 3 contacts with a phone, sheet refreshed twice a year or when a contact changes.
 af_check <- function(rec) {
   miss <- character(); chk <- c(brand = "Brand", tag = "Tag #", building = "Building", room = "Room", department = "Department", pi = "Lab PI", emergency_power = "Emergency power", setpoint = "Setpoint", form_by = "Prepared by", form_ext = "Extension", form_date = "Date")
   for (k in names(chk)) if (!nzchar(trimws(rec[[k]] %||% ""))) miss <- c(miss, chk[[k]])
@@ -82,7 +88,7 @@ af_fields_ui <- function(ns, s, pfx = "") {
   tagList(
     div(class = "ln2-id-form", f("name", "Device name"), selectInput(ns(paste0(pfx, "e_type")), "Type", unique(c(af_types, s$type %||% "")), s$type %||% "Other", width = "100%"), f("brand", "Brand"), f("tag", "Tag #"), f("serial", "Serial #"),
       f("building", "Building"), f("room", "Room"), f("department", "Department"), f("pi", "Lab PI"), selectInput(ns(paste0(pfx, "e_emergency_power")), "Emergency power", c(`Choose...` = "", "Yes", "No"), s$emergency_power %||% "", width = "100%"),
-      f("setpoint", "Temperature setpoint (C)"), f("node", "Rees node"), f("input", "Rees input"), f("form_by", "Form prepared by"), f("form_ext", "COH extension"),
+      f("setpoint", "Temperature setpoint (C)"), f("node", "Rees node"), f("input", "Rees input"), f("form_by", "Form prepared by"), f("form_ext", "@@inst_short@@ extension"),
       div(class = "form-group", tags$label("Date prepared"), dateInput(ns(paste0(pfx, "e_form_date")), NULL, value = suppressWarnings(as.Date(s$form_date)), width = "100%"))),
     div(class = "ln2-sub", "Emergency contacts (in order; at least 3 with a phone)"),
     lapply(1:3, function(i) div(class = "ln2-ct-row", textInput(ns(paste0(pfx, "c_name", i)), NULL, ct[[i]]$name %||% "", placeholder = "Name", width = "100%"), textInput(ns(paste0(pfx, "c_phone", i)), NULL, ct[[i]]$phone %||% "", placeholder = "Cell phone", width = "100%"), textInput(ns(paste0(pfx, "c_mail", i)), NULL, ct[[i]]$email %||% "", placeholder = "Email", width = "100%"))))
@@ -132,11 +138,11 @@ af_equipment_server <- function(input, output, session, store, current_row, on_s
 alarmform_ui <- function(id) {
   ns <- NS(id)
   div(class = "sysx-card", div(class = "sysx-sec",
-    div(class = "sysx-h", span(class = "sysx-dot"), span(class = "sysx-t", "Alarm forms"), span(class = "sysx-s", "COH 'Alarmed Equipment Data' sheet, one per alarmed device")),
+    div(class = "sysx-h", span(class = "sysx-dot"), span(class = "sysx-t", "Alarm forms"), span(class = "sysx-s", "@@inst_short@@ 'Alarmed Equipment Data' sheet, one per alarmed device")),
     div(class = "sysx-body",
       div(class = "nl-bar", uiOutput(ns("summary"), inline = TRUE), div(class = "nl-bar-r", actionButton(ns("add"), "Add device", class = "btn-primary-soft"), actionButton(ns("edit"), "Edit", class = "btn-light"),
         downloadButton(ns("dl"), "Download form", class = "btn-secondary-soft"), downloadButton(ns("dl_list"), "Device list", class = "btn-light", title = "Printable list with node and input numbers, to post in the lab"), actionButton(ns("del"), "Remove", class = "btn-light"))),
-      div(class = "ln2-hint", style = "margin:4px 0 8px", "Select a device, then Edit or Download. Print the sheet, put it in a sheet protector and post it on the equipment. COH rules: every field filled, at least 3 contacts with a phone, refreshed twice a year or whenever a contact changes. Liquid nitrogen tanks are edited in their Tank care page."),
+      div(class = "ln2-hint", style = "margin:4px 0 8px", "Select a device, then Edit or Download. Print the sheet, put it in a sheet protector and post it on the equipment. @@inst_short@@ rules: every field filled, at least 3 contacts with a phone, refreshed twice a year or whenever a contact changes. Liquid nitrogen tanks are edited in their Tank care page."),
       div(class = "full-table-panel", DTOutput(ns("tbl"))),
       if (length(site_cfg("alarm_reference_lines", character()))) tags$details(class = "af-ref", tags$summary(site_cfg("alarm_reference_title", "Alarm quick reference")),
         tags$ul(lapply(site_cfg("alarm_reference_lines", character()), tags$li))))))

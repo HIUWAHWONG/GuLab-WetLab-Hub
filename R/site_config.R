@@ -22,7 +22,8 @@ site_cfg_all <- local({
 })
 site_cfg <- function(key, default = "") { v <- site_cfg_all()[[key]]; if (is.null(v)) default else v }
 site_defaults <- list(erp_host = "erp.invalid", erp_site = "ERPSITE", nas_unc = "\\\\nas.invalid\\share", ship_to = "", default_operator = "", seed_author = "admin",
-  facilities_note = "", known_users = "", example_person = "Jane Doe")
+  facilities_note = "", known_users = "", example_person = "Jane Doe",
+  account_label = "account name", inst_short = "Institution", inst_name = "your institution")
 # Text marker: the value, escaped so it can sit inside a double-quoted R string. Value marker: R code for the value.
 site_apply_tokens <- function(txt) {
   esc <- function(x) gsub("\"", "\\\\\"", gsub("\\", "\\\\", as.character(x)[1], fixed = TRUE), fixed = FALSE)

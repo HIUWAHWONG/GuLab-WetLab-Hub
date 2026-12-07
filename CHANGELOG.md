@@ -1,5 +1,12 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.4.41 (2026-12-07)
+- Ready for public sharing: the sign-in page and tank identity cards no longer name one institution. New site_config.R settings account_label, inst_short and inst_name set the wording (for example "COH account name", "COH", "City of Hope"); without them neutral words are shown.
+- The facility's alarmed equipment form template is no longer part of the code. Labs that use alarm forms keep it in <data folder>/templates (already there after first use) or in site_seed/templates.
+- Starting without a data folder now explains what to do instead of failing with an R error.
+- New: README for new users, CONTRIBUTING.md, issue templates, CITATION.cff, automated tests (tests/) that run on every change, and tools/export_schema.R (exports column names only, used to build the demo data set).
+- Includes v1.4.40 to v1.4.23.
+
 ## v1.4.40 (2026-12-07)
 - New version notice: when an administrator signs in, GuLab checks GitHub by itself and shows a message with an Open System page button, plus a NEW badge on System in the sidebar.
 - System > Update redesigned: one card shows "up to date" or "Version X is available" with a single Update button and what is new; installing from a .zip file is tucked under "Install from a package file instead".

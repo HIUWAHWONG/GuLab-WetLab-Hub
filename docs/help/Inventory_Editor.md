@@ -5,7 +5,7 @@ You can edit inventory and asset records, dispose of items and view reports. You
 
 ## Getting started
 
-- Sign in with your COH account name and 6-digit PIN. First time: choose **Activate your account** and create the PIN.
+- Sign in with your account name and 6-digit PIN. First time: choose **Activate your account** and create the PIN.
 - Forgot your PIN? An administrator resets your login and you activate again.
 
 ## Find and edit items

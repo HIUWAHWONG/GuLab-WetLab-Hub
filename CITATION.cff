@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use Gu Lab Wet Lab Hub, please cite it as below."
+title: "Gu Lab Wet Lab Hub: a self-hosted web app for wet-lab inventory, liquid nitrogen storage and purchasing"
+type: software
+authors:
+  - family-names: Huang
+    given-names: Xiaohua
+    affiliation: City of Hope
+repository-code: "https://github.com/HIUWAHWONG/GuLab-WetLab-Hub"
+keywords:
+  - laboratory inventory
+  - sample management
+  - liquid nitrogen storage
+  - LIMS
+  - R
+  - Shiny
+version: 1.4.41
+date-released: "2026-12-07"

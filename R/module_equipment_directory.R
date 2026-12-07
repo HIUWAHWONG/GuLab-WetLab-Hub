@@ -192,6 +192,7 @@ pc_asset_tag_initialize_data <- function(data_root,backup_root) {
 # Register the new directories when an existing deployment uses an external data root.
 # Existing inventory and financial workbooks are not replaced by the bundled snapshot.
 equipment_initialize_data <- function(data_root,app_root,backup_root) {
+  if(!dir.exists(file.path(app_root,'data')))return(invisible(FALSE))   # one-time migration from data shipped inside old packages
   bundled<-normalizePath(file.path(app_root,'data'),winslash='/',mustWork=TRUE)
   data_root<-normalizePath(data_root,winslash='/',mustWork=FALSE)
   if(identical(data_root,bundled))return(invisible(FALSE))

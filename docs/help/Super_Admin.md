@@ -10,7 +10,7 @@ You can use every page, manage people and roles, and run the system. Everything 
 
 ## Users and roles
 
-1. Open **Settings > Users** and add each person with their COH account name, a role and status Active.
+1. Open **Settings > Users** and add each person with their account name (for example their institution login), a role and status Active.
 2. The person opens GuLab and chooses **Activate your account** to create their own PIN. You never see or set PINs.
 3. **Reset Login** removes someone's PIN so they can activate again; their role and status stay.
 4. **Roles & permissions** shows what each role may do (Yes / No per permission). Built-in roles: Super_Admin, Inventory_Manager, Inventory_Editor and Lab_User.

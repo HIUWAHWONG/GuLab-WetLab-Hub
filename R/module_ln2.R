@@ -192,13 +192,13 @@ ln2_tank_svg <- function(racks, counts, selected, input_id, compact = FALSE, lay
     if (identical(layout, "quad")) tagList(tags$line(x1 = 4, y1 = 100, x2 = 196, y2 = 100, class = "ln2-cross"), tags$line(x1 = 100, y1 = 4, x2 = 100, y2 = 196, class = "ln2-cross")),
     secs)
 }
-# ---- Tank identity (COH registration) and photos ----------------------------------------------------------
+# ---- Tank identity (institution registration) and photos ----------------------------------------------------------
 ln2_ident_fields <- list(
-  list(k = "coh_name", l = "COH name"), list(k = "brand", l = "Brand"), list(k = "model", l = "Model"), list(k = "serial", l = "Serial no."),
-  list(k = "coh_asset", l = "COH asset tag"), list(k = "building", l = "Building"), list(k = "room", l = "Room"), list(k = "position", l = "Position in room"),
+  list(k = "coh_name", l = "@@inst_short@@ name"), list(k = "brand", l = "Brand"), list(k = "model", l = "Model"), list(k = "serial", l = "Serial no."),
+  list(k = "coh_asset", l = "@@inst_short@@ asset tag"), list(k = "building", l = "Building"), list(k = "room", l = "Room"), list(k = "position", l = "Position in room"),
   list(k = "department", l = "Department"), list(k = "pi", l = "Lab PI"), list(k = "emergency_power", l = "Emergency power"), list(k = "setpoint", l = "Temp. setpoint (C)"), list(k = "level_alarm", l = "Level alarms"),
-  list(k = "monitor", l = "Monitor"), list(k = "monitor_node", l = "Monitor node"), list(k = "monitor_tag", l = "Monitor COH tag"), list(k = "sensor", l = "Wireless sensor"),
-  list(k = "pm_due", l = "Preventive maintenance due"), list(k = "form_by", l = "Alarm form prepared by"), list(k = "form_ext", l = "COH extension"), list(k = "form_date", l = "Form date"))
+  list(k = "monitor", l = "Monitor"), list(k = "monitor_node", l = "Monitor node"), list(k = "monitor_tag", l = "Monitor @@inst_short@@ tag"), list(k = "sensor", l = "Wireless sensor"),
+  list(k = "pm_due", l = "Preventive maintenance due"), list(k = "form_by", l = "Alarm form prepared by"), list(k = "form_ext", l = "@@inst_short@@ extension"), list(k = "form_date", l = "Form date"))
 ln2_ident_seeds <- site_cfg("ln2_ident_seeds", list())
 ln2_photo_dir <- function() file.path(ln2_dir(), "photos")
 ln2_photo_cols <- c("Tank", "File", "Caption", "Date", "By")
@@ -1049,8 +1049,8 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       cell <- function(f) { v <- trimws(as.character(id[[f$k]] %||% "")); div(class = "ln2-id-cell", div(class = "ln2-id-k", f$l), div(class = paste("ln2-id-v", if (!nzchar(v)) "is-empty"), title = v, if (nzchar(v)) v else "-")) }
       ct <- id$contacts %||% list(); ct <- Filter(function(z) nzchar(trimws(z$name %||% "")), ct)
       div(class = "ln2-idcard",
-        div(class = "ln2-idcard-head", div(class = "ln2-sub", "Tank identity"), span(class = "ln2-hint", "as registered at City of Hope"),
-          div(class = "ln2-idcard-btns", downloadButton(ns("af_dl"), "Alarm form", class = "btn-secondary-soft", title = "Download the COH Alarmed Equipment Data sheet for this tank, ready to print"),
+        div(class = "ln2-idcard-head", div(class = "ln2-sub", "Tank identity"), span(class = "ln2-hint", "as registered at @@inst_name@@"),
+          div(class = "ln2-idcard-btns", downloadButton(ns("af_dl"), "Alarm form", class = "btn-secondary-soft", title = "Download the alarmed equipment form for this tank, ready to print"),
             if (can_manage()) tagList(actionButton(ns("ph_add"), "Add photo", class = "btn-light"), actionButton(ns("id_edit"), "Edit", class = "btn-primary-soft")))),
         div(class = "ln2-idcard-body",
           div(class = "ln2-idcard-left",
@@ -1068,7 +1068,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       if (!can_manage()) return(); id <- cfg()$ident %||% list(); ct <- id$contacts %||% list()
       ct <- c(ct, rep(list(list(name = "", phone = "", email = "")), max(0L, 3L - length(ct))))[1:3]
       showModal(modalDialog(size = "l", easyClose = FALSE, title = paste("Tank identity -", label),
-        div(class = "ln2-hint", "As registered at City of Hope (asset tag, Alarmed Equipment Data form)."),
+        div(class = "ln2-hint", "As registered at @@inst_name@@ (asset tag, alarmed equipment form)."),
         div(class = "ln2-id-form", lapply(ln2_ident_fields, function(f) textInput(ns(paste0("id_", f$k)), f$l, as.character(id[[f$k]] %||% ""), width = "100%"))),
         div(class = "ln2-sub", "Emergency contacts (in order)"),
         lapply(1:3, function(i) div(class = "ln2-ct-row", textInput(ns(paste0("ct_name", i)), NULL, ct[[i]]$name %||% "", placeholder = "Name", width = "100%"),

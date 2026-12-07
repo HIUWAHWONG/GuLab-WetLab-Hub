@@ -5,7 +5,7 @@ You manage inventory, purchasing, funding projects, stock counts and disposal. Y
 
 ## Getting started
 
-- Sign in with your COH account name and 6-digit PIN (activate on first use).
+- Sign in with your account name and 6-digit PIN (activate on first use).
 - Daily work is on Requisitions, Funding Projects and Stock Count; the Dashboard shows what needs attention.
 
 ## Requisitions

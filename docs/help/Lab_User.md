@@ -6,7 +6,7 @@ You can look up inventory and equipment, and ask for items to be ordered. You ca
 ## Getting started
 
 - Open GuLab with the address your lab administrator gave you (for example http://your-lab-pc).
-- First time: choose **Activate your account**, enter your COH account name and create a 6-digit PIN. Your role is set by an administrator and activation does not change it.
+- First time: choose **Activate your account**, enter your account name and create a 6-digit PIN. Your role is set by an administrator and activation does not change it.
 - Forgot your PIN? Ask an administrator to reset your login, then activate again.
 - After signing in you can add GuLab to your desktop from the prompt that appears.
 

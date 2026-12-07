@@ -9,6 +9,7 @@ library(lubridate)
 
 source("R/site_config.R", local = TRUE, encoding = "UTF-8")
 source("R/data_store.R", local = TRUE)
+ACCOUNT_LABEL <- as.character(site_cfg("account_label", site_defaults$account_label))[1]   # e.g. "institution account name"
 source_site("R/ui_helpers.R")
 source_site("R/auth.R")
 source_site("R/module_computers_import.R")
@@ -74,6 +75,10 @@ DATA_FILES <- c(
   ID_Counters = file.path("system", "ID_Counters.xlsx"),
   Workspace_Config = file.path("system", "Workspace_Config.xlsx")
 )
+
+if (!file.exists(file.path(DATA_ROOT, DATA_FILES[["User_Access"]]))) stop(
+  "No Wet Lab Hub data was found in ", DATA_ROOT, ". Set GULAB_DATA_ROOT to your lab's data folder, ",
+  "or start with the demo data set (see README.md, 'Data folder').", call. = FALSE)
 
 equipment_initialize_data(DATA_ROOT,APP_ROOT,BACKUP_ROOT)
 tryCatch(pc_asset_tag_initialize_data(DATA_ROOT,BACKUP_ROOT),error=function(e)warning("Computers / Asset Tag update was not applied: ",conditionMessage(e),call.=FALSE))
@@ -476,12 +481,12 @@ server <- function(input, output, session) {
   begin_activation <- function(user_id, pin = "") {
     user_id <- normalize_login_name(user_id)
     if (!nzchar(user_id)) {
-      login_message("Enter your COH account name first.")
+      login_message(paste0("Enter your ", ACCOUNT_LABEL, " first."))
       return(FALSE)
     }
     record <- login_user_record(store, user_id)
     if (is.null(record)) {
-      login_message("This COH account name is not defined by the lab administrator.")
+      login_message(paste0("This ", ACCOUNT_LABEL, " is not defined by the lab administrator."))
       return(FALSE)
     }
     if (!isTRUE(record$active)) {
@@ -522,7 +527,7 @@ server <- function(input, output, session) {
     record <- activation_user()
     if (is.null(record)) {
       login_mode("signin")
-      login_message("Start activation again with your COH account name.")
+      login_message(paste0("Start activation again with your ", ACCOUNT_LABEL, "."))
       return()
     }
     pin1 <- activation_pin() %||% trimws(as.character(input$activation_pin %||% ""))
@@ -569,7 +574,7 @@ server <- function(input, output, session) {
       return()
     }
     if (!nzchar(user_id) || !valid_login_pin(pin)) {
-      login_message("Enter your COH account name and 6-digit PIN.")
+      login_message(paste0("Enter your ", ACCOUNT_LABEL, " and 6-digit PIN."))
       return()
     }
     login_ok <- tryCatch(
@@ -599,7 +604,7 @@ server <- function(input, output, session) {
       attempts <- failed_login_attempts() + 1L
       failed_login_attempts(attempts)
       if (is.null(login_message()) || !nzchar(login_message())) {
-        login_message("COH account name or PIN is incorrect, or this account is inactive.")
+        login_message(paste0("The ", ACCOUNT_LABEL, " or PIN is incorrect, or this account is inactive."))
       }
     }
   }, ignoreInit = TRUE)
@@ -713,7 +718,7 @@ server <- function(input, output, session) {
     url <- paste0(cd$url_protocol %||% "http:", "//", cd$url_hostname %||% "localhost", port, cd$url_pathname %||% "/")
     writeLines(c("<!doctype html><html><head><meta charset=\"utf-8\"><title>GuLab Wet Lab Hub</title>",
                  paste0("<meta http-equiv=\"refresh\" content=\"0; url=", url, "\"></head><body style=\"font-family:Segoe UI,Arial\">"),
-                 paste0("<p>Opening GuLab Inventory... <a href=\"", url, "\">click here if nothing happens</a></p></body></html>")), file, useBytes = TRUE)
+                 paste0("<p>Opening Gu Lab Wet Lab Hub... <a href=\"", url, "\">click here if nothing happens</a></p></body></html>")), file, useBytes = TRUE)
   }
   output$gulab_shortcut <- downloadHandler(filename = function() "GuLab Inventory.html", content = gulab_shortcut_file, contentType = "text/html")
   output$gulab_shortcut_modal <- downloadHandler(filename = function() "GuLab Inventory.html", content = gulab_shortcut_file, contentType = "text/html")

@@ -17,3 +17,5 @@ tools/Enable_Folder_Links.bat
 tools/open_folder.vbs
 www/Enable_Folder_Links.bat
 site_seed/
+# The facility alarm form is the institution's own document
+docs/templates/

@@ -111,7 +111,7 @@ permission_denied_ui <- function(profile) {
       p(if (identical(tolower(profile$status %||% ""), "inactive")) {
         "This user is marked Inactive. Contact a Super Admin if access should be restored."
       } else {
-        "This login is not an active authorized user. Contact a Super Admin to verify your COH account name, Role and Status."
+        "This login is not an active authorized user. Contact a Super Admin to verify your @@account_label@@, Role and Status."
       }),
       tags$small(paste("Identity source:", profile$source))
     )
@@ -199,11 +199,11 @@ user_pin_is_set <- function(store, user_id) {
 set_user_login_pin <- function(store, user_id, pin) {
   user_id <- normalize_login_name(user_id)
   pin <- trimws(as.character(pin %||% ""))
-  if (!nzchar(user_id)) stop("COH account name is required.")
+  if (!nzchar(user_id)) stop("Enter your @@account_label@@.")
   if (!valid_login_pin(pin)) stop("Login PIN must be exactly 6 digits.")
 
   profile <- access_profile(store, list(username = user_id, source = "PIN administration"))
-  if (!nzchar(profile$username) || !nzchar(profile$role)) stop("COH account name is not present in Users.")
+  if (!nzchar(profile$username) || !nzchar(profile$role)) stop("This @@account_label@@ is not present in Users.")
 
   credentials <- read_auth_credentials(store)
   hit <- which(normalize_login_name(credentials[["User ID"]]) == user_id)
@@ -278,7 +278,7 @@ login_user_record <- function(store, user_id) {
 
 activate_user_login <- function(store, user_id, pin) {
   record <- login_user_record(store, user_id)
-  if (is.null(record)) stop("This COH account name is not defined by the lab administrator.")
+  if (is.null(record)) stop("This @@account_label@@ is not defined by the lab administrator.")
   if (!isTRUE(record$active)) stop("This account is inactive. Contact a Super Admin.")
   profile <- access_profile(store, list(username = record$user_id, source = "Account activation"))
   if (!isTRUE(profile$authorized)) stop("This account does not have a valid active role. Contact a Super Admin.")
@@ -293,10 +293,10 @@ app_login_ui <- function(message = NULL, mode = "signin", activation_user = NULL
         user_id <- trimws(as.character(activation_user$user_id %||% ""))
         role <- trimws(as.character(activation_user$role %||% ""))
         return(div(class = "login-page-wrap", div(class = "login-card", div(class = "login-brand-row", tags$img(src = "GuLab_Icon_LargeTransparent.ico", class = "login-brand-icon", alt = "", width = 58L, height = 58L, `aria-hidden` = "true"), div(class = "login-brand-text", h2("Gu Lab Wet Lab Hub"), p(class = "login-brand-caption", "Activate your account"))), p(class = "login-subtitle", if (isTRUE(pin_carried)) "Re-enter the PIN you just typed to activate your account." else "Create a 6-digit lab PIN to activate your assigned account."), div(class = "activation-account-summary", div(tags$strong(display_name)), 
-            div(class = "activation-user-id", paste("COH account name:", user_id)), div(class = "activation-role", paste("Role:", role))), div(style = if (isTRUE(pin_carried)) "display:none" else NULL, passwordInput("activation_pin", "Create 6-digit PIN", placeholder = "••••••", width = "100%")), passwordInput("activation_pin_confirm", if (isTRUE(pin_carried)) "Re-enter your PIN" else "Confirm PIN", placeholder = "••••••", width = "100%"), if (!is.null(message) && nzchar(message)) div(class = "login-error", message, role = "alert", `aria-live` = "polite"), actionButton("activation_submit", 
+            div(class = "activation-user-id", paste0(local({x <- "@@account_label@@"; paste0(toupper(substr(x, 1, 1)), substring(x, 2))}), ": ", user_id)), div(class = "activation-role", paste("Role:", role))), div(style = if (isTRUE(pin_carried)) "display:none" else NULL, passwordInput("activation_pin", "Create 6-digit PIN", placeholder = "••••••", width = "100%")), passwordInput("activation_pin_confirm", if (isTRUE(pin_carried)) "Re-enter your PIN" else "Confirm PIN", placeholder = "••••••", width = "100%"), if (!is.null(message) && nzchar(message)) div(class = "login-error", message, role = "alert", `aria-live` = "polite"), actionButton("activation_submit", 
             "Activate & Sign In", class = "btn btn-primary login-submit"), actionButton("activation_cancel", "Back to Sign In", class = "btn btn-link login-secondary-action"), tags$small(class = "login-help", "Activation does not change your assigned role or permissions."))))
     }
-    div(class = "login-page-wrap", div(class = "login-card", div(class = "login-brand-row", tags$img(src = "GuLab_Icon_LargeTransparent.ico", class = "login-brand-icon", alt = "", width = 58L, height = 58L, `aria-hidden` = "true"), div(class = "login-brand-text", h2("Gu Lab Wet Lab Hub"), p(class = "login-brand-caption", "Inventory, protocols & purchasing"))), p(class = "login-subtitle", "Sign in with your COH account name and lab PIN."), textInput("login_user_id", "COH account name", placeholder = "e.g. jdoe", 
+    div(class = "login-page-wrap", div(class = "login-card", div(class = "login-brand-row", tags$img(src = "GuLab_Icon_LargeTransparent.ico", class = "login-brand-icon", alt = "", width = 58L, height = 58L, `aria-hidden` = "true"), div(class = "login-brand-text", h2("Gu Lab Wet Lab Hub"), p(class = "login-brand-caption", "Inventory, protocols & purchasing"))), p(class = "login-subtitle", "Sign in with your @@account_label@@ and lab PIN."), textInput("login_user_id", local({x <- "@@account_label@@"; paste0(toupper(substr(x, 1, 1)), substring(x, 2))}), placeholder = "e.g. jdoe", 
         width = "100%"), passwordInput("login_pin", "6-digit PIN", placeholder = "••••••", width = "100%"), if (!is.null(message) && nzchar(message)) 
         div(class = "login-error", message, role = "alert", `aria-live` = "polite"), actionButton("login_submit", "Sign In", class = "btn btn-primary login-submit"), actionButton("login_activate_start", "First time? Activate your account", class = "btn btn-link login-secondary-action"), tags$small(class = "login-help", "Use the account assigned by your lab administrator. Need access or a PIN reset? Contact an administrator.")))
 }
