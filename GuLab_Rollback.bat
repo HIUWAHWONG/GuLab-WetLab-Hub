@@ -15,7 +15,7 @@ function Say($m) { Write-Host $m }
 $ver = ''; if (Test-Path -LiteralPath "$app\VERSION") { $ver = (Get-Content -LiteralPath "$app\VERSION" -TotalCount 1).Trim() }
 $bdir = Join-Path $app 'backups\app_versions'
 $cand = @()
-if (Test-Path -LiteralPath $bdir) { $cand = @(Get-ChildItem -LiteralPath $bdir -Directory | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName '_version.txt') } | Sort-Object Name -Descending) }
+if (Test-Path -LiteralPath $bdir) { $cand = @(Get-ChildItem -LiteralPath $bdir -Directory | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName '_version.txt') } | Sort-Object { $_.Name.Substring($_.Name.Length - 15) } -Descending) }
 Say ''
 Say 'Gu Lab Wet Lab Hub - Roll back'
 Say ('  Installed version : ' + $ver)

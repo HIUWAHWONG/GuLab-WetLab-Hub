@@ -1,5 +1,11 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.4.40 (2026-12-07)
+- New version notice: when an administrator signs in, GuLab checks GitHub by itself and shows a message with an Open System page button, plus a NEW badge on System in the sidebar.
+- System > Update redesigned: one card shows "up to date" or "Version X is available" with a single Update button and what is new; installing from a .zip file is tucked under "Install from a package file instead".
+- Fix: Roll back picked the wrong saved version (it sorted by version text, so 1.4.9 looked newer than 1.4.38). It now uses the save date.
+- Includes v1.4.39 to v1.4.23.
+
 ## v1.4.39 (2026-12-04)
 - Sidebar: the SYSTEM group is now called ADMIN, so it no longer shares its name with the System page.
 - Includes v1.4.38 to v1.4.23.

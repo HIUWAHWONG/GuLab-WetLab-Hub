@@ -699,7 +699,7 @@ server <- function(input, output, session) {
       if (has_permission(store, "Settings Access")) tagList(
         div(class = "nav-section-label", "ADMIN"),
         nav_button("go_settings", "Settings", "settings", page, "ST"),
-        if (has_permission(store, "Manage Users") || has_permission(store, "Manage Data & Backup")) nav_button("go_system", "System", "system", page, "SY")
+        if (has_permission(store, "Manage Users") || has_permission(store, "Manage Data & Backup")) nav_button("go_system", if (!is.null(update_ver())) tagList("System", span(class = "nav-badge", "NEW")) else "System", "system", page, "SY")
       ),
 
       div(class = "nav-section-label", "HELP"),
@@ -797,6 +797,22 @@ server <- function(input, output, session) {
     invisible(TRUE)
   }
 
+  update_ver <- reactiveVal(NULL)
+  store$update_ver_set <- function(v) update_ver(v)
+  update_notice_done <- reactiveVal(FALSE)
+  observe({   # Administrators: once per sign-in, tell them when a newer version is on GitHub
+    if (isolate(update_notice_done())) return()
+    prof <- current_access(); if (!isTRUE(prof$authorized)) return()
+    if (!isTRUE(tryCatch(has_permission(store, "Manage Users") || has_permission(store, "Manage Data & Backup"), error = function(e) FALSE))) return()
+    update_notice_done(TRUE)
+    r <- tryCatch(gulab_update_check(), error = function(e) NULL)
+    if (is.null(r) || !identical(r$status, "new")) return()
+    update_ver(r$latest)
+    showNotification(id = "gulab_update_avail", duration = NULL, type = "message",
+      tagList(tags$b(paste0("New version ", r$latest, " is available")), tags$span(paste0("  (installed ", gulab_current_version(), ")")), tags$br(),
+        actionButton("gulab_open_update", "Open System page", class = "btn-primary btn-sm", style = "margin-top:6px")))
+  })
+  observeEvent(input$gulab_open_update, { removeNotification("gulab_update_avail"); go_to_page("system") })
   observe({
     profile <- current_access()
     if (!isTRUE(profile$authorized)) {
