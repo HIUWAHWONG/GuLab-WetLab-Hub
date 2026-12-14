@@ -279,6 +279,8 @@ ui <- fluidPage(
     tags$script(src="notices.js?v=1"),
     tags$link(rel="stylesheet",type="text/css",href="list-focus.css?v=2"),
     tags$link(rel="stylesheet",type="text/css",href="dashboard-compact.css?v=2"),
+    tags$link(rel="stylesheet",type="text/css",href="req-extras.css?v=8"),
+    tags$script(src="req-extras.js?v=1"),
     tags$script(src="field-tips.js?v=1"),
     tags$script(src="cell-clip.js?v=1"),
     tags$link(rel="stylesheet",type="text/css",href="settings-align.css?v=1"),
@@ -452,13 +454,20 @@ server <- function(input, output, session) {
   activation_pin <- reactiveVal(NULL)
   failed_login_attempts <- reactiveVal(0L)
   pending_pin_change <- reactiveVal(NULL)
-  current_access <- reactive(access_profile(store, session_identity()))
+  
+  current_access <- reactive({
+    tryCatch(
+      access_profile(store, session_identity()),
+      error = function(e) list(username = "", authorized = FALSE, role = "", display_name = "", permissions = list())
+    )
+  })
   store$access_profile <- current_access
   page_access_profile <- reactiveVal(NULL)
   observe({
-    profile <- current_access()
-    if (!identical(isolate(page_access_profile()), profile)) page_access_profile(profile)
+    profile <- tryCatch(current_access(), error = function(e) NULL)
+    if (!is.null(profile) && !identical(isolate(page_access_profile()), profile)) page_access_profile(profile)
   }, priority = 100)
+  
   active_page <- reactiveVal(if (app_login_enabled) "login" else "dashboard")
   store$page_ready <- function(page) identical(active_page(), page)
   overview_dirty <- reactiveVal(FALSE)
@@ -958,18 +967,21 @@ server <- function(input, output, session) {
     overview_status("loading")
     session$onFlushed(function() {
       later::later(function() {
-        if (!isTRUE(isolate(current_access()$authorized))) return()
         shiny::withReactiveDomain(session, tryCatch({
+          acc <- isolate(current_access())
+          if (!isTRUE(acc$authorized)) return()
           overview_data(isolate(calculate_overview()))
           overview_dirty(FALSE)
           overview_status("ready")
         }, error = function(e) {
+          if (grepl("destroyed", conditionMessage(e), fixed = TRUE)) return()
           overview_status("error")
           showNotification(paste("Could not prepare inventory overview:", conditionMessage(e)), type = "error", duration = NULL)
         }))
       }, delay = 0.2)
     }, once = TRUE)
   }
+  
 
   observeEvent(session_identity(), {
     if (isTRUE(current_access()$authorized)) start_overview()
@@ -1150,7 +1162,7 @@ observeEvent(input$task_expiry, dash_view("expiry"))
 observeEvent(input$task_missing_locations, dash_view("missing"))
   observeEvent(input$dash_show_all, dash_view("all"))
   observeEvent(input$dash_full_page, { v <- dash_view(); admin <- has_permission(store, "Manage Requisitions")
-    switch(v, open = task_go_requests(if (admin) "Open / pending" else "My unfulfilled requisitions"), follow = task_go_requests("Delivery follow-up"),
+    switch(v, open = task_go_requests(if (admin) c("Requested","Open","Pending") else "My unfulfilled requisitions"), follow = task_go_requests("Delivery follow-up"),
            expiry = task_go_inventory("expiry"), missing = task_go_inventory("missing_location"),
            task_go_requests(if (admin) "Unfulfilled requisitions" else "My unfulfilled requisitions")) })
   observeEvent(input$task_near_budget,{if(has_permission(store,"View Funding Projects")){store$task_funding_target<-list(view="Near / over limit",nonce=as.numeric(Sys.time()));go_to_page("funding_projects")}})

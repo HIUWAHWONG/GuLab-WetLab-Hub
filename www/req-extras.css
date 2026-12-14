@@ -1,0 +1,28 @@
+/* Requisitions: copy buttons, status "!" flag and bubble */
+.copy-btn{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;width:22px;height:22px;margin-left:5px;padding:0;border:1px solid transparent;border-radius:6px;background:transparent;color:#8a94a6;cursor:pointer;transition:background .12s,color .12s,border-color .12s}
+.copy-btn:hover{background:#eef3ff;color:#2f5fd0;border-color:#cdd9f7}
+.copy-btn.copied{background:#e6f6ec;color:#1f8a4c;border-color:#bfe5cd}
+.req-st-flag{position:absolute;right:-1px;top:3px;z-index:2;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;box-shadow:0 0 0 2px #fff;border-radius:50%;background:#e5484d;color:#fff;font-size:11px;font-weight:700;line-height:1;cursor:help;vertical-align:middle}
+td.req-st-has-flag{position:relative;white-space:nowrap}
+#gulab-tip{position:fixed;z-index:20000;max-width:340px;padding:8px 11px;border-radius:10px;background:#1d2433;color:#fff;font-size:12.5px;line-height:1.35;box-shadow:0 8px 24px rgba(15,23,42,.25);pointer-events:none;white-space:pre-wrap;display:none}
+#gulab-toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:20001;padding:7px 14px;border-radius:999px;background:#1d2433;color:#fff;font-size:12.5px;display:none}
+.erp-cancel-reasons{margin:8px 0;padding:10px 12px;border:1px solid #f3c6c8;border-radius:10px;background:#fff6f6}
+.erp-cancel-reasons .form-group{margin:6px 0 0}
+/* status / view filter (multi-select) */
+#main_page.gulab-list-page .req-toolbar-filters{flex:1 1 500px}
+#main_page.gulab-list-page .req-toolbar-filters>.shiny-input-container:first-child{flex:1 1 230px!important;min-width:140px}
+#main_page.gulab-list-page .req-toolbar-filters>.shiny-input-container:last-child{flex:1 1 250px!important;min-width:200px}
+.req-toolbar-filters .selectize-control{min-width:0;width:100%}
+.req-toolbar-filters .selectize-input{display:flex;flex-wrap:nowrap;align-items:center;overflow:hidden;min-height:34px;height:34px;padding:3px 8px;border-radius:12px}
+.req-toolbar-filters .selectize-input>.item{flex:none;white-space:nowrap;margin:0 5px 0 0;padding:3px 4px 3px 9px;border-radius:999px;background:#e8eefc;color:#27408b;font-size:12.5px}
+.req-toolbar-filters .selectize-input>.item .remove{border:0;margin-left:2px;padding:0 5px;color:#27408b}
+.req-toolbar-filters .selectize-input>input{flex:1 1 40px;min-width:40px}
+.req-toolbar-filters .selectize-dropdown{min-width:260px;background:#fff!important;border:1px solid #d9e0ee;border-radius:12px;box-shadow:0 12px 32px rgba(15,23,42,.16);z-index:1050;overflow:hidden}
+.req-toolbar-filters .selectize-dropdown .optgroup-header{padding:8px 12px 4px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#8a94a6;background:#fff}
+.req-toolbar-filters .selectize-dropdown .option{padding:6px 12px;color:#1d2433;background:#fff}
+.req-toolbar-filters .selectize-dropdown .option.active{background:#eef3ff;color:#1d3f9e}
+.req-toolbar-filters .control-label:empty,.req-toolbar-filters label.control-label{display:none!important}
+.req-toolbar-filters .selectize-control{margin:0}
+.req-toolbar-filters .selectize-input{min-height:42px;height:42px}
+#main_page.gulab-list-page .req-toolbar-filters>.shiny-input-container:last-child{height:42px!important}
+#main_page.gulab-list-page .req-toolbar-filters .selectize-input{min-height:42px!important;height:42px!important;box-sizing:border-box}

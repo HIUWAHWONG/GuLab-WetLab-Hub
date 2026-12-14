@@ -1,5 +1,15 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.4.42 (2026-12-14)
+- Requisitions: Ship to is now a drop-down of people (typing another name still works) and defaults to the person filling in the request.
+- Requisitions: a request can be marked handled / merged into one or several orders (new status Merged + Linked Orders; the order shows its linked requests). Requests stay on record and are not counted twice in project totals.
+- Requisitions: every Canceled / Denied status, including ones that come from Sync with ERP, needs a reason. The reason is saved in the Note and shown in a bubble on a red "!" beside the Status.
+- Requisitions: the status filter is a multi-select with one status per line (no more "Requested / pending" style pairs); views such as My requests sit in their own group.
+- Request details: a copy button beside every filled-in field.
+- Inventory: material tables have a Latest Inventory Date column that is set automatically whenever a quantity changes.
+- Includes the local fixes for the "session has been destroyed" error and an optional keep-alive (keepalive_host in site_config.R).
+- Includes v1.4.41 to v1.4.23.
+
 ## v1.4.41 (2026-12-07)
 - Liquid nitrogen tank boxes: slots are now named A1-I9 (letter = row, number = column; A1 is the top-left slot, I9 the bottom-right) instead of 1-81. Shown on the box map, dialogs, tables and the activity log. Stored data does not change; older log entries with numbers still work, and typing either A1 or a number is accepted.
 - Includes v1.4.40 to v1.4.23.

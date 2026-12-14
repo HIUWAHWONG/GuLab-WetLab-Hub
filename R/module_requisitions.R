@@ -4,7 +4,7 @@
 GULAB_REQUISITIONS_VERSION <- "1.0"
 
 requisition_priorities <- c("Low","Medium","High")
-requisition_statuses <- c("Requested","Open","Pending","Approved","PO(s) Created","PO(s) Dispatched","Partially Dispatched","Partially Received","Received","PO(s) Partially Completed","PO(s) Completed","Canceled","Denied")
+requisition_statuses <- c("Requested","Open","Pending","Approved","PO(s) Created","PO(s) Dispatched","Partially Dispatched","Partially Received","Received","PO(s) Partially Completed","PO(s) Completed","Canceled","Denied","Merged")
 # ERP is the source of truth: a status the app does not know yet is added to the list (and remembered), never rejected.
 requisition_statuses_base <- requisition_statuses
 gulab_erp_extra_file <- function() file.path(if (exists("DATA_ROOT")) DATA_ROOT else "data", "system", "erp_extra_statuses.txt")
@@ -57,7 +57,7 @@ requisition_channel_help <- c(
   "Special Request" = "For an item or service that cannot be found in COH Item Master or the available hosted / web catalogs. The buyer will complete the supplier, item or quote details needed for the non-catalog request.")
 requisition_types <- c("Standard", "Amount Only", "Bill Only")
 requisition_completed <- c("Received","PO(s) Completed")
-requisition_tracking_columns <- c("Lead Time Days","Lead Time Basis","ERP Buyer","ERP Ship To","ERP Item Category","ERP Requisition Date","ERP Requisition Name","ERP Requester","ERP Budget Status","ERP Requisition Total","Total Price", "Import Key", "Import Source", "Imported At", "ERP Business Unit", "Created By", "History Revisions", "Request Category", "Supplier", "Physical State", "Approval Date",
+requisition_tracking_columns <- c("Linked Orders","Lead Time Days","Lead Time Basis","ERP Buyer","ERP Ship To","ERP Item Category","ERP Requisition Date","ERP Requisition Name","ERP Requester","ERP Budget Status","ERP Requisition Total","Total Price", "Import Key", "Import Source", "Imported At", "ERP Business Unit", "Created By", "History Revisions", "Request Category", "Supplier", "Physical State", "Approval Date",
   "Status Updated At", "Status Note", "Status History", "Item Type", "Purchase Channel",
   "Item Master ID", "Package / Specification", "Needed By", "Deliver To", "Delivery Location",
   "Ship To", "Quote / Document Link", "Rush Requested", "Rush Reason", "ERP Requisition ID",
@@ -176,6 +176,82 @@ requisition_person_input <- function(id, label, value = "", store = NULL, option
   choices <- c(stats::setNames("", if (optional) "Not yet recorded" else "Select end user"), choices)
   selectizeInput(id, label, choices = choices, selected = value, width = "100%",
     options = list(create = TRUE, persist = FALSE, placeholder = "Select a person or enter a COH login"))
+}
+
+requisition_queue_views <- c("My requests","Orders handled by me","Project needs review","Legacy records","Unfulfilled requisitions","My unfulfilled requisitions","Delivery follow-up","Missing expected delivery")
+# One status per line, several can be ticked together (empty = all requests).
+requisition_queue_choices <- function() list(Status = as.list(requisition_statuses), View = as.list(requisition_queue_views))
+requisition_queue_input <- function(id, selected = NULL) selectizeInput(id, NULL, choices = requisition_queue_choices(), selected = selected, multiple = TRUE, width = "100%",
+  options = list(placeholder = "All requests", plugins = list("remove_button"), closeAfterSelect = FALSE))
+# ---- Request <-> order links -------------------------------------------------------------
+requisition_link_split <- function(x) {
+  x <- unlist(strsplit(paste(as.character(x), collapse = ";"), "[;,\n]+"))
+  x <- trimws(x); unique(x[nzchar(x)])
+}
+requisition_order_key <- function(df) {
+  id <- trimws(as.character(df[["ERP Requisition ID"]])); id[is.na(id)] <- ""
+  bu <- trimws(as.character(df[["ERP Business Unit"]])); bu[is.na(bu)] <- ""
+  ifelse(nzchar(id), paste0(ifelse(nzchar(bu), paste0(bu, "/"), ""), id), "")
+}
+# Orders a request can be merged into: one entry per ERP requisition, described by project, items and status.
+requisition_order_choices <- function(df, exclude_record = "") {
+  if (!nrow(df)) return(character())
+  key <- requisition_order_key(df)
+  keep <- nzchar(key) & as.character(df[["Record ID"]]) != exclude_record & !as.character(df$Status) %in% c("Requested", "Merged")
+  if (!any(keep)) return(character())
+  d <- df[keep, , drop = FALSE]; k <- key[keep]
+  proj <- requisition_project_info(d)$Project
+  out <- vapply(unique(k), function(one) {
+    i <- which(k == one)
+    items <- unique(trimws(as.character(d[["Item Description"]][i]))); items <- items[nzchar(items)]
+    p <- unique(proj[i]); p <- p[nzchar(p)]
+    txt <- paste0(one, if (length(p)) paste0(" | Project ", paste(p, collapse = ", ")) else "", " | ", as.character(d$Status[i[1]]),
+      " | ", length(i), if (length(i) == 1L) " line" else " lines",
+      if (length(items)) paste0(": ", substr(paste(items, collapse = "; "), 1, 70)) else "")
+    txt
+  }, character(1))
+  stats::setNames(names(out), unname(out))[order(names(out), decreasing = TRUE)]
+}
+requisition_linked_requests <- function(df, row) {
+  key <- requisition_order_key(row)[1]
+  if (!nzchar(key) || !"Linked Orders" %in% names(df)) return(df[0, , drop = FALSE])
+  hit <- vapply(as.character(df[["Linked Orders"]]), function(x) key %in% requisition_link_split(x), logical(1))
+  df[hit & !is.na(hit), , drop = FALSE]
+}
+# Tooltip text for the "!" flag on the Status cell (reason for Canceled / Denied, target orders for Merged).
+requisition_status_tips <- function(df) {
+  if (!nrow(df)) return(list())
+  st <- as.character(df$Status); st[is.na(st)] <- ""
+  note <- as.character(df[["Status Note"]]); note[is.na(note)] <- ""
+  lk <- if ("Linked Orders" %in% names(df)) as.character(df[["Linked Orders"]]) else rep("", nrow(df)); lk[is.na(lk)] <- ""
+  tip <- ifelse(st %in% c("Canceled", "Denied"), paste0(st, ": ", ifelse(nzchar(trimws(note)), trimws(note), "no reason recorded")),
+    ifelse(st == "Merged", paste0("Merged into ", ifelse(nzchar(lk), lk, "(no order linked)"), ifelse(nzchar(trimws(note)), paste0(" - ", trimws(note)), "")), ""))
+  id <- as.character(df[["Record ID"]])
+  keep <- nzchar(tip) & nzchar(id)
+  as.list(stats::setNames(tip[keep], id[keep]))
+}
+requisition_status_flag_callback <- function(df, display) {
+  sc <- match("Status", names(display)); ic <- match("Record ID", names(display))
+  if (is.na(sc) || is.na(ic)) return("")
+  tips <- requisition_status_tips(df)
+  json <- if (length(tips)) as.character(jsonlite::toJSON(tips, auto_unbox = TRUE)) else "{}"
+  paste0("if(window.gulabStatusFlags){window.gulabStatusFlags(table,", json, ",", sc - 1L, ",", ic - 1L, ");}")
+}
+requisition_person_name <- function(values, store = NULL) {
+  lab <- requisition_person_labels(values, store)
+  trimws(sub("\\s*\\([^()]*\\)\\s*$", "", lab))
+}
+# Ship to: a drop-down of people (by name) that still accepts typed text; defaults to the person filling in the request.
+requisition_shipto_input <- function(id, label, value = "", store = NULL, requester = "") {
+  value <- requisition_text(value)
+  if (!nzchar(value)) value <- requisition_person_name(requester, store)
+  if (!nzchar(value)) value <- "@@ship_to@@"
+  people <- tryCatch(requisition_people_directory(store), error = function(e) NULL)
+  names_all <- if (is.null(people) || !nrow(people)) character() else unique(requisition_person_name(people$id, store))
+  names_all <- sort(names_all[nzchar(names_all)])
+  if (nzchar(value) && !value %in% names_all) names_all <- c(value, names_all)
+  selectizeInput(id, label, choices = c(stats::setNames("", "Select a person or type a name"), stats::setNames(names_all, names_all)),
+    selected = value, width = "100%", options = list(create = TRUE, persist = FALSE, placeholder = "Select a person or type a name"))
 }
 
 requisition_can_edit <- function(row, store) {
@@ -337,7 +413,7 @@ requisition_request_form <- function(ns, prefix = "request", row = NULL, recipie
       textInput(id("link"), "Product link", val("Item Link")),
       selectInput(id("priority"), "Priority", requisition_choices(requisition_priorities,val("Priority","Medium")), selected = val("Priority", "Medium")),
       textInput(id("recipient"), "Deliver to / contact name", val("Deliver To", recipient)),
-      textInput(id("ship"), "Ship to", if (nzchar(val("Ship To"))) val("Ship To") else "@@ship_to@@"),
+      requisition_shipto_input(id("ship"), "Ship to", val("Ship To"), store, requester),
       numericInput(id("price"), "Total price (USD, entire item or service line)",
         value = if (is.null(row) || !nzchar(val("Total Price")) && !nzchar(val("Price Per UOM"))) NA_real_ else requisition_amounts(row)[1L], min = 0, step = .01),
       textInput(id("delivery"), "Lab / room / delivery location", val("Delivery Location")),
@@ -474,6 +550,9 @@ requisition_add_history <- function(row, actor, message) {
   row[["Status Updated At"]] <- stamp
   row
 }
+# Two-page "copy" icon shown beside a filled-in value; www/req-extras.js does the copying.
+gulab_copy_button <- function(value, label = "") tags$button(type = "button", class = "copy-btn", `data-copy` = value, title = paste("Copy", label), `aria-label` = paste("Copy", label),
+  HTML('<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><rect x="5.5" y="5.5" width="8" height="9" rx="1.3"/><path d="M10.5 3.5V3a1.3 1.3 0 0 0-1.3-1.3H3.8A1.3 1.3 0 0 0 2.5 3v8.2a1.3 1.3 0 0 0 1.3 1.3H4"/></svg>'))
 requisition_detail_fields <- function(row, fields, store = NULL) {
   fields <- intersect(fields, names(row))
   items <- lapply(fields, function(nm) {
@@ -488,7 +567,7 @@ requisition_detail_fields <- function(row, fields, store = NULL) {
     if (nm == "UNSPSC Category") value <- requisition_option_labels(value, "UNSPSC Category")
     if (!nzchar(value)) return(NULL)
     dii_wide <- nm %in% c("Item Description", "Notes", "Header Comments", "Status Note", "Quote / Document Link", "Item Link", "ERP Requisition Name", "Package / Specification", "Delivery Location", "Requisition Name / Internal P_ID") || nchar(value) > 28
-    tags$span(class = paste("detail-inline-item", if (dii_wide) "wide"), tags$b(paste0(label, ":")), " ", tags$span(style = "white-space:pre-wrap", value))
+    tags$span(class = paste("detail-inline-item", if (dii_wide) "wide"), tags$b(paste0(label, ":")), " ", tags$span(tags$span(style = "white-space:pre-wrap", value), gulab_copy_button(value, label)))
   })
   items <- Filter(Negate(is.null), items)
   if (length(items)) div(class = "detail-inline", items)
@@ -496,7 +575,7 @@ requisition_detail_fields <- function(row, fields, store = NULL) {
 requisition_display <- function(df, store = NULL) {
   df <- requisition_fill_order_dates(df)
   fields <- c("Record ID", "Request Date", "Item Description", "Project", "Total Price", "Quantity", "Requester", "Requisition Originator", "Status", "Priority",
-    "Order Date", "Expected Delivery", "Received Date", "Request Category", "Purchase Channel", "Unit of Measure (UOM)", "Supplier / Vendor", "Ship To", "ERP Requisition ID", "Quantity Received", "Purchase Order(s)")
+    "Order Date", "Expected Delivery", "Received Date", "Request Category", "Purchase Channel", "Unit of Measure (UOM)", "Supplier / Vendor", "Ship To", "ERP Requisition ID", "Linked Orders", "Quantity Received", "Purchase Order(s)")
   display <- df[, intersect(fields, names(df)), drop = FALSE]
   display[] <- lapply(display, function(x) { x <- as.character(x); x[is.na(x)] <- ""; x })
   names(display)[names(display) == "Purchase Order(s)"] <- "PO Number"
@@ -546,8 +625,7 @@ requisitions_module_ui <- function(id, can_manage = TRUE) {
     div(class = "asset-toolbar requisition-toolbar req-layout-toolbar",
       div(class = "req-toolbar-filters",
         textInput(ns("search"), NULL, placeholder = "Search all request details"),
-        selectInput(ns("queue"), NULL, choices = c("All requests", "My requests", "Orders handled by me",
-          "Requested / pending", "In progress", "Partially received", "Project needs review", "Received / completed", "Canceled", "Denied", "Legacy records", "Unfulfilled requisitions", "My unfulfilled requisitions", "Delivery follow-up", "Missing expected delivery"))),
+        requisition_queue_input(ns("queue"))),
       div(class = "req-toolbar-bottom",
         div(class = "req-primary-actions",
           actionButton(ns("add"), "New request", class = "btn-primary"),
@@ -580,8 +658,8 @@ requisitions_module_server <- function(id, store) {
       if (length(idx) == 1L) df[idx, , drop = FALSE] else NULL
     })
     task_target_seen<-reactiveVal(NULL)
-    observe({target<-store$task_request_target;req(store$page_ready("requisitions"),!is.null(input$queue),target)
-      if(!identical(isolate(task_target_seen()),target$nonce)){task_target_seen(target$nonce);updateTextInput(session,"search",value="");updateSelectInput(session,"queue",selected=target$queue)}})
+    observe({target<-store$task_request_target;req(store$page_ready("requisitions"),target)
+      if(!identical(isolate(task_target_seen()),target$nonce)){task_target_seen(target$nonce);updateTextInput(session,"search",value="");updateSelectizeInput(session,"queue",choices=requisition_queue_choices(),selected=target$queue,server=FALSE)}})
     filtered <- reactive({
       df <- df_all()
       if (!nrow(df)) return(df)
@@ -592,18 +670,22 @@ requisitions_module_server <- function(id, store) {
       }
       status <- as.character(df$Status); status[is.na(status)] <- ""
       actor <- requisition_actor(store)
-      keep <- switch(requisition_text(input$queue,"All requests"),
-        `My requests` = normalize_login_name(df$Requester)==actor | normalize_login_name(df[["Created By"]])==actor,
-        `Orders handled by me` = normalize_login_name(df[["Requisition Originator"]])==actor,
-        `Requested / pending` = status %in% c("Requested","Open","Pending"),
-        `In progress` = status %in% c("Approved","PO(s) Created","PO(s) Dispatched","Partially Dispatched","Partially Received","PO(s) Partially Completed"),
-        `Partially received` = status=="Partially Received",
-        `Project needs review` = nzchar(requisition_project_info(df)[["Project Issue"]]),
-        `Received / completed` = status %in% c("Received","PO(s) Completed"),
-        Canceled = status=="Canceled",Denied = status=="Denied",
-        `Legacy records` = !status %in% requisition_statuses,rep(TRUE,nrow(df)))
-      task_keep<-task_request_queue(df,requisition_text(input$queue),actor,(store$task_request_target %||% list())$days %||% 14L)
-      if(!is.null(task_keep))keep<-task_keep
+      picked <- setdiff(as.character(input$queue %||% character()), c("", "All requests"))
+      keep <- rep(TRUE, nrow(df))
+      if (length(picked)) {
+        keep <- rep(FALSE, nrow(df))
+        for (one in picked) {
+          part <- if (one %in% requisition_statuses) status == one else switch(one,
+            `My requests` = normalize_login_name(df$Requester)==actor | normalize_login_name(df[["Created By"]])==actor,
+            `Orders handled by me` = normalize_login_name(df[["Requisition Originator"]])==actor,
+            `Project needs review` = nzchar(requisition_project_info(df)[["Project Issue"]]),
+            `Legacy records` = !status %in% requisition_statuses,
+            task_request_queue(df, one, actor, (store$task_request_target %||% list())$days %||% 14L))
+          if (is.null(part)) part <- rep(FALSE, nrow(df))
+          part[is.na(part)] <- FALSE
+          keep <- keep | part
+        }
+      }
       keep[is.na(keep)] <- FALSE
       requisition_order_newest(df[keep, , drop = FALSE])
     })
@@ -642,7 +724,7 @@ requisitions_module_server <- function(id, store) {
         df <- filtered(); stage <- "prepare display"; display <- requisition_display(df, store)
         stage <- "build table"
         DT::datatable(display, rownames = FALSE, selection = "single", escape = TRUE, class = "stripe hover",
-          callback = DT::JS(paste0(as.character(funding_inline_callback(df, display, store, ns)),requisition_priority_callback(df,display,store,ns),task_status_callback(display),requisition_inline_admin_callback(df,display,store,ns))),
+          callback = DT::JS(paste0(as.character(funding_inline_callback(df, display, store, ns)),requisition_priority_callback(df,display,store,ns),task_status_callback(display),requisition_inline_admin_callback(df,display,store,ns),requisition_status_flag_callback(df,display))),
           options = list(order=list(),paging = FALSE, lengthChange = FALSE, info = TRUE, scrollX = TRUE,
             columnDefs = c(requisition_column_rules(display,input$visible_columns),list(
               list(targets=which(names(display)=="Item Description")-1L,width="250px"),
@@ -737,9 +819,9 @@ requisitions_module_server <- function(id, store) {
       if(!identical(as.character(event$token),requisition_row_token(row))) stop("This request changed after the table loaded. Refresh before updating its status.")
       list(df=df,index=index,row=row)
     }
-    save_status <- function(event,note=NULL,received=NULL,received_date=NULL,operator=NULL,po=NULL) {
+    save_status <- function(event,note=NULL,received=NULL,received_date=NULL,operator=NULL,po=NULL,linked=NULL) {
       current <- status_current(event)
-      update <- requisition_prepare_status(store,current$row,requisition_text(event$status),note,received,received_date,operator)
+      update <- requisition_prepare_status(store,current$row,requisition_text(event$status),note,received,received_date,operator,linked)
       if(!is.null(po)&&nzchar(trimws(requisition_text(po)))) update$row[["Purchase Order(s)"]] <- trimws(requisition_text(po))
       df <- current$df;df[current$index,names(update$row)] <- update$row
       funding_save_requisitions(store,df)
@@ -755,6 +837,7 @@ requisitions_module_server <- function(id, store) {
         if(!status %in% requisition_statuses) stop("Select a supported tracking status.")
         if(status==requisition_value(row,"Status")) return()
         receipt <- status %in% c("Partially Received","Received","PO(s) Partially Completed","PO(s) Completed")
+        if(identical(status,"Merged")) {status_snapshot(event);merge_modal(row);return()}
         reason <- status %in% c("Canceled","Denied")
         operator_needed <- status %in% c("Pending","Approved","PO(s) Created","PO(s) Dispatched","Partially Dispatched","Partially Received","Received","PO(s) Partially Completed","PO(s) Completed") && !nzchar(requisition_value(row,"Requisition Originator"))
         if(receipt || reason || operator_needed || status=="PO(s) Created") {
@@ -770,6 +853,29 @@ requisitions_module_server <- function(id, store) {
             footer=tagList(actionButton(ns("cancel_status"),"Cancel"),actionButton(ns("save_status"),"Save status",class="btn-primary"))))
         } else save_status(event)
       },error=function(e) {status_refresh(isolate(status_refresh())+1L);showNotification(conditionMessage(e),type="error",duration=8)})
+    })
+    merge_modal <- function(row) {
+      choices <- tryCatch(requisition_order_choices(df_all(), requisition_value(row, "Record ID")), error = function(e) character())
+      cur <- requisition_link_split(requisition_value(row, "Linked Orders"))
+      choices <- c(choices, stats::setNames(setdiff(cur, choices), setdiff(cur, choices)))
+      showModal(modalDialog(title = "Mark request handled / merged into orders", size = "m", easyClose = FALSE,
+        p(tags$b(requisition_value(row, "Item Description")), tags$br(), tags$small(class = "text-muted", "The request stays on record. Pick every order it went into - one request can be split across several orders (for example one order per project).")),
+        selectizeInput(ns("merge_orders"), "Linked orders *", choices = choices, selected = cur, multiple = TRUE, width = "100%",
+          options = list(create = TRUE, persist = FALSE, plugins = list("remove_button"), placeholder = "Pick the order(s) or type BU/requisition number")),
+        textAreaInput(ns("merge_note"), "Note (optional)", value = "", rows = 2, width = "100%"),
+        footer = tagList(actionButton(ns("cancel_status"), "Cancel"), actionButton(ns("merge_save"), "Save", class = "btn-primary"))))
+    }
+    observeEvent(input$merge_req_open, {
+      row <- selected(); if (is.null(row) || !requisition_is_admin(store)) return()
+      status_snapshot(list(record_id = requisition_value(row, "Record ID"), token = requisition_row_token(row), status = "Merged"))
+      merge_modal(row)
+    })
+    observeEvent(input$merge_save, {
+      event <- status_snapshot(); req(!is.null(event))
+      tryCatch({
+        save_status(event, note = input$merge_note, linked = input$merge_orders)
+        removeModal(); status_snapshot(NULL)
+      }, error = function(e) showNotification(conditionMessage(e), type = "error", duration = 8))
     })
     observeEvent(input$cancel_req_open, {
       row <- selected(); if (is.null(row) || !requisition_is_admin(store)) return()
@@ -820,6 +926,8 @@ requisitions_module_server <- function(id, store) {
           if (requisition_is_admin(store)) actionButton(ns("review"), "Edit main details", class = "btn-primary-soft"),
           if (requisition_is_admin(store) && !requisition_value(row, "Status") %in% c("Canceled", "Denied", "Received", "PO(s) Completed"))
             actionButton(ns("cancel_req_open"), "Cancel request", class = "btn-light"),
+          if (requisition_is_admin(store) && !requisition_value(row, "Status") %in% c("Canceled", "Denied", "Received", "PO(s) Completed") && !nzchar(requisition_value(row, "ERP Requisition ID")))
+            actionButton(ns("merge_req_open"), if (identical(requisition_value(row, "Status"), "Merged")) "Edit linked orders" else "Mark handled / merge", class = "btn-primary-soft"),
           if (requisition_is_admin(store) && has_permission(store, "Manage Inventory") &&
               requisition_value(row, "Status") %in% c("Partially Received", "Received", "PO(s) Completed", "PO(s) Partially Completed"))
             actionButton(ns("stock_open"), "Add to inventory", class = "btn-primary-soft"),
@@ -835,7 +943,9 @@ requisitions_module_server <- function(id, store) {
             if (s$received > 0 || s$stocked > 0) p(class = "task-note", paste0("Inventory: received ", s$received, " | added to stock ", s$stocked, " | left to add ", s$left)) },
           h3("Purchasing and delivery"), requisition_detail_fields(row, c("Status", "Requisition Originator", "Item Master ID",
             "ERP Business Unit", "ERP Requisition ID", "ERP Requisition Name", "ERP Requisition Date", "ERP Requester", "ERP Budget Status", "ERP Requisition Total", "ERP Line", "Supplier Order Number",
-            "Order Date", "Expected Delivery", "Lead Time Days", "Lead Time Basis", "ERP Buyer", "ERP Ship To", "ERP Item Category", "Quantity Received", "Received Date", "Deliver To", "Delivery Location", "Ship To", "Status Note"), store),
+            "Order Date", "Expected Delivery", "Lead Time Days", "Lead Time Basis", "ERP Buyer", "ERP Ship To", "ERP Item Category", "Quantity Received", "Received Date", "Deliver To", "Delivery Location", "Ship To", "Status Note", "Linked Orders"), store),
+          { lr <- tryCatch(requisition_linked_requests(df_all(), row), error = function(e) NULL)
+            if (!is.null(lr) && nrow(lr)) div(class = "detail-inline", tags$span(class = "detail-inline-item wide", tags$b("Linked requests:"), " ", paste0(lr[["Record ID"]], " (", lr[["Item Description"]], ")", collapse = "; "))) },
           tags$details(tags$summary("Accounting and additional details"), requisition_detail_fields(row, c("Funding Source", "GL Business Unit", "Account", "Fund", "Department", "Operating Unit",
             "PC Business Unit", "Project", "Activity", "Contract ID", "Supplier Location", "UNSPSC Category", "Serial Number",
             "Manufacturer", "Manufacturer Item #", "Requisition Name / Internal P_ID", "Batch", "Created By", "Request Date", "Approval Date"), store)),
@@ -1197,7 +1307,7 @@ requisition_review_form <- function(ns, row, store, fid = "review_files") {
       actionButton(ns("review_apply_lead"),"Fill Expected Delivery",class="btn-secondary-soft"),
       dates("received_date","Received date","Received Date"),
       numericInput(ns("review_received"),"Quantity received",requisition_num(val("Quantity Received")),min=0),
-      textInput(ns("review_ship"),"Ship to",val("Ship To")),
+      requisition_shipto_input(ns("review_ship"),"Ship to",val("Ship To"),store,val("Requester")),
       requisition_option_input(ns("review_unit"),"Unit / UOM","UOM",val("Unit of Measure (UOM)"),store)),
     textAreaInput(ns("review_note"),"Progress note",val("Status Note"),rows=2,width="100%"),
     tags$details(tags$summary("Sourcing and request details"),
@@ -1255,13 +1365,18 @@ requisition_row_token <- function(row) as.character(jsonlite::toJSON(as.list(row
 
 # Use the same validation, history and budget rules for the quick status picker
 # and the full editor. Receipt quantities/dates and reasons are explicit inputs.
-requisition_prepare_status <- function(store,old,status,note=NULL,received=NULL,received_date=NULL,operator=NULL) {
+requisition_prepare_status <- function(store,old,status,note=NULL,received=NULL,received_date=NULL,operator=NULL,linked=NULL) {
   if(!requisition_is_admin(store)) stop("Purchasing management permission is required to update status.")
   if(!status %in% requisition_statuses) stop("Select a supported tracking status.")
   row <- old;row$Status <- status
   reasons <- c("Canceled","Denied")
   if(status!=requisition_value(old,"Status") && status %in% reasons && !nzchar(requisition_text(note))) stop("Add a note explaining this status.")
   if(!is.null(note)) row[["Status Note"]] <- requisition_text(note)
+  if(identical(status,"Merged")) {
+    links <- requisition_link_split(linked)
+    if(!length(links)) stop("Choose at least one order this request was merged into.")
+    row[["Linked Orders"]] <- paste(links,collapse="; ")
+  }
   if(!is.null(received)) {
     quantity <- requisition_num(received)
     if(nzchar(requisition_text(received)) && (!is.finite(quantity) || quantity<0)) stop("Quantity received must be a nonnegative number or blank.")
@@ -1275,6 +1390,7 @@ requisition_prepare_status <- function(store,old,status,note=NULL,received=NULL,
   row <- requisition_fill_order_dates(row)
   if(!identical(requisition_amounts(old),requisition_amounts(row))) stop("Status update would change the line total.")
   list(row=requisition_add_history(row,requisition_actor(store),paste0("Status changed: ",requisition_value(old,"Status")," -> ",status,
+    if(identical(status,"Merged")) paste0(". Merged into ",requisition_value(row,"Linked Orders")) else "",
     if(nzchar(requisition_text(note))) paste0(". ",requisition_text(note)) else "")),warning=warning)
 }
 requisition_fill_order_dates <- function(df) {
@@ -1297,7 +1413,7 @@ requisition_normalize_status <- function(value) {
   value <- requisition_text(value)
   aliases <- c("pending"="Pending","open"="Open","approved"="Approved",
     "po(s) created"="PO(s) Created","po(s) dispatched"="PO(s) Dispatched","partially dispatched"="Partially Dispatched","po(s) partially dispatched"="Partially Dispatched","po(s) completed"="PO(s) Completed","canceled"="Canceled",
-    "cancelled"="Canceled","received"="Received","partially received"="Partially Received",
+    "cancelled"="Canceled","merged"="Merged","received"="Received","partially received"="Partially Received",
     "submitted"="Requested","requested"="Requested","needs info"="Requested","submitted to erp"="Pending",
     "ordered"="PO(s) Dispatched","backordered"="PO(s) Dispatched","service in progress"="PO(s) Dispatched",
     "service completed"="PO(s) Completed","completed"="PO(s) Completed","closed"="PO(s) Completed",
@@ -1677,7 +1793,7 @@ requisition_capture_form <- function(ns,parsed,store) {
       selectInput(id("category"),"Request type",c("Buyer to determine","Special Item Request","Inventory","Service Request"),selected=parsed$category),
       selectInput(id("channel"),"Purchase category",requisition_channel_choices,selected=parsed$channel),
       textInput(id("manufacturer"),"Manufacturer",val("Manufacturer")),textInput(id("manufacturer_item"),"Manufacturer item number",val("Manufacturer Item #")),
-      textInput(id("ship"),"Ship to / contact","@@ship_to@@"),textInput(id("attention"),"Attention to",val("Deliver To","@@ship_to@@")),
+      requisition_shipto_input(id("ship"),"Ship to / contact",val("Ship To"),store,tryCatch(store$access_profile()$username,error=function(e)"")),textInput(id("attention"),"Attention to",val("Deliver To","@@ship_to@@")),
       textInput(id("link"),"Product link",val("Item Link")))),
     tags$details(tags$summary("Additional extracted ERP details"),div(class="record-form-grid",
       div(style="display:none",textInput(id("business_unit"),"ERP business unit",val("ERP Business Unit"))),
@@ -1865,16 +1981,29 @@ requisition_capture_server <- function(input,output,session,store,df_all,duplica
     changes<-requisition_import_diff(old,reviewed$fields,parsed)
     if(!nrow(changes))return(shiny::showNotification("The imported values match this record. No changes are needed.",duration=5))
     nonce<-paste0(as.integer(Sys.time()),sample.int(999999L,1L));fields_key<-paste0("capture_apply_fields_",nonce);confirm_key<-paste0("capture_confirm_update_",nonce)
-    pending_update(list(parsed=parsed,reviewed=reviewed,id=target,token=requisition_row_token(old),changes=changes,old=old,fields_key=fields_key,confirm_key=confirm_key))
+    reason_key<-paste0("capture_cancel_reason_",nonce)
+    pending_update(list(parsed=parsed,reviewed=reviewed,id=target,token=requisition_row_token(old),changes=changes,old=old,fields_key=fields_key,confirm_key=confirm_key,reason_key=reason_key))
     shiny::showModal(shiny::modalDialog(title=paste("Compare changes ·",target),size="l",requisition_form_panel(tagList(
       p("Only the fields you select below will be updated. Unselected fields, the Record ID and earlier history remain unchanged."),
       div(class="capture-comparison-scroll",tags$table(class="table table-striped capture-comparison",tags$thead(tags$tr(lapply(c("Field","Existing","Imported","Source"),tags$th))),tags$tbody(lapply(seq_len(nrow(changes)),function(i)tags$tr(lapply(c("Field","Existing","Imported","Source"),function(n)tags$td(changes[[n]][i]))))))),
       checkboxGroupInput(ns(fields_key),"Fields to update",choices=changes$Field,selected=changes$Field[changes$Suggested],inline=TRUE),
       p(class="task-note","Fields read from the import are selected by default. Defaults and fields absent from the source are not selected. Unit price is recalculated consistently if total price or quantity changes."),
       uiOutput(ns("capture_update_impact")),
+      uiOutput(ns("capture_cancel_reason")),
       checkboxInput(ns(confirm_key),paste("I reviewed this comparison and want to update",target),FALSE))),
       footer=tagList(actionButton(ns("capture_compare_back"),"Back to edit",class="btn-light"),modalButton("Cancel"),actionButton(ns("capture_update_confirm"),"Apply selected changes",class="btn-primary"))))
   }
+  capture_becomes_canceled<-function(pending,selected) {
+    row<-tryCatch(requisition_import_apply(pending$old,pending$reviewed$fields,selected),error=function(e)NULL)
+    if(is.null(row))return(NULL)
+    st<-requisition_value(row,"Status")
+    if(st%in%c("Canceled","Denied")&&!identical(st,requisition_value(pending$old,"Status")))st else NULL
+  }
+  output$capture_cancel_reason<-renderUI({
+    pending<-pending_update();if(is.null(pending))return(NULL)
+    st<-capture_becomes_canceled(pending,as.character(input[[pending$fields_key]]));if(is.null(st))return(NULL)
+    textInput(ns(pending$reason_key),paste0("Reason for ",st," * (saved in Note and shown on the Status)"),value=isolate(input[[pending$reason_key]])%||%"",width="100%")
+  })
   output$capture_update_impact<-renderUI({
     pending<-pending_update();if(is.null(pending))return(NULL)
     selected<-as.character(input[[pending$fields_key]])
@@ -1898,6 +2027,12 @@ requisition_capture_server <- function(input,output,session,store,df_all,duplica
       selected<-as.character(input[[pending$fields_key]])
       if(any(!selected%in%pending$changes$Field))stop("Choose fields from the displayed comparison only.")
       row<-requisition_import_apply(old,pending$reviewed$fields,selected)
+      cancel_state<-capture_becomes_canceled(pending,selected)
+      if(!is.null(cancel_state)){
+        reason<-trimws(requisition_text(input[[pending$reason_key]]))
+        if(!nzchar(reason))stop("Enter the reason for the ",cancel_state," status.")
+        row[["Status Note"]]<-reason
+      }
       requisition_validate_progress(row,old)
       duplicate<-requisition_capture_duplicate(df,row)
       if(length(duplicate$exact))stop("The selected changes would duplicate another ERP item/line: ",paste(duplicate$exact,collapse=", "))
@@ -3010,6 +3145,20 @@ gulab_erp_sync_prepare <- function(df,plan,selected,fields,allow_related=FALSE) 
   }
   list(data=prospective,updates=updates,new=new,skipped=skipped,diff=if(length(diff))do.call(rbind,diff)else data.frame())
 }
+# ERP orders that this sync turns into Canceled / Denied: each needs a reason, saved to the Status Note and shown on the Status cell.
+gulab_erp_cancel_items <- function(p) {
+  out<-list()
+  one<-function(k,row,old,fields,source){
+    st<-requisition_value(row,"Status")
+    if(!st%in%c("Canceled","Denied"))return(NULL)
+    if(!is.null(old)&&(!"Status"%in%fields||identical(st,requisition_value(old,"Status"))))return(NULL)
+    list(key=k,rid=requisition_value(row,"Record ID"),status=st,label=paste0(source$erp," - ",substr(requisition_value(row,"Item Description"),1,50)))
+  }
+  for(k in names(p$updates)){e<-p$updates[[k]];x<-one(k,e$row,e$old,e$fields,e$source);if(!is.null(x))out[[k]]<-x}
+  for(k in names(p$new)){e<-p$new[[k]];x<-one(k,e$row,NULL,character(),e$source);if(!is.null(x))out[[k]]<-x}
+  out
+}
+gulab_erp_cancel_id <- function(key) paste0("erp_cancel_note_",gsub("[^A-Za-z0-9]","_",key))
 gulab_erp_sync_allocate <- function(counters,df,n) {
   cols<-lapply(c("^Data Module$","^Prefix$","^Last Number$","^Next ID Preview$"),function(p)find_col(counters,p))
   if(any(vapply(cols[1:3],is.null,logical(1))))stop("ID counter configuration is incomplete.")
@@ -3402,7 +3551,7 @@ requisition_erp_sync_server <- function(input,output,session,store,df_all) {
     shiny::tagList(
       shiny::div(class="erp-simple-tools",shiny::strong("2. Review what will be saved"),
         shiny::div(shiny::actionButton(ns("erp_sync_pick_changed"),"Select new / changes",class="btn-light btn-sm"),shiny::actionButton(ns("erp_sync_pick_none"),"Clear selection",class="btn-light btn-sm"))),
-      shiny::uiOutput(ns("erp_sync_summary")),shiny::uiOutput(ns("erp_sync_model")),
+      shiny::uiOutput(ns("erp_sync_summary")),shiny::uiOutput(ns("erp_cancel_reasons")),shiny::uiOutput(ns("erp_sync_model")),
       shiny::checkboxGroupInput(ns(paste0("erp_sync_selected_",d$token)),NULL,choices=labels,selected=selected),
       if(length(new))shiny::tags$details(class="erp-simple-new",open=if(any(vapply(new,function(e)!isTRUE(e$ready),logical(1))))NA else NULL,shiny::tags$summary(paste("New order settings",paste0("(",length(new),")"))),
         shiny::p(class="task-note","Used only when adding new records. ERP project numbers take priority. A missing project remains Unassigned."),
@@ -3428,6 +3577,13 @@ requisition_erp_sync_server <- function(input,output,session,store,df_all) {
     shiny::tagList(shiny::div(class="erp-simple-summary",shiny::span(shiny::strong(count("new"))," new"),shiny::span(shiny::strong(count("update"))," updates"),shiny::span(shiny::strong(count("same"))," unchanged"),if(count("review"))shiny::span(shiny::strong(count("review"))," need review")),
       if(length(why))shiny::div(class="task-note",style="margin:6px 0 2px;color:#8a5a00",lapply(utils::head(why,4),function(x)shiny::div(paste0(x$source$erp,": ",x$note)))))
   })
+  output$erp_cancel_reasons<-shiny::renderUI({
+    d<-draft();shiny::req(d);p<-tryCatch(prepared(),error=function(e)NULL);if(is.null(p))return(NULL)
+    items<-gulab_erp_cancel_items(p);if(!length(items))return(NULL)
+    shiny::div(class="erp-cancel-reasons",shiny::strong("Reason required - these orders are Canceled / Denied in ERP"),
+      lapply(items,function(x){id<-gulab_erp_cancel_id(x$key)
+        shiny::textInput(ns(id),paste0(x$label," (",x$status,")"),value=shiny::isolate(input[[id]])%||%"",placeholder="Reason (saved in Note and shown on the Status)",width="100%")}))
+  })
   output$erp_sync_footer<-shiny::renderUI({
     d<-draft();p<-if(is.null(d))NULL else tryCatch(prepared(),error=function(e)NULL)
     n<-if(is.null(p))0L else length(p$new);u<-if(is.null(p))0L else length(p$updates)
@@ -3441,6 +3597,13 @@ requisition_erp_sync_server <- function(input,output,session,store,df_all) {
     if(busy)return();busy<<-TRUE;on.exit(busy<<-FALSE,add=TRUE)
     tryCatch({authorized();d<-draft();if(is.null(d))stop("Read ERP orders before saving.")
       p<-prepared();if(!length(p$new)&&!length(p$updates))stop("No ready changes are selected. Review the flagged orders first.")
+      for(x in gulab_erp_cancel_items(p)) {
+        note<-trimws(requisition_text(input[[gulab_erp_cancel_id(x$key)]]))
+        if(!nzchar(note))stop("Enter the reason for the ",x$status," order: ",x$label)
+        ix<-which(as.character(p$data[["Record ID"]])==x$rid);if(length(ix)!=1L)stop("Order identity is ambiguous; no changes saved.")
+        p$data[["Status Note"]][ix]<-note
+        p$data[ix,]<-requisition_add_history(p$data[ix,,drop=FALSE],requisition_actor(store),paste0(x$status," from ERP sync. Reason: ",note))
+      }
       current<-review();result<-gulab_erp_sync_commit(store,d$base,p)
       saved<-c(names(p$new),names(p$updates));unchanged<-names(Filter(function(e)e$review_category=="same",current$entries))
       batch<<-d$records[setdiff(names(d$records),c(saved,unchanged))]

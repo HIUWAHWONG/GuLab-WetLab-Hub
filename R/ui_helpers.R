@@ -268,6 +268,7 @@ inventory_field_priority <- function(columns) {
     "Item Name" = 2L,
     "Stock Quantity" = 3L,
     "Unit" = 4L,
+    "Latest Inventory Date" = 4L,
     "Location Code" = 5L,
     "Location Detail" = 6L,
     "Storage Location" = 5L,
@@ -376,7 +377,7 @@ inventory_field_dictionary <- function(df) {
 }
 
 inventory_inline_locked_columns <- function(columns) {
-  intersect(columns, c("Item ID", "Legacy ID", "Updated Time", "History"))
+  intersect(columns, c("Item ID", "Legacy ID", "Updated Time", "Latest Inventory Date", "History"))
 }
 
 inventory_record_id <- function(df, row_index) {
@@ -778,7 +779,7 @@ inventory_task_records <- function(sheets, definitions, mode, days=90L) {
   result
 }
 inventory_core_columns <- function(df, title) {
-  shared <- c("Item ID","Item Name","Equipment Name","Name","Cell line","Target Name","Stock Quantity","Packages in Stock","Remaining","Available Vials","Unit","UOM","Location Code","Location Detail","Storage Location","Status","Condition")
+  shared <- c("Item ID","Item Name","Equipment Name","Name","Cell line","Target Name","Stock Quantity","Packages in Stock","Remaining","Available Vials","Unit","Latest Inventory Date","UOM","Location Code","Location Detail","Storage Location","Status","Condition")
   if(identical(title,"PC")||"PC Type"%in%names(df))return(intersect(c("Item ID","PC Type","Application Date","Configuration Summary","Asset Tag","Asset Number","Assigned User","Storage Location","PC Status","Item Name"),names(df)))
   if(grepl("quipment",title)||"Equipment Category"%in%names(df))return(intersect(c("Item ID","Asset Tag","Alarm","Item Name","Equipment Category","Manufacturer","Model","Serial Number","Location Code","Location Detail","Condition","Ownership","Custodian","Next Maintenance"),names(df)))
   specific <- if(grepl("Primer",title))c("Sequence","Vendor / Supplier","Catalog Number") else if(grepl("Antibod",title))c("Target","Target Name","Clone","Conjugate","Catalog Number","Vendor / Supplier") else if(grepl("Plasmid",title))c("Gene","Vector","Catalog Number") else if(grepl("Cell|PDX",title))c("Species","Passage","Mycoplasma") else if(grepl("Equipment",title))c("Manufacturer","Model","Serial Number","BIS #","Asset Number","Custodian","Next Calibration","Next Maintenance","Import Review") else c("Expiration Date","Minimum Stock Level","Catalog Number","Vendor / Supplier")
@@ -813,13 +814,14 @@ task_status_group <- function(value) {
   result[x %in% c("approved","po(s) created","po(s) dispatched","partially dispatched","partially received","in progress","in use")] <- "progress"
   result[x %in% c("received","po(s) completed","completed","available","in stock","active","good")] <- "complete"
   result[grepl("cancel|expired|broken|fail|positive|out of stock|frozen|closed|paused",x)] <- "exception"
+  result[x=="merged"] <- "unknown"
   result[!nzchar(x)] <- "unknown"
   result
 }
 task_status_callback <- function(display) {
   column <- match("Status",names(display));if(is.na(column))column<-match("Condition",names(display))
   if(is.na(column))return("")
-  paste0("function taskBadges(){table.rows({page:'current'}).every(function(){var d=this.data(),cell=table.cell(this.index(),",column-1L,").node(),v=String(d[",column-1L,"]||''),x=v.toLowerCase(),g='pending';if(['approved','po(s) dispatched','partially dispatched','partially received','in progress','in use'].indexOf(x)>=0)g='progress';if(['received','po(s) completed','completed','available','in stock','active','good'].indexOf(x)>=0)g='complete';if(/cancel|expired|broken|fail|positive|out of stock|frozen|closed|paused/.test(x))g='exception';if(!v)g='unknown';var el=$(cell).find('select');if(el.length){el.attr('data-tone',g);}else{$(cell).empty().append($('<span class=\"task-status\"></span>').attr('data-tone',g).text($('<div>').html(v).text()||'Not recorded'));}});}table.off('draw.taskBadge').on('draw.taskBadge',taskBadges);taskBadges();")
+  paste0("function taskBadges(){table.rows({page:'current'}).every(function(){var d=this.data(),cell=table.cell(this.index(),",column-1L,").node(),v=String(d[",column-1L,"]||''),x=v.toLowerCase(),g='pending';if(['approved','po(s) dispatched','partially dispatched','partially received','in progress','in use'].indexOf(x)>=0)g='progress';if(['received','po(s) completed','completed','available','in stock','active','good'].indexOf(x)>=0)g='complete';if(x==='merged')g='unknown';if(/cancel|expired|broken|fail|positive|out of stock|frozen|closed|paused/.test(x))g='exception';if(!v)g='unknown';var el=$(cell).find('select');if(el.length){el.attr('data-tone',g);}else{$(cell).empty().append($('<span class=\"task-status\"></span>').attr('data-tone',g).text($('<div>').html(v).text()||'Not recorded'));}});}table.off('draw.taskBadge').on('draw.taskBadge',taskBadges);taskBadges();")
 }
 task_action_card <- function(id,title,count,detail,tone="blue") {
   actionButton(id,label=tagList(span(class="task-action-title",title),strong(format(count,big.mark=",")),span(class="task-action-detail",detail),span(class="task-action-link","Open list →")),class=paste("task-action-card",tone))

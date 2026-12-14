@@ -3,7 +3,7 @@ gulab_list_env <- environment()
 gulab_list_vars <- c(`Requisition Status` = "requisition_statuses", `Requisition Priority` = "requisition_priorities", `ERP Requisition Type` = "requisition_types",
   `Project Status` = "funding_project_statuses", `Project Budget Cycle` = "funding_budget_cycles", `Project Limit Policy` = "funding_limit_policies",
   `Form Factor` = "pc_directory_types", `Class` = "pc_directory_classes")
-gulab_list_core <- list(`Requisition Status` = c("Requested", "Open", "Pending", "Approved", "Received", "PO(s) Completed", "Canceled", "Denied"),
+gulab_list_core <- list(`Requisition Status` = c("Requested", "Open", "Pending", "Approved", "Received", "PO(s) Completed", "Canceled", "Denied", "Merged"),
   `ERP Requisition Type` = c("Standard", "Amount Only", "Bill Only"), `Project Status` = c("Active", "Paused", "Frozen", "Closed", "Archived"),
   `Project Budget Cycle` = c("Monthly", "Quarterly", "Annual", "All time", "Custom"), `Project Limit Policy` = c("Warn", "Block new commitments"))
 gulab_list_override_file <- function() file.path(if (exists("DATA_ROOT")) DATA_ROOT else "data", "system", "managed_lists.json")

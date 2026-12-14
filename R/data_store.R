@@ -215,6 +215,10 @@ get_sheet <- function(store, sheet_name) {
     aligned <- inventory_archive_legacy_ids(df)
     if(!identical(aligned,df)) {df<-aligned;store$sheets[[sheet_name]]<-df}
   }
+  if(!is.null(df) && grepl("^INV_",sheet_name) && !gulab_inv_date_col %in% names(df)) {
+    withdate <- tryCatch(gulab_inv_date_ensure(sheet_name, df), error = function(e) df)
+    if(!identical(names(withdate), names(df))) {df <- withdate; store$sheets[[sheet_name]] <- df}
+  }
   if (is.null(df)) data.frame(.row_id = integer()) else df
 }
 
@@ -313,9 +317,47 @@ persist_sheet <- function(store, sheet_name, df) {
     invisible(target)
 }
 
+# ---- Latest inventory date -------------------------------------------------------------
+# Material sheets (anything with a stock quantity, except computers / equipment) carry "Latest Inventory Date".
+# It is set to today whenever a row's quantity changes (or a row is added); a date typed by the user is kept.
+gulab_inv_date_col <- "Latest Inventory Date"
+gulab_inv_qty_patterns <- c("^Stock Quantity$", "^Packages in Stock$", "^Remaining$", "^Available Vials$")
+gulab_inv_date_applies <- function(sheet_name, df) {
+  grepl("^INV_", sheet_name) && !sheet_name %in% c("INV_PC", "INV_Equipment") && is.data.frame(df) && !is.null(find_col(df, gulab_inv_qty_patterns))
+}
+gulab_inv_date_ensure <- function(sheet_name, df) {
+  if (!gulab_inv_date_applies(sheet_name, df) || gulab_inv_date_col %in% names(df)) return(df)
+  qty <- find_col(df, gulab_inv_qty_patterns)
+  after <- if ("Unit" %in% names(df)) match("Unit", names(df)) else match(qty, names(df))
+  df[[gulab_inv_date_col]] <- rep(NA_character_, nrow(df))
+  ord <- c(seq_len(after), ncol(df), setdiff(seq_len(ncol(df) - 1L), seq_len(after)))
+  df[, ord, drop = FALSE]
+}
+gulab_inv_date_stamp <- function(store, sheet_name, df) {
+  df <- gulab_inv_date_ensure(sheet_name, df)
+  if (!gulab_inv_date_applies(sheet_name, df)) return(df)
+  qty <- find_col(df, gulab_inv_qty_patterns)
+  old <- tryCatch(shiny::isolate(store$sheets[[sheet_name]]), error = function(e) NULL)
+  today <- format(Sys.Date(), "%Y-%m-%d")
+  norm <- function(x) { x <- as.character(x); x[is.na(x)] <- ""; trimws(x) }
+  new_q <- norm(df[[qty]]); new_d <- norm(df[[gulab_inv_date_col]])
+  if (!"Item ID" %in% names(df) || is.null(old) || !is.data.frame(old) || !"Item ID" %in% names(old) || !qty %in% names(old)) return(df)
+  id_new <- norm(df[["Item ID"]]); id_old <- norm(old[["Item ID"]])
+  m <- match(id_new, id_old)
+  old_q <- ifelse(is.na(m), NA_character_, norm(old[[qty]])[m])
+  old_d <- if (gulab_inv_date_col %in% names(old)) ifelse(is.na(m), NA_character_, norm(old[[gulab_inv_date_col]])[m]) else rep("", length(m))
+  old_d[is.na(old_d)] <- ""
+  changed <- nzchar(id_new) & (is.na(m) | (!is.na(old_q) & old_q != new_q))
+  typed <- !is.na(m) & new_d != old_d          # the user edited the date itself
+  hit <- changed & !typed
+  if (any(hit)) df[[gulab_inv_date_col]][hit] <- today
+  df
+}
+
 set_sheet <- function(store, sheet_name, df) {
   old_req <- if (identical(sheet_name, "Requisitions")) tryCatch(shiny::isolate(store$sheets[["Requisitions"]]), error = function(e) NULL) else NULL
   if (!".row_id" %in% names(df)) df$.row_id <- seq_len(nrow(df))
+  if (grepl("^INV_", sheet_name)) df <- tryCatch(gulab_inv_date_stamp(store, sheet_name, df), error = function(e) df)
   if (grepl("^INV_", sheet_name) && exists("asset_definitions", inherits = TRUE)) df <- tryCatch(inventory_fill_category(df, sheet_name, get("asset_definitions", inherits = TRUE)), error = function(e) df)
   res <- persist_sheet(store, sheet_name, df)
   mg <- attr(res, "merged")
@@ -769,7 +811,7 @@ requisition_cost_ledger <- function(df) {
   status_col <- if (n) find_col(df, c("^Status$")) else NULL
   status <- if (is.null(status_col)) rep("", n) else tolower(trimws(as.character(df[[status_col]])))
   status[is.na(status)] <- ""
-  cancelled <- grepl("cancel|declin|denied", status, ignore.case = TRUE)
+  cancelled <- grepl("cancel|declin|denied|merged", status, ignore.case = TRUE)
   fulfilled <- !cancelled & status %in% c("received", "completed", "service completed", "closed", "po(s) completed")
   data.frame(Project = if (n) requisition_project_info(df)$Project else character(),
     Amount = requisition_amounts(df), Cancelled = cancelled, Fulfilled = fulfilled,

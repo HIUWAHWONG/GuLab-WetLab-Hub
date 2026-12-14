@@ -16,6 +16,8 @@ site_cfg_all <- local({
       if (!file.exists(f) && file.exists(seed)) { dir.create(dirname(f), recursive = TRUE, showWarnings = FALSE); try(file.copy(seed, f), silent = TRUE) }
       cache <<- if (file.exists(f)) tryCatch(source(f, local = TRUE, encoding = "UTF-8")$value, error = function(e) { warning("site_config.R could not be read: ", conditionMessage(e)); list() }) else list()
       if (!is.list(cache)) cache <<- list()
+      # keys present only in the privately delivered seed (added in newer packages) are picked up without overwriting local values
+      if (file.exists(seed)) { sd <- tryCatch(source(seed, local = TRUE, encoding = "UTF-8")$value, error = function(e) list()); if (is.list(sd)) for (k in setdiff(names(sd), names(cache))) cache[[k]] <<- sd[[k]] }
     }
     cache
   }

@@ -32,5 +32,21 @@ if (port_in_use) stop(
   "Stop that process, then start Version ", app_version, " from: ", app_dir,
   ". The browser was not opened. No data files were changed.", call. = FALSE
 )
+# Optional: keep a network route to the lab's internal network awake. Set keepalive_host in data/system/site_config.R; nothing happens when it is empty.
+keepalive_host <- tryCatch({
+  if (!exists("%||%", mode = "function")) `%||%` <- function(a, b) if (is.null(a)) b else a
+  source(file.path(app_dir, "R", "site_config.R"), local = TRUE, encoding = "UTF-8")
+  as.character(site_cfg("keepalive_host", ""))[1]
+}, error = function(e) "")
+if (is.na(keepalive_host)) keepalive_host <- ""
+keep_net_alive <- function() {
+  if (nzchar(keepalive_host)) tryCatch({
+    con <- suppressWarnings(socketConnection(host = keepalive_host, port = 80, open = "r+", blocking = FALSE, timeout = 1))
+    close(con)
+  }, error = function(e) NULL)
+  later::later(keep_net_alive, 30)
+}
+if (nzchar(keepalive_host) && requireNamespace("later", quietly = TRUE)) later::later(keep_net_alive, 30)
+
 open_browser <- if (launch_browser) function(url) utils::browseURL(paste0("http://127.0.0.1:", port)) else FALSE
 shiny::runApp(appDir = app_dir, host = host, port = port, launch.browser = open_browser)
