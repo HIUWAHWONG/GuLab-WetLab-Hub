@@ -7,13 +7,15 @@ cell_line_new_fields <- data.frame(
     "STR Test Date", "STR Result", "Mycoplasma Test Date",
     "Culture Medium", "Serum / Additives", "Growth Mode", "Split Ratio", "Biosafety (BSL)", "Engineered Traits",
     "Freeze Date", "Freeze Passage", "Freeze Medium", "Freeze Batch", "Frozen By",
-    "Patient Code", "Mouse Strain", "PDX Passage"),
-  Group = c(rep("Identity", 7), rep("QC", 3), rep("Culture", 6), rep("Freezing", 5), rep("PDX", 3)),
+    "Patient Code", "Mouse Strain", "PDX Passage",
+    "Aliases", "Morphology", "Doubling Time", "Subculture Protocol"),
+  Group = c(rep("Identity", 7), rep("QC", 3), rep("Culture", 6), rep("Freezing", 5), rep("PDX", 3), "Identity", rep("Culture", 3)),
   Def = c("Cellosaurus accession or RRID, e.g. CVCL_0045", "Tissue or cell type of origin", "Disease of the donor or model", "Donor sex (if known)", "Donor age (if known)", "Supplier lot number", "Material transfer agreement or use restriction (leave blank if none)",
     "Date of the latest STR profile", "Result of the latest STR profile against the reference", "Date of the latest mycoplasma test (result is in Mycoplasma Result)",
     "Base medium, e.g. RPMI-1640", "Serum and additives, e.g. 10% FBS, 1% Pen/Strep", "Adherent or suspension", "Usual split ratio or seeding density", "Biosafety level of the line", "Engineered traits, e.g. Cas9, luciferase, shRNA",
     "Date the stock was frozen", "Passage number at freezing", "Freezing medium", "Freeze batch label", "Person who froze the stock",
-    "De-identified patient or sample code (no names or MRN)", "Mouse strain used for the model", "Passage in mice"),
+    "De-identified patient or sample code (no names or MRN)", "Mouse strain used for the model", "Passage in mice",
+    "Other names or spellings of the line, separated by semicolons", "Cell shape, e.g. epithelial-like, round, fibroblast-like", "Population doubling time, e.g. 24 h", "How to split and feed the line, culture remarks"),
   stringsAsFactors = FALSE)
 
 cell_line_field_choices <- function(col) {

@@ -273,7 +273,7 @@ ln2_care_tasks <- function() {
 ln2_ui <- function(id, tank, label) {
   ns <- NS(id)
   div(class = "gulab-ln2-page",
-    tags$head(tags$link(rel = "stylesheet", href = paste0("ln2.css?v=", tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0")))),
+    tags$head(tags$link(rel = "stylesheet", href = paste0("ln2.css?v=", tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0"))), tags$script(src = paste0("ln2-tip.js?v=", tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0")), defer = NA)),
     uiOutput(ns("alerts")),
     div(class = "ln2-head",
       div(class = "ln2-head-l",
@@ -715,6 +715,9 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
     output$boxgrid <- renderUI({
       rf <- rack_f(); bf <- box_f(); if (rf %in% c("all", "__none") || bf == "all") return(NULL)
       pre <- pre_sel(); sl <- slots(); s <- sl[sl$Rack == rf & sl$Box == bf, , drop = FALSE]; tk <- vq(); hue <- ln2_hue(s$Material); txt <- slot_text(s)
+      cl_all <- ln2_cell_lines(store); bkey <- function(d) paste(ifelse(nzchar(d[["Item ID"]]), d[["Item ID"]], d$Material), d$Batch, d$Date, d$Passage, sep = "|"); bcount <- table(bkey(sl))
+      tip_for <- function(i) { id <- trimws(s[["Item ID"]][i]); j <- if (nzchar(id)) match(id, cl_all[["Item ID"]]) else NA_integer_
+        tryCatch(ln2_slot_tip_html(s[i, , drop = FALSE], if (is.na(j)) NULL else cl_all[j, , drop = FALSE], as.integer(bcount[[bkey(s[i, , drop = FALSE])]] %||% 1L)), error = function(e) htmltools::htmlEscape(paste(s$Material[i], s$Passage[i]))) }
       cells <- lapply(1:81, function(k) {
         i <- match(as.character(k), s$Slot); dbl <- sprintf("Shiny.setInputValue('%s',%d,{priority:'event'})", ns("slot_click"), k)
         click <- sprintf("var b=this;var g=b.closest('.ln2-slotgrid');var was=b.classList.contains('is-sel');[].forEach.call(g.querySelectorAll('.is-sel'),function(x){x.classList.remove('is-sel')});if(!was)b.classList.add('is-sel');Shiny.setInputValue('%s',[].map.call(g.querySelectorAll('.is-sel'),function(x){return x.getAttribute('data-k')}),{priority:'event'});", ns("slot_sel"))
@@ -722,7 +725,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
         hit <- length(tk) && all(vapply(tk, function(t) grepl(t, txt[i], fixed = TRUE), logical(1)))
         sub <- paste(c(if (nzchar(s$Passage[i])) paste0("P", s$Passage[i]), if (!is.na(suppressWarnings(as.Date(s$Date[i])))) format(as.Date(s$Date[i]), "%m/%d/%y")), collapse = " ")
         tags$button(type = "button", class = paste("ln2-slot", if (identical(pre, as.character(k))) "is-sel" else "", if (length(tk) && hit) "is-hit" else if (length(tk)) "is-dim" else ""), style = sprintf("--h:%d", hue[i]), onclick = click, ondblclick = dbl, `data-k` = k,
-          title = paste0("Slot ", ln2_slot_name(k), " (click to select, double-click for details)\n", if (nzchar(s$Original[i])) s$Original[i] else paste(c(s$Material[i], s$Passage[i], s$Amount[i], s$Person[i], s$Date[i]), collapse = " | ")),
+          `data-ln2tip` = paste0('<div class="lt-slot">Slot ', ln2_slot_name(k), '</div>', tip_for(i), '<div class="lt-foot">Click to select, double-click for details</div>'), `aria-label` = paste0("Slot ", ln2_slot_name(k), ": ", s$Material[i]),
           span(class = "ln2-slot-n", ln2_slot_name(k)), span(class = "ln2-slot-m", s$Material[i]), span(class = "ln2-slot-d", sub))
       })
       div(class = "ln2-slotgrid", cells, tags$script(HTML(sprintf("Shiny.setInputValue('%s',%s,{priority:'event'});", ns("slot_sel"), if (is.null(pre)) "[]" else sprintf("['%s']", pre)))))
@@ -868,15 +871,22 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       nm <- if (!is.null(dir) && nrow(dir)) dir$name else character()
       unique(c("", nm, cur[nzchar(cur)]))
     }
+    # Material dropdown: cell lines from the Cell Line sheet (value = Item ID, searchable by name / alias / species / ID), then other items and typed names
+    mat_choices <- function(cur_name = "") {
+      cl <- ln2_cell_lines(store); it <- ln2_items(store, defs(), tank); on <- if (nrow(it)) it$Item[!it[["Item ID"]] %in% cl[["Item ID"]]] else character()
+      ln2_material_choices(cl, on, cur_name)
+    }
+    mat_value <- function(r) { if (is.null(r)) return(""); id <- trimws(r[["Item ID"]]); if (nzchar(id) && id %in% ln2_cell_lines(store)[["Item ID"]]) id else r$Material }
     slot_fields <- function(r = NULL) tagList(
-      selectizeInput(ns("sl_material"), "Material", choices = c("", unique(c(if (!is.null(r)) r$Material, ln2_items(store, defs(), tank)$Item))), selected = if (is.null(r)) "" else r$Material, width = "100%", options = list(create = TRUE, createOnBlur = TRUE, placeholder = "Pick or type the name")),
+      selectizeInput(ns("sl_material"), "Cell line / material", choices = mat_choices(if (is.null(r)) "" else r$Material), selected = mat_value(r), width = "100%",
+        options = list(create = TRUE, createOnBlur = TRUE, placeholder = "Search a cell line, or type a name", onInitialize = I('function() { if (!this.getValue()) this.setValue(""); }'))),
       uiOutput(ns("nl_hint")),
       div(class = "ln2-three", textInput(ns("sl_passage"), "Passage", if (is.null(r)) "" else r$Passage, width = "100%"), textInput(ns("sl_amount"), "Amount", if (is.null(r)) "" else r$Amount, placeholder = "e.g. 10 x 10^6 cells", width = "100%"), textInput(ns("sl_source"), "Source", if (is.null(r)) "" else r$Source, placeholder = "e.g. DSMZ", width = "100%")),
       div(class = "ln2-two", selectizeInput(ns("sl_person"), "Person", choices = people_choices(if (is.null(r)) "" else r$Person), selected = if (is.null(r)) person_name() else r$Person, width = "100%", options = list(create = TRUE, createOnBlur = TRUE)),
         suppressWarnings(dateInput(ns("sl_date"), "Date frozen", value = if (is.null(r) || !nzchar(r$Date) || is.na(suppressWarnings(as.Date(r$Date)))) Sys.Date() else as.Date(r$Date), width = "100%"))),
       div(class = "ln2-two", textInput(ns("sl_fmed"), "Freezing medium", if (is.null(r)) "" else r[["Freeze Medium"]], placeholder = "e.g. 90% FBS + 10% DMSO", width = "100%"), textInput(ns("sl_cells"), "Cells per vial", if (is.null(r)) "" else r[["Cell Number"]], placeholder = "e.g. 5 x 10^6", width = "100%")),
       div(class = "ln2-two", textInput(ns("sl_batch"), "Freeze batch", if (is.null(r)) "" else r$Batch, placeholder = "e.g. B2026-03", width = "100%"), selectInput(ns("sl_myco"), "Mycoplasma tested at freeze", c("", "Negative", "Positive", "Not tested"), selected = if (is.null(r)) "" else r[["Myco Tested"]], width = "100%")),
-      textInput(ns("sl_note"), "Note (optional)", if (is.null(r)) "" else r$Note, width = "100%"))
+      div(class = "ln2-two", textInput(ns("sl_note"), "Note (optional)", if (is.null(r)) "" else r$Note, width = "100%"), selectInput(ns("sl_legacy"), "Legacy status", c("", "Legacy", "Verified"), selected = if (is.null(r)) "" else r[["Legacy Status"]], width = "100%")))
     observeEvent(input$slot_click, {
       rf <- rack_f(); bf <- box_f(); k <- as.character(input$slot_click); sl <- slots(); r <- sl[sl$Rack == rf & sl$Box == bf & sl$Slot == k, , drop = FALSE]
       sel_slot(list(rack = rf, box = bf, slot = k, filled = nrow(r) > 0L))
@@ -892,16 +902,18 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       }
     })
     sl_item <- function() { m <- trimws(input$sl_material %||% ""); if (!nzchar(m)) stop("Enter the material name.")
+      if (m %in% ln2_cell_lines(store)[["Item ID"]]) return(resolve_item(m))   # picked from the Cell Line sheet: linked by Item ID
       chk <- tryCatch(nl_check(m), error = function(e) list(action = "use", name = m, suggestions = character())); if (identical(chk$action, "use")) m <- chk$name   # name library: spelling variants and aliases are saved under the approved name
       resolve_item_name(m) }
     # live name check under the Material box (name library, soft: suggestions only, the person may keep the typed spelling)
     output$nl_hint <- renderUI({
       m <- trimws(input$sl_material %||% ""); if (!nzchar(m)) return(NULL)
+      if (m %in% ln2_cell_lines(store)[["Item ID"]]) return(div(class = "nl-hint nl-ok", "Linked to the cell line record ", tags$b(m)))
       chk <- tryCatch(nl_check(m), error = function(e) NULL); if (is.null(chk)) return(NULL)
       if (identical(chk$action, "use")) return(if (!identical(chk$name, m)) div(class = "nl-hint nl-ok", "Will be saved as ", tags$b(chk$name)) else div(class = "nl-hint nl-ok", "In the name library"))
       div(class = "nl-hint nl-warn", "Not in the name library. ", if (length(chk$suggestions)) tagList("Did you mean ", lapply(chk$suggestions, function(x) tags$a(href = "#", class = "nl-sug", onclick = sprintf("Shiny.setInputValue('%s',%s,{priority:'event'});return false;", ns("nl_pick"), jsonlite::toJSON(x, auto_unbox = TRUE)), x)), "? ") else NULL, "You can keep your spelling; an admin will review it.")
     })
-    observeEvent(input$nl_pick, { x <- as.character(input$nl_pick); updateSelectizeInput(session, "sl_material", choices = unique(c(x, ln2_items(store, defs(), tank)$Item)), selected = x) })
+    observeEvent(input$nl_pick, { x <- as.character(input$nl_pick); updateSelectizeInput(session, "sl_material", choices = mat_choices(x), selected = x) })
     # a typed material name links to an inventory item of this tank when it has the same name
     resolve_item_name <- function(m) {
       d <- ln2_items(store, defs(), tank); i <- which(tolower(trimws(d$Item)) == tolower(m)); if (length(i) == 1L) return(resolve_item(d[["Item ID"]][i]))
@@ -912,11 +924,11 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       ss <- sel_slot(); req(!is.null(ss)); it <- sl_item(); person <- trimws(input$sl_person %||% ""); ks <- as.character(ss$slots %||% ss$slot); n <- length(ks)
       rows <- NULL
       ln2_slots_edit(function(d) { if (any(d$Tank == tank & d$Rack == ss$rack & d$Box == ss$box & d$Slot %in% ks)) stop("One of those slots was just filled by someone else. Refresh.")
-        rows <<- do.call(rbind, lapply(ks, function(k) data.frame(Tank = tank, Rack = ss$rack, Box = ss$box, Slot = k, Material = it$name, Passage = trimws(input$sl_passage %||% ""), Amount = trimws(input$sl_amount %||% ""), Source = trimws(input$sl_source %||% ""), Person = person, Date = sl_when(), `Item ID` = it$id, Note = trimws(input$sl_note %||% ""), Original = "", Updated = format(Sys.time(), "%Y-%m-%d %H:%M"), `Updated By` = actor_id(), `Freeze Medium` = trimws(input$sl_fmed %||% ""), `Cell Number` = trimws(input$sl_cells %||% ""), Batch = trimws(input$sl_batch %||% ""), `Myco Tested` = trimws(input$sl_myco %||% ""), check.names = FALSE, stringsAsFactors = FALSE)))
+        rows <<- do.call(rbind, lapply(ks, function(k) data.frame(Tank = tank, Rack = ss$rack, Box = ss$box, Slot = k, Material = it$name, Passage = trimws(input$sl_passage %||% ""), Amount = trimws(input$sl_amount %||% ""), Source = trimws(input$sl_source %||% ""), Person = person, Date = sl_when(), `Item ID` = it$id, Note = trimws(input$sl_note %||% ""), Original = "", Updated = format(Sys.time(), "%Y-%m-%d %H:%M"), `Updated By` = actor_id(), `Freeze Medium` = trimws(input$sl_fmed %||% ""), `Cell Number` = trimws(input$sl_cells %||% ""), Batch = trimws(input$sl_batch %||% ""), `Myco Tested` = trimws(input$sl_myco %||% ""), `Legacy Status` = trimws(input$sl_legacy %||% ""), check.names = FALSE, stringsAsFactors = FALSE)))
         rbind(d, ln2_fill_cols(rows)) })
       pos <- if (n == 1L) ln2_slot_label(ss$rack, ss$box, ks) else paste0("Rack ", ss$rack, ", Box ", ss$box, ", Slots ", paste(ln2_slot_name(ks), collapse = ", ")); stock <- NULL
       if (it$linked) stock <- ln2_adjust_stock(store, defs(), it$key, it$id, n, tank = tank, position = ln2_pos_compose(ss$rack, ss$box, ""))
-      { raw_m <- trimws(input$sl_material %||% ""); chk <- tryCatch(nl_check(raw_m), error = function(e) NULL)
+      { raw_m <- trimws(input$sl_material %||% ""); chk <- if (raw_m %in% ln2_cell_lines(store)[["Item ID"]]) NULL else tryCatch(nl_check(raw_m), error = function(e) NULL)
         if (!is.null(chk) && identical(chk$action, "confirm")) tryCatch(nl_record_pending(raw_m, paste(tank, "put in"), chk$suggestions, person), error = function(e) NULL) }
       new_id <- log_entry("in", it, n, trimws(input$sl_note %||% ""), list(`Will Return` = "N", Position = pos, `Book Quantity` = if (is.null(stock)) "" else stock_fmt(stock$old), `Counted Quantity` = if (is.null(stock)) "" else stock_fmt(stock$new)))
       slot_ops(list(id = new_id, ids = new_id, added = rows, removed = NULL))
@@ -940,12 +952,15 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
     observeEvent(input$sl_rack, { r <- input$sl_rack %||% ""; if (nzchar(r)) updateSelectizeInput(session, "sl_box", choices = box_choices(r), selected = if ((input$sl_box %||% "") %in% box_choices(r)) input$sl_box else box_choices(r)[1]) }, ignoreInit = TRUE)
     observeEvent(input$sl_save, tryCatch({
       ss <- sel_slot(); req(!is.null(ss)); m <- trimws(input$sl_material %||% ""); if (!nzchar(m)) stop("Enter the material name.")
+      pick <- if (m %in% ln2_cell_lines(store)[["Item ID"]]) resolve_item(m) else NULL; if (!is.null(pick)) m <- pick$name
       nr <- as.character(input$sl_rack %||% ss$rack); nb <- as.character(input$sl_box %||% ss$box); ns_ <- as.character(input$sl_slotno %||% ss$slot)
       moved <- !identical(c(nr, nb, ns_), c(ss$rack, ss$box, ss$slot))
       d0 <- NULL
       ln2_slots_edit(function(d) {
         i <- which(d$Tank == tank & d$Rack == ss$rack & d$Box == ss$box & d$Slot == ss$slot); if (length(i) != 1L) stop("The slot changed. Refresh and try again.")
         if (moved && any(d$Tank == tank & d$Rack == nr & d$Box == nb & d$Slot == ns_)) stop(paste0(ln2_slot_label(nr, nb, ns_), " is not empty."))
+        if (!is.null(pick)) d[["Item ID"]][i] <- pick$id else if (!identical(m, d$Material[i])) d[["Item ID"]][i] <- tryCatch(resolve_item_name(m)$id, error = function(e) "")
+        d[["Legacy Status"]][i] <- trimws(input$sl_legacy %||% "")
         d$Material[i] <- m; d$Passage[i] <- trimws(input$sl_passage %||% ""); d$Amount[i] <- trimws(input$sl_amount %||% ""); d$Source[i] <- trimws(input$sl_source %||% ""); d$Person[i] <- trimws(input$sl_person %||% ""); d$Date[i] <- sl_when(); d$Note[i] <- trimws(input$sl_note %||% ""); d[["Freeze Medium"]][i] <- trimws(input$sl_fmed %||% ""); d[["Cell Number"]][i] <- trimws(input$sl_cells %||% ""); d$Batch[i] <- trimws(input$sl_batch %||% ""); d[["Myco Tested"]][i] <- trimws(input$sl_myco %||% "")
         d$Rack[i] <- nr; d$Box[i] <- nb; d$Slot[i] <- ns_; d$Updated[i] <- format(Sys.time(), "%Y-%m-%d %H:%M"); d[["Updated By"]][i] <- actor_id(); d })
       safe_append_audit_log(store, "LN2 slot edit", "LN2", record_id = m, details = paste0(tank, " ", ln2_slot_label(ss$rack, ss$box, ss$slot), if (moved) paste0(" -> ", ln2_slot_label(nr, nb, ns_)) else ""))

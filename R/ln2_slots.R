@@ -1,6 +1,6 @@
 # Liquid nitrogen tank box maps: every box holds 81 slots (9 x 9). One row per occupied slot.
 # Position = Rack + Box + Slot. Files live in <data>/tanks/ (tank_slots.csv, tank_boxes.csv).
-ln2_slot_cols <- c("Tank", "Rack", "Box", "Slot", "Material", "Passage", "Amount", "Source", "Person", "Date", "Item ID", "Note", "Original", "Updated", "Updated By", "Freeze Medium", "Cell Number", "Batch", "Myco Tested")
+ln2_slot_cols <- c("Tank", "Rack", "Box", "Slot", "Material", "Passage", "Amount", "Source", "Person", "Date", "Item ID", "Note", "Original", "Updated", "Updated By", "Freeze Medium", "Cell Number", "Batch", "Myco Tested", "Legacy Status")
 ln2_fill_cols <- function(rows) { for (k in setdiff(ln2_slot_cols, names(rows))) rows[[k]] <- rep("", nrow(rows)); rows }
 ln2_box_cols <- c("Tank", "Rack", "Box", "Note", "Updated")
 ln2_slots_path <- function() file.path(DATA_ROOT, "tanks", "tank_slots.csv")
