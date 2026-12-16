@@ -319,6 +319,9 @@ inventory_field_priority <- function(columns) {
   priority
 }
 
+# Cell Lines and PDXs tables are recognised by their passage columns.
+inventory_is_cell_pdx_table <- function(df) is.data.frame(df) && any(c("Freeze Passage", "PDX Passage") %in% names(df)) && "Item Name" %in% names(df)
+
 prioritize_inventory_columns <- function(df) {
   if (is.null(df) || !is.data.frame(df) || !ncol(df)) return(df)
   df <- inventory_archive_legacy_ids(df)
@@ -332,6 +335,15 @@ prioritize_inventory_columns <- function(df) {
     first<-intersect(c("Item ID","Asset Tag","Item Name","Equipment Category","Manufacturer","Model","Serial Number","Location Code","Location Detail","Condition","Ownership","Custodian","Authorized User","Funding Source","Purchase Date","Purchase Cost (USD)","Maintenance Schedule","Next Maintenance","Next Calibration","Storage Condition","Notes"),names(df))
     rest<-setdiff(names(df),c(first,internal,"History"))
     return(df[,c(first,rest,intersect("History",names(df)),internal),drop=FALSE])
+  }
+  if (inventory_is_cell_pdx_table(df)) {
+    # Cell Lines / PDXs: name, passage, tubes, location first; the system-made Item ID goes last (before History)
+    first <- if ("PDX Passage" %in% names(df))
+      c("Item Name", "PDX Passage", "Freeze Passage", "Stock Quantity", "Unit", "Location Code", "Freeze Date", "Patient Code", "Clinical Stage", "Reported Subtype or Cell Type", "Reported Fusion", "Mouse Strain", "In Vitro Culture / OP9 Requirement", "Engraftment / Harvest Info", "Tissue Source", "Mycoplasma Result (P/N)", "Source", "Catalog Number")
+    else c("Item Name", "Freeze Passage", "Stock Quantity", "Unit", "Location Code", "Freeze Date", "Reported Subtype or Cell Type", "Reported Fusion", "Mycoplasma Result (P/N)", "Source", "Catalog Number")
+    first <- intersect(first, names(df))
+    rest <- setdiff(names(df), c(first, internal, "Item ID", "History"))
+    return(df[, c(first, rest, intersect(c("Item ID", "History"), names(df)), internal), drop = FALSE])
   }
   visible <- setdiff(names(df), internal)
   ordered <- visible[order(inventory_field_priority(visible), seq_along(visible))]
@@ -619,14 +631,13 @@ is_numeric_column <- function(col) {
 }
 is_long_text_column <- function(col) grepl("sequence|notes?|reason|description|configuration summary|report|history|link|clinical|modification|sop|protocol", col, ignore.case = TRUE)
 
-row_form_ui <- function(ns, df_template, values = NULL, locked_columns = character(), select_choices = list(), required_columns = character()) {
+row_form_ui <- function(ns, df_template, values = NULL, locked_columns = character(), select_choices = list(), required_columns = character(), locked_last = FALSE) {
   all_columns <- setdiff(names(df_template), ".row_id")
   locked <- intersect(all_columns, locked_columns)
   columns <- setdiff(all_columns, locked)
   if (!length(columns)) return(p("No editable fields found."))
-  div(
-    class = "record-form-grid",
-    lapply(locked, function(col) {
+  key_cols <- c("Freeze Passage", "PDX Passage")
+  locked_ui <- lapply(locked, function(col) {
       value <- if (!is.null(values) && col %in% names(values)) as.character(values[[col]][1] %||% "") else ""
       if(is.na(value))value<-""
       if (grepl("date|expiration|expiry", col, ignore.case = TRUE) && nzchar(value)) {
@@ -634,12 +645,12 @@ row_form_ui <- function(ns, df_template, values = NULL, locked_columns = charact
         if (!is.na(parsed[1])) value <- format(parsed[1], "%m/%d/%Y")
       }
       div(
-        class = "locked-form-field",
+        class = if (locked_last) "locked-form-field locked-form-last" else "locked-form-field",
         div(class = "locked-form-label", col),
         div(class = "locked-form-value", if (nzchar(value)) value else "Generated automatically when saved")
       )
-    }),
-    lapply(seq_along(columns), function(i) {
+    })
+  controls <- lapply(seq_along(columns), function(i) {
       col <- columns[i]
       label <- if (col %in% required_columns) tagList(tags$span(class = "required-mark", "*"), " ", col) else col
       value <- if (!is.null(values) && col %in% names(values)) as.character(values[[col]][1] %||% "") else ""
@@ -690,7 +701,13 @@ row_form_ui <- function(ns, df_template, values = NULL, locked_columns = charact
         textInput(ns(paste0("field_", i)), label, value = value)
       }
     })
-  )
+  controls <- lapply(seq_along(controls), function(i) {
+    col <- columns[i]
+    if (col %in% key_cols) div(class = "form-key-field", controls[[i]])
+    else if (identical(col, "Item Name") && "PDX Passage" %in% columns) div(class = "form-span-2", controls[[i]])
+    else controls[[i]]
+  })
+  div(class = "record-form-grid", if (!locked_last) locked_ui, controls, if (locked_last) locked_ui)
 }
 
 collect_row_form <- function(input, df_template, locked_columns = character()) {
@@ -782,7 +799,7 @@ inventory_core_columns <- function(df, title) {
   shared <- c("Item ID","Item Name","Equipment Name","Name","Cell line","Target Name","Stock Quantity","Packages in Stock","Remaining","Available Vials","Unit","Latest Inventory Date","UOM","Location Code","Location Detail","Storage Location","Status","Condition")
   if(identical(title,"PC")||"PC Type"%in%names(df))return(intersect(c("Item ID","PC Type","Application Date","Configuration Summary","Asset Tag","Asset Number","Assigned User","Storage Location","PC Status","Item Name"),names(df)))
   if(grepl("quipment",title)||"Equipment Category"%in%names(df))return(intersect(c("Item ID","Asset Tag","Alarm","Item Name","Equipment Category","Manufacturer","Model","Serial Number","Location Code","Location Detail","Condition","Ownership","Custodian","Next Maintenance"),names(df)))
-  specific <- if(grepl("Primer",title))c("Sequence","Vendor / Supplier","Catalog Number") else if(grepl("Antibod",title))c("Target","Target Name","Clone","Conjugate","Catalog Number","Vendor / Supplier") else if(grepl("Plasmid",title))c("Gene","Vector","Catalog Number") else if(grepl("Cell|PDX",title))c("Species","Passage","Mycoplasma") else if(grepl("Equipment",title))c("Manufacturer","Model","Serial Number","BIS #","Asset Number","Custodian","Next Calibration","Next Maintenance","Import Review") else c("Expiration Date","Minimum Stock Level","Catalog Number","Vendor / Supplier")
+  specific <- if(grepl("Primer",title))c("Sequence","Vendor / Supplier","Catalog Number") else if(grepl("Antibod",title))c("Target","Target Name","Clone","Conjugate","Catalog Number","Vendor / Supplier") else if(grepl("Plasmid",title))c("Gene","Vector","Catalog Number") else if(grepl("Cell|PDX",title))c("Freeze Passage","PDX Passage","Freeze Date","Species","Patient Code","Clinical Stage","Reported Subtype or Cell Type","Reported Fusion","Mouse Strain","In Vitro Culture / OP9 Requirement","Mycoplasma Result (P/N)","Source","Passage","Mycoplasma") else if(grepl("Equipment",title))c("Manufacturer","Model","Serial Number","BIS #","Asset Number","Custodian","Next Calibration","Next Maintenance","Import Review") else c("Expiration Date","Minimum Stock Level","Catalog Number","Vendor / Supplier")
   intersect(c(shared,specific),names(df))
 }
 inventory_visibility_rules <- function(columns, selected) {

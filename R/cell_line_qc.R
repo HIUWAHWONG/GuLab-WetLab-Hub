@@ -10,20 +10,20 @@ cell_line_new_fields <- data.frame(
     "Freeze Date", "Freeze Passage", "Freeze Medium", "Freeze Batch", "Frozen By",
     "Patient Code", "Mouse Strain", "PDX Passage",
     "Aliases", "Morphology", "Doubling Time", "Subculture Protocol",
-    "Disease Stage", "Tissue Source", "Cell Count / Dose", "Latency / Harvest Time"),
-  Group = c(rep("Identity", 7), rep("QC", 3), rep("Culture", 6), rep("Freezing", 5), rep("PDX", 3), "Identity", rep("Culture", 3), rep("PDX", 4)),
+    "Clinical Stage", "Tissue Source", "Cell Count / Dose", "Engraftment / Harvest Info", "In Vitro Culture / OP9 Requirement"),
+  Group = c(rep("Identity", 7), rep("QC", 3), rep("Culture", 6), rep("Freezing", 5), rep("PDX", 3), "Identity", rep("Culture", 3), rep("PDX", 5)),
   Def = c("Cellosaurus accession or RRID, e.g. CVCL_0045", "Tissue or cell type of origin", "Disease of the donor or model", "Donor sex (if known)", "Donor age (if known)", "Supplier lot number", "Material transfer agreement or use restriction (leave blank if none)",
     "Date of the latest STR profile", "Result of the latest STR profile against the reference", "Date of the latest mycoplasma test (result is in Mycoplasma Result)",
     "Base medium, e.g. RPMI-1640", "Serum and additives, e.g. 10% FBS, 1% Pen/Strep", "Adherent or suspension", "Usual split ratio or seeding density", "Biosafety level of the line", "Engineered traits, e.g. Cas9, luciferase, shRNA",
     "Date the stock was frozen", "Passage number at freezing", "Freezing medium", "Freeze batch label", "Person who froze the stock",
     "De-identified patient or sample code (no names or MRN)", "Mouse strain used for the model", "Passage in mice",
     "Other names or spellings of the line, separated by semicolons", "Cell shape, e.g. epithelial-like, round, fibroblast-like", "Population doubling time, e.g. 24 h", "How to split and feed the line, culture remarks",
-    "Disease stage of the donor sample, e.g. diagnosis, relapse", "Tissue the cells were harvested from, e.g. Spleen, Bone marrow", "Cells injected or frozen, e.g. 10 million", "Time in the mouse before harvest, e.g. 16w"),
+    "Clinical stage of the donor sample, e.g. diagnosis, relapse", "Tissue the cells were harvested from, e.g. Spleen, Bone marrow", "Cells injected or frozen, e.g. 10 million", "Engraftment time in the mouse / harvest information, e.g. 16w", "Whether the cells need OP9 feeder cells in vitro, e.g. Requires OP9, No OP9 needed"),
   stringsAsFactors = FALSE)
 # Columns that only make sense in one of the two workbooks are not added to the other one.
 cell_line_fields_for <- function(sheet) {
   f <- cell_line_new_fields$Field
-  pdx_only <- c("Patient Code", "Mouse Strain", "PDX Passage", "Disease Stage", "Tissue Source", "Cell Count / Dose", "Latency / Harvest Time")
+  pdx_only <- c("Patient Code", "Mouse Strain", "PDX Passage", "Clinical Stage", "Tissue Source", "Cell Count / Dose", "Engraftment / Harvest Info", "In Vitro Culture / OP9 Requirement")
   cell_only <- c("Cellosaurus ID", "Cell Type / Tissue", "Lot Number", "MTA / Use Restriction", "STR Test Date", "STR Result", "Growth Mode", "Split Ratio", "Morphology", "Doubling Time")
   if (identical(sheet, "INV_PDX_Models")) setdiff(f, cell_only) else setdiff(f, pdx_only)
 }
@@ -35,6 +35,9 @@ cell_line_field_choices <- function(col) {
     "STR Result" = c("", "Match", "Mismatch", "Not tested"),
     "Growth Mode" = c("", "Adherent", "Suspension", "Mixed"),
     "Biosafety (BSL)" = c("", "BSL-1", "BSL-2"),
+    "Freeze Passage" = c("", "P0 (Original)", paste0("P", 1:20), "Unknown"),
+    "PDX Passage" = c("", "P0", paste0("P", 1:10), "Unknown"),
+    "In Vitro Culture / OP9 Requirement" = c("", "Requires OP9", "No OP9 needed", "Unknown"),
     NULL)
 }
 
@@ -59,7 +62,9 @@ cell_line_initialize_data <- function(data_root, backup_root) {
   }
   fdp <- file.path(data_root, "system", "Inventory_Field_Definitions.xlsx")
   if (file.exists(fdp)) tryCatch({
-    fd <- strip_internal_columns(read_first_sheet(fdp)); miss <- !cell_line_new_fields$Field %in% fd[["Field Name"]]
+    fd <- strip_internal_columns(read_first_sheet(fdp))
+    if ("Field Name" %in% names(fd)) { ren <- c("Disease Stage" = "Clinical Stage", "Latency / Harvest Time" = "Engraftment / Harvest Info"); hit <- fd[["Field Name"]] %in% names(ren) & !unname(ren[as.character(fd[["Field Name"]])]) %in% fd[["Field Name"]]; if (any(hit)) fd[["Field Name"]][hit] <- unname(ren[as.character(fd[["Field Name"]][hit])]) }
+    miss <- !cell_line_new_fields$Field %in% fd[["Field Name"]]
     if (all(c("Field Name", "Definition / Use") %in% names(fd)) && any(miss) && nrow(fd)) {
       mx <- if ("Order" %in% names(fd)) suppressWarnings(max(as.numeric(fd[["Order"]]), na.rm = TRUE)) else 0
       rows <- fd[rep(1L, sum(miss)), , drop = FALSE]; rows[] <- NA_character_; k <- cell_line_new_fields[miss, , drop = FALSE]
