@@ -11,6 +11,7 @@ source("R/site_config.R", local = TRUE, encoding = "UTF-8")
 source("R/data_store.R", local = TRUE)
 source_site("R/ui_helpers.R")
 source_site("R/auth.R")
+source_site("R/auth_policy.R")
 source_site("R/module_computers_import.R")
 source_site("R/module_computers.R")
 source_site("R/module_asset.R")
@@ -18,6 +19,8 @@ source_site("R/module_inventory.R")
 source_site("R/module_count.R")
 source_site("R/module_stock_link.R")
 source_site("R/requisition_phase2.R")
+source_site("R/order_service.R")
+source_site("R/comp_table.R")
 source_site("R/module_requisitions.R")
 source_site("R/module_help.R")  # gulab_help
 source_site("R/module_erp_flow.R")
@@ -34,6 +37,8 @@ source_site("R/cell_line_qc.R")
 source_site("R/ln2_cell_link.R")
 source_site("R/cell_pdx_split.R")
 source_site("R/namelib.R")
+source_site("R/spatial_service.R")
+source_site("R/comp_grid.R")
 source_site("R/module_ln2.R")
 source_site("R/phase3.R")
 source_site("R/phase4.R")
@@ -680,50 +685,50 @@ server <- function(input, output, session) {
     profile <- current_access()
     if (!isTRUE(profile$authorized)) return(NULL)
     tagList(
-      if (has_permission(store, "View Dashboard")) tagList(
+      if (policy_allows(store, "dashboard.view")) tagList(
         div(class = "nav-section-label", "OVERVIEW"),
         nav_button("go_dashboard", "Dashboard", "dashboard", page, "DB")
       ),
 
-      if (has_permission(store, "View Inventory")) tagList(
+      if (policy_allows(store, "inventory.view")) tagList(
         div(class = "nav-section-label", "FIND"),
         nav_button("go_inventory", "Find", "inventory", page, "FI")
       ),
 
-      if (has_permission(store, "View Inventory")) tagList(
+      if (policy_allows(store, "inventory.view")) tagList(
         div(class = "nav-section-label", "LIQUID NITROGEN"),
         nav_button("go_ln2_1", "Tank 1", "ln2_1", page, "L1"),
         nav_button("go_ln2_2", "Tank 2", "ln2_2", page, "L2")
       ),
 
-      if (has_permission(store, "View Inventory")) tagList(
+      if (policy_allows(store, "inventory.view")) tagList(
         div(class = "nav-section-label", "LAB PROCEDURES"),
         nav_button("go_protocols", "Protocols", "protocols", page, "PR")
       ),
 
-      if (has_permission(store,"View Requisitions") || has_permission(store,"View Funding Projects")) tagList(
+      if (policy_allows(store, "purchase.view") || policy_allows(store, "funding.view")) tagList(
         div(class="nav-section-label","PURCHASING"),
-        if(has_permission(store,"View Requisitions")) nav_button("go_requisitions","Requisitions","requisitions",page),
-        if(has_permission(store,"View Funding Projects")) nav_button("go_funding_projects","Funding Projects","funding_projects",page,"FP")
+        if(policy_allows(store, "purchase.view")) nav_button("go_requisitions","Requisitions","requisitions",page),
+        if(policy_allows(store, "funding.view")) nav_button("go_funding_projects","Funding Projects","funding_projects",page,"FP")
       ),
 
-      if (has_permission(store, "View Inventory")) tagList( # gulab_equip_open
+      if (policy_allows(store, "inventory.view")) tagList( # gulab_equip_open
         div(class = "nav-section-label", "ASSETS"),
         nav_button("go_equipment_directory", "Lab Equipment", "equipment_directory", page, "EQ"),
-        if (has_permission(store, "Manage Inventory")) nav_button("go_asset_pc", "Computers", "asset_pc", page, "PC")
+        if (policy_allows(store, "inventory.edit")) nav_button("go_asset_pc", "Computers", "asset_pc", page, "PC")
       ),
 
-      if (has_permission(store, "Perform Physical Count") || has_permission(store, "Dispose Items") || has_permission(store, "View Reports")) tagList(
+      if (policy_allows(store, "inventory.count") || policy_allows(store, "inventory.dispose") || policy_allows(store, "reports.view")) tagList(
         div(class = "nav-section-label", "STOCK & REPORTS"),
-        if (has_permission(store, "Perform Physical Count")) nav_button("go_count", "Stock Count", "physical_count", page, "PC"),
-        if (has_permission(store, "Dispose Items")) nav_button("go_disposal", "Disposal", "disposal", page, "DS"),
-        if (has_permission(store, "View Reports")) nav_button("go_reports", "Reports", "reports", page, "RP")
+        if (policy_allows(store, "inventory.count")) nav_button("go_count", "Stock Count", "physical_count", page, "PC"),
+        if (policy_allows(store, "inventory.dispose")) nav_button("go_disposal", "Disposal", "disposal", page, "DS"),
+        if (policy_allows(store, "reports.view")) nav_button("go_reports", "Reports", "reports", page, "RP")
       ),
 
-      if (has_permission(store, "Settings Access")) tagList(
+      if (policy_allows(store, "settings.access")) tagList(
         div(class = "nav-section-label", "ADMIN"),
         nav_button("go_settings", "Settings", "settings", page, "ST"),
-        if (has_permission(store, "Manage Users") || has_permission(store, "Manage Data & Backup")) nav_button("go_system", if (!is.null(update_ver())) tagList("System", span(class = "nav-badge", "NEW")) else "System", "system", page, "SY")
+        if (policy_allows(store, "users.manage") || policy_allows(store, "data.manage")) nav_button("go_system", if (!is.null(update_ver())) tagList("System", span(class = "nav-badge", "NEW")) else "System", "system", page, "SY")
       ),
 
       div(class = "nav-section-label", "HELP"),
@@ -827,7 +832,7 @@ server <- function(input, output, session) {
   observe({   # Administrators: once per sign-in, tell them when a newer version is on GitHub
     if (isolate(update_notice_done())) return()
     prof <- current_access(); if (!isTRUE(prof$authorized)) return()
-    if (!isTRUE(tryCatch(has_permission(store, "Manage Users") || has_permission(store, "Manage Data & Backup"), error = function(e) FALSE))) return()
+    if (!isTRUE(tryCatch(policy_allows(store, "users.manage") || policy_allows(store, "data.manage"), error = function(e) FALSE))) return()
     update_notice_done(TRUE)
     r <- tryCatch(gulab_update_check(), error = function(e) NULL)
     if (is.null(r) || !identical(r$status, "new")) return()
@@ -870,7 +875,7 @@ server <- function(input, output, session) {
   show_locations_popup <- function() showModal(modalDialog(title = "Locations - where things are stored", size = "l", easyClose = TRUE, footer = modalButton("Close"),
     div(class = "loc-pop-hint", tags$b("Type"), " to find a location or an item stored in it.  ", tags$b("Double-click"), " a location to see everything inside it (its boxes and positions included)."),
     uiOutput("locations_ui")))
-  observeEvent(input$open_locations, { if (!has_permission(store, "View Inventory")) return(); show_locations_popup() }, ignoreInit = TRUE)
+  observeEvent(input$open_locations, { if (!policy_allows(store, "inventory.view")) return(); show_locations_popup() }, ignoreInit = TRUE)
   observeEvent(input$go_ln2_1, go_to_page("ln2_1"))
   observeEvent(input$go_ln2_2, go_to_page("ln2_2"))
   observeEvent(input$go_count, go_to_page("physical_count"))
@@ -894,7 +899,7 @@ server <- function(input, output, session) {
   observeEvent(input$go_system, go_to_page("system"))
 
   observeEvent(input$dashboard_open_purchase, go_to_page("inventory"))
-  observeEvent(input$dashboard_open_requisitions, {store$task_request_target<-list(queue=if(has_permission(store,"Manage Requisitions"))"Unfulfilled requisitions"else"My unfulfilled requisitions",days=14L,nonce=as.numeric(Sys.time()));go_to_page("requisitions")})
+  observeEvent(input$dashboard_open_requisitions, {store$task_request_target<-list(queue=if(policy_allows(store, "purchase.manage"))"Unfulfilled requisitions"else"My unfulfilled requisitions",days=14L,nonce=as.numeric(Sys.time()));go_to_page("requisitions")})
   observeEvent(input$dashboard_open_reports, go_to_page("reports"))
 
   modules_started <- reactiveVal(FALSE)
@@ -1028,7 +1033,7 @@ server <- function(input, output, session) {
   task_requests <- reactive({
     dashboard_data()
     df<-ensure_requisition_columns(get_sheet(store,"Requisitions"))
-    if(!has_permission(store,"Manage Requisitions")) {
+    if(!policy_allows(store, "purchase.manage")) {
       keep<-task_request_queue(df,"My requests",requisition_actor(store))
       if(is.null(keep))keep<-normalize_login_name(df$Requester)==requisition_actor(store) | normalize_login_name(df[["Created By"]])==requisition_actor(store)
       keep[is.na(keep)]<-FALSE;df<-df[keep,,drop=FALSE]
@@ -1036,28 +1041,28 @@ server <- function(input, output, session) {
     df
   })
   task_budget <- reactive({
-    req(has_permission(store,"View Funding Projects"));dashboard_data()
+    req(policy_allows(store, "funding.view"));dashboard_data()
     funding_budget_summary(funding_get_projects(store),get_sheet(store,"Requisitions"),Sys.Date())
   })
   output$dashboard_ui <- renderUI({
     if(!identical(overview_status(),"ready"))return(div(class="p4-card p4-loading",if(identical(overview_status(),"error"))"Could not load data. Use Refresh."else"Reading inventory and requests…"))
     admin <- p4_is_admin(store)
-    find_bar <- if(has_permission(store,"View Inventory"))div(class="dash-find p4-findbar", div(class="dash-find-in", textInput("dash_find",NULL,placeholder="Find anything: item, ID, catalog #, location, box, tank position...",width="100%")), tags$button(type="button",class="btn btn-primary",onclick="Shiny.setInputValue('dash_find_enter',document.getElementById('dash_find').value,{priority:'event'})","Find"), actionButton("dash_find_loc","Browse locations",icon=icon("location-dot"),class="btn-light"), actionButton("overview_refresh","Refresh",icon=icon("rotate"),class="btn-light",title="Recalculate the summaries now (they also update by themselves after every change)"), tags$script(HTML("$(document).off('keydown.dfind').on('keydown.dfind','#dash_find',function(e){if(e.key==='Enter'){Shiny.setInputValue('dash_find_enter',e.target.value,{priority:'event'});}});")))
+    find_bar <- if(policy_allows(store, "inventory.view"))div(class="dash-find p4-findbar", div(class="dash-find-in", textInput("dash_find",NULL,placeholder="Find anything: item, ID, catalog #, location, box, tank position...",width="100%")), tags$button(type="button",class="btn btn-primary",onclick="Shiny.setInputValue('dash_find_enter',document.getElementById('dash_find').value,{priority:'event'})","Find"), actionButton("dash_find_loc","Browse locations",icon=icon("location-dot"),class="btn-light"), actionButton("overview_refresh","Refresh",icon=icon("rotate"),class="btn-light",title="Recalculate the summaries now (they also update by themselves after every change)"), tags$script(HTML("$(document).off('keydown.dfind').on('keydown.dfind','#dash_find',function(e){if(e.key==='Enter'){Shiny.setInputValue('dash_find_enter',e.target.value,{priority:'event'});}});")))
     if(!admin) return(tagList(find_bar,
       div(class="dash-board p4-dash",
         div(class="dash-board-left", uiOutput("p4_my_requests_card")),
         div(class="dash-board-right", uiOutput("p4_my_boxes_card"),
-          if(has_permission(store,"View Requisitions"))div(class="p4-card dash-list-card",uiOutput("dashboard_requisitions_panel"))))))
+          if(policy_allows(store, "purchase.view"))div(class="p4-card dash-list-card",uiOutput("dashboard_requisitions_panel"))))))
     tagList(find_bar,
       div(class="dash-board p4-dash",
         div(class="dash-board-left", dash_cards_ui()),
         div(class="dash-board-right",
-          if(has_permission(store,"View Funding Projects"))div(class="p4-card",div(class="p4-card-h","Current project budgets"),uiOutput("task_budget_bars")),
-          if(has_permission(store,"View Requisitions")||has_permission(store,"View Inventory"))div(class="p4-card dash-list-card",uiOutput("dashboard_requisitions_panel")))),
-      if(has_permission(store,"View Inventory"))tags$details(class="req-form-section p4-more",tags$summary("Inventory coverage"),DTOutput("dashboard_categories"),
-        if(has_permission(store,"Manage Inventory"))tags$details(tags$summary("Storage location ranking"),DTOutput("task_locations"))),
-      if(has_permission(store,"Manage Requisitions"))tags$details(class="req-form-section p4-more",tags$summary("Delivery lead times by supplier"),DTOutput("task_delivery")),
-      if(has_permission(store,"Manage Data & Backup"))tags$details(class="req-form-section p4-more",tags$summary("Changes in the last 7 days"),DTOutput("task_audit")))
+          if(policy_allows(store, "funding.view"))div(class="p4-card",div(class="p4-card-h","Current project budgets"),uiOutput("task_budget_bars")),
+          if(policy_allows(store, "purchase.view")||policy_allows(store, "inventory.view"))div(class="p4-card dash-list-card",uiOutput("dashboard_requisitions_panel")))),
+      if(policy_allows(store, "inventory.view"))tags$details(class="req-form-section p4-more",tags$summary("Inventory coverage"),DTOutput("dashboard_categories"),
+        if(policy_allows(store, "inventory.edit"))tags$details(tags$summary("Storage location ranking"),DTOutput("task_locations"))),
+      if(policy_allows(store, "purchase.manage"))tags$details(class="req-form-section p4-more",tags$summary("Delivery lead times by supplier"),DTOutput("task_delivery")),
+      if(policy_allows(store, "data.manage"))tags$details(class="req-form-section p4-more",tags$summary("Changes in the last 7 days"),DTOutput("task_audit")))
   })
   # Admin: one compact Action Items card (label + count badge per row, the whole row is the button).
   p4_action_row <- function(id, key, label, tone) {
@@ -1066,22 +1071,22 @@ server <- function(input, output, session) {
   }
   dash_cards_ui <- function() {
     div(class = "p4-card p4-actions", div(class = "p4-card-h", "Action Items"),
-      if (has_permission(store, "View Requisitions")) p4_action_row("task_open_requests", "open", "Open requests", "amber"),
-      if (has_permission(store, "View Requisitions")) p4_action_row("task_followup", "follow", "Delivery follow-up", "blue"),
-      if (has_permission(store, "View Inventory")) p4_action_row("task_expiry", "expiry", "Due / expiry", "red"),
-      if (has_permission(store, "Manage Inventory")) p4_action_row("task_missing_locations", "missing", "Missing locations", "gray"),
-      if (has_permission(store, "View Funding Projects")) p4_action_row("task_near_budget", "budget", "Budgets ≥80%", "amber"))
+      if (policy_allows(store, "purchase.view")) p4_action_row("task_open_requests", "open", "Open requests", "amber"),
+      if (policy_allows(store, "purchase.view")) p4_action_row("task_followup", "follow", "Delivery follow-up", "blue"),
+      if (policy_allows(store, "inventory.view")) p4_action_row("task_expiry", "expiry", "Due / expiry", "red"),
+      if (policy_allows(store, "inventory.edit")) p4_action_row("task_missing_locations", "missing", "Missing locations", "gray"),
+      if (policy_allows(store, "funding.view")) p4_action_row("task_near_budget", "budget", "Budgets ≥80%", "amber"))
   }
   task_card_values <- reactive({
     dat <- dashboard_data(); defs <- active_asset_definitions(store, asset_definitions)
-    requests <- if (has_permission(store, "View Requisitions")) task_requests() else data.frame()
-    ledger <- requisition_cost_ledger(requests); admin <- has_permission(store, "Manage Requisitions")
+    requests <- if (policy_allows(store, "purchase.view")) task_requests() else data.frame()
+    ledger <- requisition_cost_ledger(requests); admin <- policy_allows(store, "purchase.manage")
     pending <- if (admin) sum(requests$Status %in% c("Open", "Pending")) else sum(!ledger$Cancelled & !ledger$Fulfilled)
     expected <- funding_parse_dates(task_values(requests, c("^Expected Delivery$"))); outstanding <- !ledger$Cancelled & !ledger$Fulfilled
     unknown <- sum(outstanding & is.na(expected)); follow <- sum(task_followup_mask(requests, task_days()))
     expiry <- inventory_task_records(store$sheets, defs, "expiry", task_expiry_days())
     missing <- inventory_task_records(store$sheets, defs, "missing_location")
-    budget <- if (has_permission(store, "View Funding Projects")) task_budget() else data.frame()
+    budget <- if (policy_allows(store, "funding.view")) task_budget() else data.frame()
     near <- if (nrow(budget)) sum(budget$Status == "Active" & !is.na(budget$Utilization) & budget$Utilization >= .8) else 0L
     list(
       open = list(title = if (admin) "Open / pending requests" else "My unfulfilled requests", n = pending,
@@ -1107,7 +1112,7 @@ server <- function(input, output, session) {
       div(class="p4-card-foot",actionButton("task_all_budgets","All projects \u2192",class="dash-card-link")))
   })
   output$task_funnel <- renderUI({
-    req(has_permission(store,"View Requisitions"));df<-task_requests();status<-task_values(df,c("^Status$"))
+    req(policy_allows(store, "purchase.view"));df<-task_requests();status<-task_values(df,c("^Status$"))
     stages<-c("Open / Pending"=sum(status%in%c("Open","Pending")),"Approved"=sum(status=="Approved"),"Dispatched / Partial"=sum(status%in%c("PO(s) Created","PO(s) Dispatched","Partially Dispatched","Partially Received","PO(s) Partially Completed")),"Received / Completed"=sum(status%in%c("Received","PO(s) Completed")))
     outstanding<-requisition_cost_ledger(df);unknown<-sum(!outstanding$Cancelled & !outstanding$Fulfilled & is.na(funding_parse_dates(task_values(df,c("^Expected Delivery$")))))
     tagList(lapply(seq_along(stages),function(i)div(class="task-funnel-row",span(class="task-funnel-label",names(stages)[i]),div(class="task-funnel-track",div(class=paste("task-funnel-fill",c("pending","progress","progress","complete")[i]),style=paste0("width:",100*stages[i]/max(1,stages),"%"))),strong(stages[i]))),
@@ -1116,7 +1121,7 @@ server <- function(input, output, session) {
   # Member view: my active requests (count + link) and my LN2 boxes (name, occupancy, one-click jump).
   output$p4_my_requests_card <- renderUI({
     dashboard_data(); n <- 0L
-    if (has_permission(store, "View Requisitions")) { l <- requisition_cost_ledger(task_requests()); n <- sum(!l$Cancelled & !l$Fulfilled) }
+    if (policy_allows(store, "purchase.view")) { l <- requisition_cost_ledger(task_requests()); n <- sum(!l$Cancelled & !l$Fulfilled) }
     tags$button(type = "button", id = "dashboard_open_requisitions", class = "btn action-button p4-card p4-myreq", span(class = "p4-card-h", "My active requests"), span(class = if (n > 0) "p4-bignum" else "p4-bignum is-zero", n), span(class = "p4-link", "Open my requests →"))
   })
   p4_my_boxes <- reactive({
@@ -1140,7 +1145,7 @@ server <- function(input, output, session) {
     div(class = "p4-card", div(class = "p4-card-h", "My LN2 Boxes"), div(class = "p4-boxlist", rows))
   })
   observeEvent(input$p4_reorder, {
-    if (!has_permission(store, "View Requisitions")) return(showNotification("You do not have access to Requisitions.", type = "warning"))
+    if (!policy_allows(store, "purchase.view")) return(showNotification("You do not have access to Requisitions.", type = "warning"))
     go_to_page("requisitions"); session$sendCustomMessage("gulab.p4.reorder", list(name = as.character(input$p4_reorder$name %||% "")))
   }, ignoreInit = TRUE)
   observeEvent(input$p4_open_box, { o <- input$p4_open_box; store$layout_focus <- list(tank = as.character(o$tank), rack = as.character(o$rack), box = as.character(o$box), t = as.numeric(Sys.time()), item_id = ""); go_to_page(paste0("ln2_", sub("^.*-", "", as.character(o$tank)))) }, ignoreInit = TRUE)
@@ -1152,26 +1157,26 @@ server <- function(input, output, session) {
   }, ignoreInit = TRUE)
   dash_view <- reactiveVal("all")
   dash_view_title <- function(v) {
-    admin <- has_permission(store, "Manage Requisitions")
+    admin <- policy_allows(store, "purchase.manage")
     switch(v, open = if (admin) "Open / pending requests" else "My unfulfilled requests", follow = "Delivery follow-up",
            expiry = "Due / expiry", missing = "Missing locations", if (admin) "Requisitions still waiting" else "My Requisitions")
   }
   dash_view_data <- reactive({
     v <- dash_view()
     if (v %in% c("expiry", "missing")) {
-      req(has_permission(store, "View Inventory")); dashboard_data()
+      req(policy_allows(store, "inventory.view")); dashboard_data()
       r <- inventory_task_records(store$sheets, active_asset_definitions(store, asset_definitions), if (v == "expiry") "expiry" else "missing_location", task_expiry_days())
       return(list(kind = "inventory", df = r[, setdiff(names(r), ".key"), drop = FALSE]))
     }
-    req(has_permission(store, "View Requisitions")); df <- task_requests()
+    req(policy_allows(store, "purchase.view")); df <- task_requests()
     keep <- switch(v,
-      open = if (has_permission(store, "Manage Requisitions")) task_values(df, c("^Status$")) %in% c("Open", "Pending") else { l <- requisition_cost_ledger(df); !l$Cancelled & !l$Fulfilled },
+      open = if (policy_allows(store, "purchase.manage")) task_values(df, c("^Status$")) %in% c("Open", "Pending") else { l <- requisition_cost_ledger(df); !l$Cancelled & !l$Fulfilled },
       follow = task_followup_mask(df, task_days()), NULL)
     raw <- if (is.null(keep)) open_requisitions(df) else strip_internal_columns(df[which(keep), , drop = FALSE])
     list(kind = "requisitions", df = raw)
   })
   output$dashboard_requisitions_panel <- renderUI({
-    v <- dash_view(); d <- dash_view_data(); admin <- has_permission(store, "Manage Requisitions")
+    v <- dash_view(); d <- dash_view_data(); admin <- policy_allows(store, "purchase.manage")
     head <- div(class = "dash-list-head",
       div(h3(dash_view_title(v)), span(class = "dash-list-count", paste0(nrow(d$df), if (nrow(d$df) == 1) " record" else " records"))),
       div(class = "dash-list-actions", if (v != "all") actionButton("dash_show_all", "Show all", class = "dash-card-link"),
@@ -1179,46 +1184,46 @@ server <- function(input, output, session) {
     if (!nrow(d$df)) return(tagList(head, div(class = "dash-empty",
       strong(if (v != "all") "Nothing to show here" else if (admin) "Nothing is waiting for purchasing action" else "You have no open requests"),
       span(if (v != "all") "No records match this card right now." else if (admin) "Every requisition is received, completed or closed." else "Everything you asked for has arrived. Need something for the lab?"),
-      if (v == "all" && !admin && has_permission(store, "View Requisitions")) actionButton("dashboard_new_request", "Request an item", class = "btn-primary"))))
+      if (v == "all" && !admin && policy_allows(store, "purchase.view")) actionButton("dashboard_new_request", "Request an item", class = "btn-primary"))))
     tagList(head, DTOutput("dashboard_requisitions"))
   })
-  observeEvent(input$dashboard_new_request,{if(has_permission(store,"View Requisitions")){go_to_page("requisitions");session$sendCustomMessage("gulab.clickWhenReady","requisitions-add")}})
+  observeEvent(input$dashboard_new_request,{if(policy_allows(store, "purchase.view")){go_to_page("requisitions");session$sendCustomMessage("gulab.clickWhenReady","requisitions-add")}})
   output$dashboard_requisitions <- renderDT({
     d <- dash_view_data(); df <- if (d$kind == "requisitions") requisition_dashboard_display(d$df, store) else d$df
-    h <- if (has_permission(store, "View Funding Projects")) "max(200px, calc(100vh - 660px))" else "max(240px, calc(100vh - 300px))"
+    h <- if (policy_allows(store, "funding.view")) "max(200px, calc(100vh - 660px))" else "max(240px, calc(100vh - 300px))"
     datatable(df, rownames = FALSE, class = "stripe hover", callback = htmlwidgets::JS(task_status_callback(df)),
               options = list(paging = FALSE, scrollX = TRUE, scrollY = h, scrollCollapse = FALSE, dom = "ti", columnDefs = if ("PO" %in% names(df)) list(list(targets = which(names(df) == "PO") - 1L, width = "110px")) else NULL)) # po_col_width
   })
   output$dashboard_categories <- renderDT({
-    req(has_permission(store,"View Inventory"));dashboard_data()
+    req(policy_allows(store, "inventory.view"));dashboard_data()
     df<-inventory_coverage_summary(store$sheets,active_asset_definitions(store,asset_definitions))
     datatable(df,rownames=FALSE,options=list(paging=FALSE,scrollX=TRUE,dom="t"),class="stripe hover")
   })
   output$task_locations<-renderDT({
-    req(has_permission(store,"View Inventory"));data<-overview_data()$locations
+    req(policy_allows(store, "inventory.view"));data<-overview_data()$locations
     keep<-intersect(c("Location Code","Location Name","Items"),names(data));data<-data[order(-data$Items),keep,drop=FALSE]
     datatable(data,rownames=FALSE,options=list(pageLength=10,paging=TRUE,scrollX=TRUE,dom="tip"),class="stripe hover")
   })
-  output$task_delivery<-renderDT({req(has_permission(store,"View Requisitions"));data<-task_delivery_summary(task_requests());datatable(data,rownames=FALSE,options=list(pageLength=10,dom="tip",language=list(emptyTable="No measured deliveries yet. Record actual receipt dates to build this summary.")),class="stripe hover")})
-  output$task_audit<-renderDT({req(has_permission(store,"Manage Data & Backup"));dashboard_data();data<-read_audit_log(store,10000);date<-funding_parse_dates(substr(data$Time,1,10));data<-data[!is.na(date)&date>=Sys.Date()-6L,intersect(c("Time","User","Action","Module","Item ID","Field"),names(data)),drop=FALSE];datatable(data,rownames=FALSE,options=list(pageLength=10,order=list(list(0,"desc")),dom="tip",scrollX=TRUE),class="stripe hover")})
-  task_go_requests<-function(queue){if(!has_permission(store,"View Requisitions"))return();store$task_request_target<-list(queue=queue,days=task_days(),nonce=as.numeric(Sys.time()));go_to_page("requisitions")}
-  task_go_inventory<-function(mode){if(!has_permission(store,"View Inventory"))return();ensure_all_data_loaded(store);defs<-active_asset_definitions(store,asset_definitions);records<-inventory_task_records(store$sheets,defs,mode,task_expiry_days());store$inventory_task<-mode;store$inventory_task_days<-task_expiry_days();go_to_page("inventory");if(nrow(records))session$onFlushed(function()updateSelectInput(session,"inventory-category",selected=records$.key[1]),once=TRUE)}
+  output$task_delivery<-renderDT({req(policy_allows(store, "purchase.view"));data<-task_delivery_summary(task_requests());datatable(data,rownames=FALSE,options=list(pageLength=10,dom="tip",language=list(emptyTable="No measured deliveries yet. Record actual receipt dates to build this summary.")),class="stripe hover")})
+  output$task_audit<-renderDT({req(policy_allows(store, "data.manage"));dashboard_data();data<-read_audit_log(store,10000);date<-funding_parse_dates(substr(data$Time,1,10));data<-data[!is.na(date)&date>=Sys.Date()-6L,intersect(c("Time","User","Action","Module","Item ID","Field"),names(data)),drop=FALSE];datatable(data,rownames=FALSE,options=list(pageLength=10,order=list(list(0,"desc")),dom="tip",scrollX=TRUE),class="stripe hover")})
+  task_go_requests<-function(queue){if(!policy_allows(store, "purchase.view"))return();store$task_request_target<-list(queue=queue,days=task_days(),nonce=as.numeric(Sys.time()));go_to_page("requisitions")}
+  task_go_inventory<-function(mode){if(!policy_allows(store, "inventory.view"))return();ensure_all_data_loaded(store);defs<-active_asset_definitions(store,asset_definitions);records<-inventory_task_records(store$sheets,defs,mode,task_expiry_days());store$inventory_task<-mode;store$inventory_task_days<-task_expiry_days();go_to_page("inventory");if(nrow(records))session$onFlushed(function()updateSelectInput(session,"inventory-category",selected=records$.key[1]),once=TRUE)}
 observeEvent(input$task_open_requests, dash_view("open"))
 observeEvent(input$task_followup, dash_view("follow"))
   observeEvent(input$task_missing_expected,task_go_requests("Missing expected delivery"))
 observeEvent(input$task_expiry, dash_view("expiry"))
 observeEvent(input$task_missing_locations, dash_view("missing"))
   observeEvent(input$dash_show_all, dash_view("all"))
-  observeEvent(input$dash_full_page, { v <- dash_view(); admin <- has_permission(store, "Manage Requisitions")
+  observeEvent(input$dash_full_page, { v <- dash_view(); admin <- policy_allows(store, "purchase.manage")
     switch(v, open = task_go_requests(if (admin) c("Requested","Open","Pending") else "My unfulfilled requisitions"), follow = task_go_requests("Delivery follow-up"),
            expiry = task_go_inventory("expiry"), missing = task_go_inventory("missing_location"),
            task_go_requests(if (admin) "Unfulfilled requisitions" else "My unfulfilled requisitions")) })
-  observeEvent(input$task_near_budget,{if(has_permission(store,"View Funding Projects")){store$task_funding_target<-list(view="Near / over limit",nonce=as.numeric(Sys.time()));go_to_page("funding_projects")}})
-  observeEvent(input$task_all_budgets,{if(has_permission(store,"View Funding Projects")){store$task_funding_target<-list(view="Active",nonce=as.numeric(Sys.time()));go_to_page("funding_projects")}})
+  observeEvent(input$task_near_budget,{if(policy_allows(store, "funding.view")){store$task_funding_target<-list(view="Near / over limit",nonce=as.numeric(Sys.time()));go_to_page("funding_projects")}})
+  observeEvent(input$task_all_budgets,{if(policy_allows(store, "funding.view")){store$task_funding_target<-list(view="Active",nonce=as.numeric(Sys.time()));go_to_page("funding_projects")}})
 
   output$global_search_bar <- renderUI({
     profile <- current_access()
-    if (!isTRUE(profile$authorized) || !has_permission(store, "View Inventory")) return(NULL)
+    if (!isTRUE(profile$authorized) || !policy_allows(store, "inventory.view")) return(NULL)
     return(NULL)  # search now lives inside each page
     tagList(
       div(
@@ -1514,7 +1519,7 @@ observeEvent(input$task_missing_locations, dash_view("missing"))
       return(uiOutput("dashboard_ui"))
     }
     if (identical(page, "funding_projects")) {
-      return(funding_projects_module_ui("funding_projects", has_permission(store,"Manage Funding Projects")))
+      return(funding_projects_module_ui("funding_projects", policy_allows(store, "funding.manage")))
     }
     if (identical(page, "requisitions")) {
       return(requisitions_module_ui("requisitions", isTRUE(profile$permissions[["Manage Requisitions"]])))
@@ -1548,7 +1553,7 @@ observeEvent(input$task_missing_locations, dash_view("missing"))
       return(asset_module_ui(
         paste0("asset_", key),
         asset_definitions[[key]],
-        has_permission(store, "Manage Inventory"),
+        policy_allows(store, "inventory.edit"),
         can_add = inventory_can_add(store)
       ))
     }
@@ -1556,7 +1561,7 @@ observeEvent(input$task_missing_locations, dash_view("missing"))
     uiOutput("dashboard_ui")
   })
   observeEvent(input[["settings-open_requisitions"]], {
-    if(has_permission(store,"Manage Requisitions")) go_to_page("requisitions")
+    if(policy_allows(store, "purchase.manage")) go_to_page("requisitions")
   }, ignoreInit = TRUE)
 }
 

@@ -40,7 +40,7 @@ lookup_lists_ui <- function(id) {
 lookup_lists_server <- function(id, store, after_change = NULL) {
     moduleServer(id, function(input, output, session) {
         ns <- session$ns
-        is_super <- function() isTRUE(has_permission(store, "Manage Permissions"))
+        is_super <- function() isTRUE(policy_allows(store, "permissions.manage"))
         list_locked <- function() managed() && !(is_super() && isTRUE(input$list_type %in% names(gulab_list_vars)))
         value_core <- function(v) isTRUE(input$list_type %in% names(gulab_list_core)) && isTRUE(trimws(as.character(v)) %in% gulab_list_core[[input$list_type]])
         managed <- function() isTRUE(input$list_type %in% c(names(requisition_managed_vocabularies()), "Form Factor", "Class"))
@@ -103,7 +103,7 @@ lookup_lists_server <- function(id, store, after_change = NULL) {
         })
         observeEvent(input$close_drawer, drawer_open(FALSE))
         show_value_editor <- function(mode) {
-            if (!has_permission(store, "Manage Controlled Vocabularies")) 
+            if (!policy_allows(store, "lists.manage")) 
                 return(showNotification("You do not have permission to change controlled vocabularies.", type = "error"))
             if (list_locked()) 
                 return(showNotification("These options follow the requisition workflow and are read-only.", type = "message", duration = 4))
@@ -120,7 +120,7 @@ lookup_lists_server <- function(id, store, after_change = NULL) {
         observeEvent(input$add, show_value_editor("add"))
         observeEvent(input$edit, show_value_editor("edit"))
         observeEvent(input$save, {
-            if (!has_permission(store, "Manage Controlled Vocabularies")) 
+            if (!policy_allows(store, "lists.manage")) 
                 return(showNotification("You do not have permission to change controlled vocabularies.", type = "error"))
             if (list_locked()) 
                 return(showNotification("These options follow the requisition workflow and are read-only.", type = "message", duration = 4))
@@ -180,7 +180,7 @@ lookup_lists_server <- function(id, store, after_change = NULL) {
             }, error = function(e) showNotification(conditionMessage(e), type = "error", duration = NULL))
         })
         observeEvent(input$delete, {
-            if (!has_permission(store, "Manage Controlled Vocabularies")) 
+            if (!policy_allows(store, "lists.manage")) 
                 return(showNotification("You do not have permission to change controlled vocabularies.", type = "error"))
             if (list_locked()) 
                 return(showNotification("These options follow the requisition workflow and are read-only.", type = "message", duration = 4))
@@ -190,7 +190,7 @@ lookup_lists_server <- function(id, store, after_change = NULL) {
             showModal(modalDialog(title = "Delete controlled value", p("Delete this value from the selected vocabulary? Other ERP/source vocabularies and their row positions will not be changed."), footer = tagList(modalButton("Cancel"), actionButton(ns("confirm_delete"), "Delete", class = "btn-danger"))))
         })
         observeEvent(input$confirm_delete, {
-            if (!has_permission(store, "Manage Controlled Vocabularies")) 
+            if (!policy_allows(store, "lists.manage")) 
                 return(showNotification("You do not have permission to change controlled vocabularies.", type = "error"))
             if (list_locked()) 
                 return(showNotification("These options follow the requisition workflow and are read-only.", type = "message", duration = 4))

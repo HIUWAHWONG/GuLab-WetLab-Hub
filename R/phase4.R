@@ -2,11 +2,7 @@
 # Pure functions only: nothing here writes data.
 
 # Dashboard / Requisitions role split. Admins = Super_Admin, Inventory_Manager (spelling tolerant) or anyone who may manage requisitions.
-p4_is_admin <- function(store) {
-  prof <- tryCatch(store$access_profile(), error = function(e) NULL)
-  if (is.null(prof) || !isTRUE(prof$authorized)) return(FALSE)
-  inventory_role_key(prof$role) %in% inventory_admin_roles || isTRUE(prof$permissions[["Manage Requisitions"]])
-}
+p4_is_admin <- function(store) policy_allows(store, "dashboard.admin_view")   # rule lives in R/auth_policy.R
 
 p4_clean <- function(x) { x <- trimws(as.character(x)); x[is.na(x) | toupper(x) %in% c("NA", "N/A", "NONE", "UNKNOWN", "-")] <- ""; x }
 p4_col <- function(df, patterns) { cn <- find_col(df, patterns); if (is.null(cn)) rep("", nrow(df)) else p4_clean(df[[cn]]) }

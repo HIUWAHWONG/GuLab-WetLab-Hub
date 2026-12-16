@@ -6,7 +6,7 @@ work <- file.path(tempdir(), "phase4_data"); unlink(work, recursive = TRUE); dir
 Sys.setenv(GULAB_DATA_ROOT = work, GULAB_APP_ROOT = getwd()); APP_ROOT <- getwd(); DATA_ROOT <- work
 passed <- 0L
 check <- function(name, expr) { ok <- tryCatch(isTRUE(expr), error = function(e) { message("  error: ", conditionMessage(e)); FALSE }); if (!ok) stop("FAILED: ", name, call. = FALSE); passed <<- passed + 1L; message("PASS: ", name) }
-e <- globalenv(); for (n in c("data_store.R", "ui_helpers.R", "phase3.R", "phase4.R")) sys.source(file.path("R", n), e)
+e <- globalenv(); for (n in c("site_config.R", "data_store.R", "ui_helpers.R", "auth_policy.R","spatial_service.R","comp_grid.R","phase3.R", "phase4.R")) sys.source(file.path("R", n), e)
 
 # ---- role split ---------------------------------------------------------------------------------------------------------
 mk <- function(role, perms = list()) list(authorized = TRUE, role = role, permissions = perms)

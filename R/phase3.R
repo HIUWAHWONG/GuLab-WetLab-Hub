@@ -6,18 +6,8 @@
 # (edit, take out, tank boxes, requisitions). Roles are compared in a spelling-tolerant way ("Super Admin" = "Super_Admin").
 inventory_role_key <- function(x) gsub("^_+|_+$", "", gsub("[^a-z0-9]+", "_", tolower(trimws(as.character(x %||% "")))))
 inventory_admin_roles <- c("super_admin", "inventory_manager")
-inventory_profile_can_add <- function(profile) {
-  if (!isTRUE(profile$authorized)) return(FALSE)
-  if (!isTRUE(profile$permissions[["Manage Inventory"]])) return(FALSE)
-  explicit <- profile$permissions[["Add Inventory Items"]]          # optional column in Role_Permissions: lets the lab grant / withdraw it per role
-  if (!is.null(explicit)) return(isTRUE(explicit))
-  inventory_role_key(profile$role) %in% inventory_admin_roles
-}
-inventory_can_add <- function(store) {
-  fn <- store$access_profile
-  if (!is.function(fn)) return(FALSE)
-  isTRUE(tryCatch(inventory_profile_can_add(fn()), error = function(e) FALSE))
-}
+inventory_profile_can_add <- function(profile) policy_allows_profile(profile, "inventory.add")   # rule lives in R/auth_policy.R
+inventory_can_add <- function(store) policy_allows(store, "inventory.add")
 inventory_add_denied_msg <- "Only an inventory administrator (Super_Admin or Inventory_Manager) can add new items. Ask an admin to add it, or submit a requisition."
 inventory_require_add <- function(store) { if (!inventory_can_add(store)) stop(inventory_add_denied_msg, call. = FALSE); invisible(TRUE) }
 
@@ -60,63 +50,6 @@ phase3_initialize_data <- function(data_root, backup_root) {
   invisible(changed)
 }
 
-# ---- 2. LN2 layout -> inventory sync (the tank slot file is the single source of truth for vial counts) ----------------------
-ln2_tank_short <- function(code) { code <- as.character(code); n <- sub("^.*-", "", code); ifelse(grepl("^[0-9]+$", n), paste0("T", n), code) }
-# One item's slots -> count, primary tank and the location summary "LN2-TANK-1: R1-B2 (4 vials), R1-B3 (1 vial)".
-ln2_location_summary <- function(s) {
-  if (!nrow(s)) return(list(n = 0L, primary = "", summary = ""))
-  by_tank <- split(s, s$Tank)
-  parts <- vapply(names(by_tank), function(tk) {
-    t <- table(paste0("R", by_tank[[tk]]$Rack, "-B", by_tank[[tk]]$Box))
-    paste0(tk, ": ", paste0(names(t), " (", as.integer(t), if_else_vial(as.integer(t)), ")", collapse = ", "))
-  }, character(1))
-  cnt <- vapply(by_tank, nrow, 1L)
-  list(n = nrow(s), primary = names(by_tank)[which.max(cnt)], summary = paste(parts, collapse = " | "))
-}
-if_else_vial <- function(n) ifelse(n == 1L, " vial", " vials")
-# Recompute Stock Quantity / location summary / Last Updated of the given Item IDs from the slot file and write them to INV_Cell_Lines / INV_PDX_Models.
-# verified = TRUE also stamps Last Verified Date (the vial was physically handled). Returns one list entry per changed item: list(sheet, old, new).
-ln2_sync_inventory <- function(store, item_ids, verified = FALSE, slots = NULL, today = format(Sys.Date(), "%Y-%m-%d")) {
-  ids <- unique(trimws(as.character(item_ids))); ids <- ids[nzchar(ids) & !is.na(ids)]
-  if (!length(ids)) return(invisible(list()))
-  sl <- if (is.null(slots)) ln2_slots_read() else slots
-  out <- list()
-  for (sheet in cell_line_sheets) {
-    df <- tryCatch(get_sheet(store, sheet), error = function(e) NULL)
-    if (is.null(df) || !"Item ID" %in% names(df)) next
-    hit <- which(trimws(as.character(df[["Item ID"]])) %in% ids); if (!length(hit)) next
-    sc <- inventory_stock_column(df); if (is.null(sc)) next
-    df <- p3_ensure_cols(df, p3_verify_columns)
-    lc <- inventory_primary_location_column(df)
-    if (!"Location Detail" %in% names(df)) df[["Location Detail"]] <- rep(NA_character_, nrow(df))
-    for (i in hit) {
-      id <- trimws(as.character(df[["Item ID"]][i])); info <- ln2_location_summary(sl[trimws(sl[["Item ID"]]) == id, , drop = FALSE])
-      old <- stock_num(df[[sc]][i]); if (is.na(old)) old <- 0
-      df[[sc]][i] <- stock_fmt(info$n)
-      if (info$n > 0L) { if (!is.null(lc)) df[[lc]][i] <- info$primary; df[["Location Detail"]][i] <- info$summary }
-      else df[["Location Detail"]][i] <- "None in tanks"
-      for (dc in intersect(c("Last Updated", gulab_inv_date_col), names(df))) df[[dc]][i] <- today
-      if (isTRUE(verified)) df[["Last Verified Date"]][i] <- today
-      out[[id]] <- list(sheet = sheet, old = old, new = info$n, summary = info$summary)
-    }
-    set_sheet(store, sheet, df)
-  }
-  invisible(out)
-}
-# Which owner counts as "mine" for the Box Owner filter: the login id and the display name.
-ln2_owner_keys <- function(store, me_id) {
-  nm <- tryCatch(ln2_user_name(store, me_id), error = function(e) me_id)
-  k <- tolower(trimws(c(me_id, nm, sub(" .*$", "", nm)))); unique(k[nzchar(k)])
-}
-# Box -> owner. An explicit owner on the box wins; otherwise the person who put in most of the vials.
-ln2_box_owners <- function(slots, boxes) {
-  keys <- unique(paste(slots$Rack, slots$Box, sep = "|")); out <- stats::setNames(rep("", length(keys)), keys)
-  for (k in keys) { rb <- strsplit(k, "|", fixed = TRUE)[[1]]; p <- trimws(slots$Person[slots$Rack == rb[1] & slots$Box == rb[2]]); p <- p[nzchar(p)]
-    if (length(p)) out[[k]] <- names(sort(table(p), decreasing = TRUE))[1] }
-  if (nrow(boxes) && "Owner" %in% names(boxes)) for (i in which(nzchar(trimws(boxes$Owner)))) out[[paste(boxes$Rack[i], boxes$Box[i], sep = "|")]] <- trimws(boxes$Owner[i])
-  out
-}
-ln2_is_mine <- function(owner, keys) { o <- tolower(trimws(as.character(owner))); nzchar(o) & (o %in% keys | sub(" .*$", "", o) %in% keys) }
 
 # ---- 4. Verify on touch ---------------------------------------------------------------------------------------------------
 # Handling an item (quick -1, tank take out, count confirmation) stamps today as Last Verified Date.
@@ -208,48 +141,6 @@ inventory_set_legacy <- function(store, sheet, item_id, legacy = TRUE) {
   set_sheet(store, sheet, df); invisible(TRUE)
 }
 
-# ---- 3. Dymo label printing (4 fixed lines) ---------------------------------------------------------------------------------
-label_default_presets <- function() list(
-  tube = list(key = "tube", name = "Cryovial 25 x 13 mm", w = 25, h = 13, font = 6.5),
-  vial = list(key = "vial", name = "Vial 57 x 32 mm", w = 57, h = 32, font = 11))
-label_presets_path <- function() file.path(DATA_ROOT, "system", "label_presets.json")
-label_presets <- function() {
-  p <- label_default_presets(); f <- label_presets_path()
-  if (file.exists(f)) { o <- tryCatch(jsonlite::fromJSON(f, simplifyVector = FALSE), error = function(e) list())
-    for (k in intersect(names(o), names(p))) for (f2 in c("w", "h", "font")) { v <- suppressWarnings(as.numeric(o[[k]][[f2]])); if (length(v) == 1L && is.finite(v) && v > 0) p[[k]][[f2]] <- v } }
-  p
-}
-label_presets_save <- function(key, w, h, font) {
-  p <- label_presets(); if (!key %in% names(p)) stop("Unknown label preset.")
-  w <- as.numeric(w); h <- as.numeric(h); font <- as.numeric(font)
-  if (any(!is.finite(c(w, h, font))) || w < 10 || w > 120 || h < 8 || h > 120 || font < 3 || font > 30) stop("Width 10-120 mm, height 8-120 mm and font 3-30 pt, please.")
-  o <- list(); f <- label_presets_path(); if (file.exists(f)) o <- tryCatch(jsonlite::fromJSON(f, simplifyVector = FALSE), error = function(e) list())
-  o[[key]] <- list(w = w, h = h, font = font); dir.create(dirname(f), recursive = TRUE, showWarnings = FALSE)
-  writeLines(jsonlite::toJSON(o, auto_unbox = TRUE, pretty = TRUE), f, useBytes = TRUE); invisible(TRUE)
-}
-label_passage_text <- function(x) { x <- trimws(as.character(x %||% "")); x[is.na(x)] <- ""; ifelse(grepl("^[0-9]+$", x), paste0("P", x), x) }
-# Physical coordinate such as "T1-R2-B3 [C4]". tank = "LN2-TANK-1" (or a freezer name), slot = 1..n; cols = grid columns.
-label_position_text <- function(tank, rack, box, slot, cols = 9L) {
-  s <- suppressWarnings(as.integer(slot)); nm <- ifelse(is.na(s), as.character(slot), paste0(LETTERS[(s - 1L) %/% cols + 1L], (s - 1L) %% cols + 1L))
-  paste0(ln2_tank_short(tank), "-R", rack, "-B", box, ifelse(nzchar(nm), paste0(" [", nm, "]"), ""))
-}
-# The four lines: 1 name (bold, large), 2 "P5 | 2026-12-16" (semi-bold), 3 position, 4 "Owner: x | GuLab".
-label_lines <- function(name, passage = "", date = "", position = "", owner = "") {
-  d <- trimws(as.character(date %||% "")); dd <- suppressWarnings(as.Date(d)); if (!is.na(dd)) d <- format(dd, "%Y-%m-%d")
-  l2 <- paste(c(label_passage_text(passage), d)[nzchar(c(label_passage_text(passage), d))], collapse = " | ")
-  c(trimws(as.character(name %||% "")), l2, trimws(as.character(position %||% "")), paste0("Owner: ", if (nzchar(trimws(as.character(owner %||% "")))) trimws(as.character(owner)) else "-", " | GuLab"))
-}
-label_html_doc <- function(labels, preset, copies = 1L, title = "Labels", autoprint = FALSE) {
-  copies <- max(1L, min(50L, as.integer(copies)))
-  esc <- function(x) htmltools::htmlEscape(x); f <- preset$font
-  one <- function(l) sprintf('<div class="lbl"><div class="l1" style="font-size:%.2fpt">%s</div><div class="l2" style="font-size:%.2fpt">%s</div><div class="l3" style="font-size:%.2fpt">%s</div><div class="l4" style="font-size:%.2fpt">%s</div></div>',
-    f * 1.18, esc(l[1]), f * 0.96, esc(l[2]), f * 0.9, esc(l[3]), f * 0.7, esc(l[4]))
-  body <- paste(unlist(lapply(labels, function(l) rep(one(l), copies))), collapse = "")
-  css <- sprintf("@page{size:%.1fmm %.1fmm;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0;font-family:Arial,Helvetica,sans-serif;color:#000}.lbl{width:%.1fmm;height:%.1fmm;padding:%.1fmm %.1fmm;overflow:hidden;page-break-after:always;break-after:page;display:flex;flex-direction:column;justify-content:space-between}.lbl div{white-space:nowrap;overflow:hidden;text-overflow:clip;line-height:1.12}.l1{font-weight:800}.l2{font-weight:600}.l3{font-weight:400}.l4{font-weight:400;color:#222}@media screen{body{background:#f3f4f6;padding:6px}.lbl{background:#fff;border:1px solid #cfd4dc;margin:0 6px 6px 0;display:inline-flex;vertical-align:top;page-break-after:auto;break-after:auto}}",
-    preset$w, preset$h, preset$w, preset$h, min(1.2, preset$h * 0.06), min(1.6, preset$w * 0.06))
-  paste0('<!DOCTYPE html><html><head><meta charset="utf-8"><title>', esc(title), '</title><style>', css, '</style></head><body>', body,
-    if (isTRUE(autoprint)) '<script>window.onload=function(){setTimeout(function(){window.print();},250);};</script>' else '', '</body></html>')
-}
 # Server helper: registers the label dialog of a module. Returns open(labels) where labels = list of 4-element character vectors.
 label_dialog_server <- function(input, output, session, store) {
   ns <- session$ns; cur <- shiny::reactiveVal(list())
@@ -287,71 +178,17 @@ label_dialog_server <- function(input, output, session, store) {
   open
 }
 
-# ---- 2b. Generic box / grid engine (freezers, fridges; the LN2 tank page keeps its own 9 x 9 map and shares the hover card + sync) ------
-# A container = anything that owns racks/shelves -> boxes -> a rows x cols grid. Occupancy lives in the same slot file as the tanks
-# (tanks/tank_slots.csv); the "Tank" column simply holds the container code (a tank code or an INV_Equipment Item ID).
-grid_dims <- function(spec, default = c(9L, 9L)) {   # "9x9", "10 x 10", "5x8" (rows x cols) -> c(rows, cols)
-  m <- regmatches(as.character(spec %||% ""), regexec("^\\s*([0-9]+)\\s*[xX*]\\s*([0-9]+)\\s*$", as.character(spec %||% "")))[[1]]
-  if (length(m) != 3L) return(default); r <- as.integer(m[2]); c <- as.integer(m[3])
-  if (is.na(r) || is.na(c) || r < 1L || c < 1L || r > 26L || c > 26L) default else c(r, c)
-}
-grid_slot_name <- function(n, cols = 9L) { n <- suppressWarnings(as.integer(n)); ifelse(is.na(n) | n < 1L, "", paste0(LETTERS[(n - 1L) %/% cols + 1L], (n - 1L) %% cols + 1L)) }
-# Hover card shared by every grid: title, optional passage chip and a list of (label, value) rows; empty values are dropped.
-grid_bubble_html <- function(name, passage = "", rows = list(), badges = character()) {
-  rows <- Filter(function(r) nzchar(trimws(as.character(r[[2]] %||% ""))), rows)
-  paste0('<div class="lt-h"><span class="lt-t">', htmltools::htmlEscape(name), '</span>', if (nzchar(label_passage_text(passage))) paste0('<span class="lt-p">', htmltools::htmlEscape(label_passage_text(passage)), '</span>') else "", '</div>',
-    paste(vapply(rows, function(r) ln2_tip_row(r[[1]], as.character(r[[2]])), ""), collapse = ""),
-    if (length(badges)) paste0('<div class="lt-q">', paste(badges, collapse = ""), '</div>') else "")
-}
-# Renders one box. s = slot rows of this box (Slot, Material, Passage, Date, Person, Amount, Note, "Item ID"); tips = named character vector slot -> bubble html.
-grid_box_ui <- function(s, rows, cols, ns_sel, ns_dbl, tips = character(), dim_tokens = character(), selected = character()) {
-  hue <- if (nrow(s)) ln2_hue(s$Material) else integer()
-  txt <- if (nrow(s)) tolower(paste(s$Material, s$Passage, s$Person, s$Date, s$Note)) else character()
-  cells <- lapply(seq_len(rows * cols), function(k) {
-    i <- match(as.character(k), s$Slot); nm <- grid_slot_name(k, cols)
-    click <- sprintf("var b=this;var g=b.closest('.ln2-slotgrid');var was=b.classList.contains('is-sel');[].forEach.call(g.querySelectorAll('.is-sel'),function(x){x.classList.remove('is-sel')});if(!was)b.classList.add('is-sel');Shiny.setInputValue('%s',[].map.call(g.querySelectorAll('.is-sel'),function(x){return x.getAttribute('data-k')}),{priority:'event'});", ns_sel)
-    dbl <- sprintf("Shiny.setInputValue('%s',%d,{priority:'event'})", ns_dbl, k); sel <- as.character(k) %in% selected
-    if (is.na(i)) return(htmltools::tags$button(type = "button", class = paste("ln2-slot is-empty", if (length(dim_tokens)) "is-dim", if (sel) "is-sel"), onclick = click, ondblclick = dbl, `data-k` = k, title = paste0("Slot ", nm, " - empty"), htmltools::tags$span(class = "ln2-slot-n", nm)))
-    hit <- length(dim_tokens) && all(vapply(dim_tokens, function(t) grepl(t, txt[i], fixed = TRUE), logical(1)))
-    sub <- paste(c(label_passage_text(s$Passage[i]), if (!is.na(suppressWarnings(as.Date(s$Date[i])))) format(as.Date(s$Date[i]), "%m/%d/%y")), collapse = " ")
-    htmltools::tags$button(type = "button", class = paste("ln2-slot", if (sel) "is-sel", if (length(dim_tokens) && hit) "is-hit" else if (length(dim_tokens)) "is-dim"), style = sprintf("--h:%d", hue[i]), onclick = click, ondblclick = dbl, `data-k` = k,
-      `data-ln2tip` = paste0('<div class="lt-slot">Slot ', nm, '</div>', (if (as.character(k) %in% names(tips)) tips[[as.character(k)]] else htmltools::htmlEscape(s$Material[i])), '<div class="lt-foot">Click to select, double-click for details</div>'),
-      htmltools::tags$span(class = "ln2-slot-n", nm), htmltools::tags$span(class = "ln2-slot-m", s$Material[i]), htmltools::tags$span(class = "ln2-slot-d", sub))
-  })
-  htmltools::tags$div(class = "ln2-slotgrid", style = sprintf("grid-template-columns:repeat(%d,minmax(0,1fr));grid-auto-rows:clamp(44px,calc((100vh - 330px) / %d - 5px),84px)", cols, rows), cells)
-}
-# Freezer / fridge layout settings read from one INV_Equipment row.
-freezer_config <- function(row) {
-  g <- function(n) if (n %in% names(row)) trimws(as.character(row[[n]][1])) else ""
-  num <- function(x, d) { v <- suppressWarnings(as.integer(x)); if (is.na(v) || v < 1L || v > 60L) d else v }
-  list(enabled = tolower(g("Enable Spatial Layout")) %in% c("yes", "y", "true", "1"), racks = num(g("Layout Racks"), 4L), boxes = num(g("Layout Boxes per Rack"), 6L),
-       dims = grid_dims(g("Layout Grid")), name = g("Equipment Name"), id = g("Item ID"))
-}
-freezer_containers <- function(store) {
-  df <- tryCatch(get_sheet(store, "INV_Equipment"), error = function(e) NULL); if (is.null(df) || !nrow(df) || !"Item ID" %in% names(df)) return(list())
-  out <- list(); nm <- find_col(df, c("^Equipment Name$", "^Item Name$"))
-  for (i in seq_len(nrow(df))) { cf <- freezer_config(df[i, , drop = FALSE]); if (cf$enabled) { if (!nzchar(cf$name) && !is.null(nm)) cf$name <- as.character(df[[nm]][i]); out[[cf$id]] <- cf } }
-  out
-}
 # PM / calibration status of one equipment row: "" / "due soon" (<= 30 days) / "overdue".
 pm_due_status <- function(due, today = Sys.Date(), soon_days = 30L) {
   d <- suppressWarnings(parse_flexible_date(as.character(due))); n <- as.numeric(d - today)
   ifelse(is.na(d), "", ifelse(n < 0, "overdue", ifelse(n <= soon_days, "due soon", "")))
-}
-freezer_layout_ui <- function(id) {
-  ns <- shiny::NS(id)
-  v <- tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0")
-  shiny::div(class = "gulab-ln2-page freezer-layout",
-    htmltools::tags$head(htmltools::tags$link(rel = "stylesheet", href = paste0("ln2.css?v=", v)), htmltools::tags$script(src = paste0("ln2-tip.js?v=", v), defer = NA)),
-    shiny::div(class = "ln2-toolbar", shiny::uiOutput(ns("pickers"), inline = TRUE), shiny::div(class = "asset-find-filter ln2-search", shiny::textInput(ns("vsearch"), NULL, placeholder = "Find a vial or item...", width = "100%")), shiny::div(class = "ln2-map-actions", shiny::uiOutput(ns("actions")))),
-    shiny::uiOutput(ns("summary")), shiny::uiOutput(ns("grid")))
 }
 freezer_layout_server <- function(id, store, active = function() TRUE) {
   shiny::moduleServer(id, function(input, output, session) {
     ns <- session$ns; tick <- shiny::reactiveVal(0L); sel <- shiny::reactiveVal(NULL)
     open_label <- label_dialog_server(input, output, session, store)
     me <- function() tryCatch(stock_user(store), error = function(e) "")
-    can_edit <- function() has_permission(store, "Manage Inventory")
+    can_edit <- function() policy_allows(store, "inventory.edit")
     conts <- shiny::reactive({ shiny::req(isTRUE(active())); tick(); freezer_containers(store) })
     cur <- shiny::reactive({ cs <- conts(); k <- input$cont %||% names(cs)[1]; if (is.null(k) || !k %in% names(cs)) NULL else cs[[k]] })
     slots <- shiny::reactive({ tick(); cf <- cur(); if (is.null(cf)) ln2_slots_read()[0, ] else ln2_slots_read(cf$id) })
@@ -462,12 +299,6 @@ inventory_decorate_display <- function(display, sheet, today = Sys.Date()) {
   display
 }
 inventory_decorate_js <- function(ns, idx_id) sprintf("table.on('click','button.inv-minus',function(e){e.stopPropagation();var r=table.row($(this).closest('tr')).data();Shiny.setInputValue('%s',{id:r[%d],t:Date.now()},{priority:'event'});});table.on('click','button.inv-layout',function(e){e.stopPropagation();var r=table.row($(this).closest('tr')).data();Shiny.setInputValue('%s',{id:r[%d],t:Date.now()},{priority:'event'});});", ns("quick_take"), idx_id, ns("view_layout"), idx_id)
-# First slot of an item (for View in Layout): list(tank, rack, box, name) or NULL
-ln2_first_slot_of <- function(item_id) {
-  sl <- ln2_slots_read(); s <- sl[trimws(sl[["Item ID"]]) == trimws(item_id) & grepl("^LN2-TANK-", sl$Tank), , drop = FALSE]; if (!nrow(s)) return(NULL)
-  s <- s[order(s$Tank, suppressWarnings(as.integer(s$Rack)), suppressWarnings(as.integer(s$Box))), , drop = FALSE]
-  list(tank = s$Tank[1], rack = s$Rack[1], box = s$Box[1], name = s$Material[1])
-}
 
 phase3_form_choices <- function(choices) {
   if (is.null(choices)) choices <- list()

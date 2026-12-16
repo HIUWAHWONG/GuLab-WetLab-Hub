@@ -221,7 +221,7 @@ pc_bulk_plan <- function(raw,existing,store,defaults=list(),allow_similar=FALSE)
   list(data=data,outcome=outcome,checks=ifelse(nzchar(errors),errors,notes),ready=which(outcome%in%c('Ready','Update')),targets=targets,changes=changes)
 }
 pc_bulk_commit <- function(store,plan,selected,base_signature,source='pasted text',copy_file=file.copy){
-  if(!has_permission(store,'Manage Inventory'))stop('Manage Inventory permission is required.')
+  if(!policy_allows(store, "inventory.edit"))stop('Manage Inventory permission is required.')
   selected<-sort(unique(suppressWarnings(as.integer(selected))))
   if(any(plan$outcome[selected]=='Ready',na.rm=TRUE))inventory_require_add(store)  # new computers are admin-only; reviewed updates stay open
   if(!length(selected)||anyNA(selected)||any(selected<1L|selected>nrow(plan$data)))stop('Select at least one ready computer or reviewed update.')
@@ -303,7 +303,7 @@ pc_bulk_preview_callback <- function(data,columns,store,ns,selected=seq_len(nrow
 pc_bulk_server <- function(input,output,session,store,definition,refresh=function(){}){
   if(!identical(definition$sheet,'INV_PC'))return(invisible(NULL))
   ns<-session$ns;draft<-shiny::reactiveVal(NULL);selected<-shiny::reactiveVal(integer());editing<-shiny::reactiveVal(NULL);last_error<-shiny::reactiveVal('');review<-shiny::reactiveVal(NULL);busy<-FALSE
-  authorized<-function(){if(!has_permission(store,'Manage Inventory'))stop('You have view-only computer access.')}
+  authorized<-function(){if(!policy_allows(store, "inventory.edit"))stop('You have view-only computer access.')}
   source_token<-function(mode=input$pc_bulk_source)digest::digest(if(identical(mode,'files'))list(mode,input$pc_bulk_files)else list(mode,input$pc_bulk_text),algo='md5')
   fail<-function(e,fallback='Could not complete that action. Prepare a preview and try again.'){
     message<-pc_bulk_error_message(e,fallback);last_error(message);shiny::showNotification(message,type='error',duration=10)

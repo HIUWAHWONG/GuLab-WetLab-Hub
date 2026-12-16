@@ -6,10 +6,10 @@ settings_module_ui <- function(id, store) {
             return(NULL)
         do.call(bslib::nav_menu, c(list(title), tabs))
     }
-    tabs <- list(menu("Users & access", if (has_permission(store, "Manage Users")) nav_panel("Users", tagList(div(class = "settings-info-note", "Manage lab accounts and roles. Members create their own PIN; Reset Login lets a member activate again."), generic_settings_ui(ns("users"))), value = "users"), if (has_permission(store, "Manage Permissions")) nav_panel("Roles & permissions", tagList(p(class = "text-muted", "Choose which modules each role can view or manage."), generic_settings_ui(ns("role_permissions"))), 
-        value = "role_permissions")), menu("Lab setup", if (has_permission(store, "Manage Workspace")) nav_panel("Name library", tagList(tags$head(tags$link(rel = "stylesheet", href = paste0("system-ui.css?v=", tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0")))), namelib_ui(ns("namelib"))), value = "namelib"), if (has_permission(store, "Manage Workspace")) nav_panel("Alarm forms", tagList(tags$head(tags$link(rel = "stylesheet", href = paste0("system-ui.css?v=", tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0")))), alarmform_ui(ns("alarmform"))), value = "alarmform"), if (has_permission(store, "Manage Workspace")) nav_panel("Locations", generic_settings_ui(ns("locations"), allow_bulk_delete = TRUE), value = "locations"), if (has_permission(store, "Manage Controlled Vocabularies")) nav_panel("Controlled lists", lookup_lists_ui(ns("lookup_lists")), value = "controlled_vocabularies"), if (has_permission(store, "Manage Workspace")) nav_panel("Inventory Setup", generic_settings_ui(ns("workspace_config"), allow_add = FALSE), value = "workspace_setup")), if (has_permission(store, "Manage Requisitions")) nav_panel("ERP", tagList(div(class = "settings-erp-panel", h3("ERP import & update"), p("Read orders from ERP and review new records or changes before saving them in Requisitions."), actionButton(ns("open_requisitions"), "Open Requisitions", class = "btn-primary-soft"), tags$ol(class = "settings-erp-steps", 
+    tabs <- list(menu("Users & access", if (policy_allows(store, "users.manage")) nav_panel("Users", tagList(div(class = "settings-info-note", "Manage lab accounts and roles. Members create their own PIN; Reset Login lets a member activate again."), generic_settings_ui(ns("users"))), value = "users"), if (policy_allows(store, "permissions.manage")) nav_panel("Roles & permissions", tagList(p(class = "text-muted", "Choose which modules each role can view or manage."), generic_settings_ui(ns("role_permissions"))), 
+        value = "role_permissions")), menu("Lab setup", if (policy_allows(store, "workspace.manage")) nav_panel("Name library", tagList(tags$head(tags$link(rel = "stylesheet", href = paste0("system-ui.css?v=", tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0")))), namelib_ui(ns("namelib"))), value = "namelib"), if (policy_allows(store, "workspace.manage")) nav_panel("Alarm forms", tagList(tags$head(tags$link(rel = "stylesheet", href = paste0("system-ui.css?v=", tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0")))), alarmform_ui(ns("alarmform"))), value = "alarmform"), if (policy_allows(store, "workspace.manage")) nav_panel("Locations", generic_settings_ui(ns("locations"), allow_bulk_delete = TRUE), value = "locations"), if (policy_allows(store, "lists.manage")) nav_panel("Controlled lists", lookup_lists_ui(ns("lookup_lists")), value = "controlled_vocabularies"), if (policy_allows(store, "workspace.manage")) nav_panel("Inventory Setup", generic_settings_ui(ns("workspace_config"), allow_add = FALSE), value = "workspace_setup")), if (policy_allows(store, "purchase.manage")) nav_panel("ERP", tagList(div(class = "settings-erp-panel", h3("ERP import & update"), p("Read orders from ERP and review new records or changes before saving them in Requisitions."), actionButton(ns("open_requisitions"), "Open Requisitions", class = "btn-primary-soft"), tags$ol(class = "settings-erp-steps", 
         tags$li("Open Sync with ERP in Requisitions (Inventory Manager or Super Admin)."), tags$li("Sign in, read orders and project details."), tags$li("Review matches and changes, then save.")), tags$details(tags$summary("Field definitions and save rules"), p("Business Unit / Requisition ID identifies the ERP order. Project is the accounting funding project; it is a separate value."), p("Standard is an ERP requisition type. Canceled and denied requests contribute zero to the funding ledger. ERP status does not create a lab receipt date.")))), 
-        value = "erp_connection"), if (has_permission(store, "Manage Data & Backup")) nav_panel("Data & backup", tagList(div(class = "settings-grid equal-card-grid", section_card("Automatic protection", "Every Add, Edit, Delete or imported replacement is written to its module Excel file immediately.", tags$details(tags$summary("How automatic backups work"), tags$ul(class = "backup-rule-list", 
+        value = "erp_connection"), if (policy_allows(store, "data.manage")) nav_panel("Data & backup", tagList(div(class = "settings-grid equal-card-grid", section_card("Automatic protection", "Every Add, Edit, Delete or imported replacement is written to its module Excel file immediately.", tags$details(tags$summary("How automatic backups work"), tags$ul(class = "backup-rule-list", 
         tags$li("The first change to each module each day copies the previous file to backups/changes/."), tags$li("Later edits on the same day keep updating the current module file without creating extra change backups."), tags$li("Manual snapshots remain available when you want a complete point-in-time copy."), tags$li("Backups older than 30 days are removed automatically."))), uiOutput(ns("backup_status"))), section_card("Manual snapshot", "Create a complete point-in-time copy of all inventory, requisition and system data files.", 
         actionButton(ns("backup_now"), "Create snapshot", class = "btn-primary-soft"), downloadButton(ns("download_bundle"), "Export data ZIP", class = "btn-secondary-soft"))), section_card("Online backup (NAS)", uiOutput(ns("online_backup_ui")), div(style = "display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;", div(style = "flex:1 1 320px;", textInput(ns("online_backup_path"), "Backup folder (network path)", value = gulab_online_backup_target(), width = "100%")), actionButton(ns("online_backup_path_save"), "Save address", class = "btn-secondary-soft"), actionButton(ns("online_backup_now"), "Back up now", class = "btn-primary-soft"))), div(class = "backup-pair", section_card("Restore a snapshot", "Restoring first creates a pre-restore snapshot of the current data, then replaces all module files.", div(class = "backup-restore-row", selectInput(ns("snapshot"), "Available snapshot", choices = character()), actionButton(ns("restore"), "Restore snapshot", class = "btn-danger-soft")), div(class = "backup-snap-scroll", DTOutput(ns("snapshot_table")))), 
         section_card("Import data", "Import a complete modular ZIP bundle or a compatible legacy all-in-one workbook. The current files are automatically snapshotted before import.", div(class = "backup-import-row", fileInput(ns("upload"), NULL, accept = c(".zip", ".xlsx")), actionButton(ns("import"), "Replace data", class = "btn-primary-soft")), div(class = "ln2-hint", "Tip: use Export data ZIP above to keep a copy first.")))), value = "data_backup"))
@@ -24,7 +24,7 @@ settings_module_ui <- function(id, store) {
 # System page: audit log, program update and update history (own sidebar page beside Settings).
 system_module_ui <- function(id, store) {
     ns <- NS(id)
-        can_data <- has_permission(store, "Manage Data & Backup"); can_users <- has_permission(store, "Manage Users")
+        can_data <- policy_allows(store, "data.manage"); can_users <- policy_allows(store, "users.manage")
         sec <- function(title, sub, ...) div(class = "sysx-sec", div(class = "sysx-h", span(class = "sysx-dot"), span(class = "sysx-t", title), span(class = "sysx-s", sub)), div(class = "sysx-body", ...))
         left <- if (can_data) div(class = "sysx-card sysx-left", sec("Audit log", "who changed what, and when", audit_log_ui(ns("audit_log"))))
         right <- if (can_users || can_data) div(class = "sysx-card sysx-right",
@@ -67,7 +67,7 @@ audit_log_server <- function(id, store) {
     output$download <- downloadHandler(
       filename = function() paste0("GuLab_Inventory_Audit_Log_", Sys.Date(), ".csv"),
       content = function(file) {
-        req(has_permission(store, "Manage Data & Backup"))
+        req(policy_allows(store, "data.manage"))
         source <- audit_log_path(store)
         if (file.exists(source)) file.copy(source, file, overwrite = TRUE) else write.csv(read_audit_log(store), file, row.names = FALSE, na = "")
       }
@@ -155,7 +155,7 @@ generic_settings_server <- function(id, store, sheet_name, allow_delete = TRUE, 
         observeEvent(input$reset_login, {
             if (!identical(sheet_name, "User_Access")) 
                 return()
-            if (!has_permission(store, "Manage Users")) 
+            if (!policy_allows(store, "users.manage")) 
                 return(showNotification("You do not have permission to reset user logins.", type = "error"))
             row <- selected()
             if (is.null(row)) 
@@ -177,7 +177,7 @@ generic_settings_server <- function(id, store, sheet_name, allow_delete = TRUE, 
         observeEvent(input$confirm_reset_login, {
             if (!identical(sheet_name, "User_Access")) 
                 return()
-            if (!has_permission(store, "Manage Users")) 
+            if (!policy_allows(store, "users.manage")) 
                 return(showNotification("You do not have permission to reset user logins.", type = "error"))
             row <- selected()
             if (is.null(row)) 
@@ -198,7 +198,7 @@ generic_settings_server <- function(id, store, sheet_name, allow_delete = TRUE, 
         })
         observeEvent(input$reset_pin_default, {
             if (!identical(sheet_name, "User_Access")) return()
-            if (!has_permission(store, "Manage Users")) return(showNotification("You do not have permission to reset user logins.", type = "error"))
+            if (!policy_allows(store, "users.manage")) return(showNotification("You do not have permission to reset user logins.", type = "error"))
             row <- selected(); if (is.null(row)) return(showNotification("Select a user first.", type = "warning"))
             uid_col <- find_col(row, c("^User ID$")); user_id <- if (!is.null(uid_col)) normalize_login_name(row[[uid_col]][1]) else ""
             if (!nzchar(user_id)) return(showNotification("The selected user has no User ID.", type = "error"))
@@ -209,7 +209,7 @@ generic_settings_server <- function(id, store, sheet_name, allow_delete = TRUE, 
         })
         observeEvent(input$confirm_reset_pin_default, {
             if (!identical(sheet_name, "User_Access")) return()
-            if (!has_permission(store, "Manage Users")) return(showNotification("You do not have permission to reset user logins.", type = "error"))
+            if (!policy_allows(store, "users.manage")) return(showNotification("You do not have permission to reset user logins.", type = "error"))
             row <- selected(); if (is.null(row)) return(showNotification("Select a user first.", type = "warning"))
             uid_col <- find_col(row, c("^User ID$")); user_id <- if (!is.null(uid_col)) normalize_login_name(row[[uid_col]][1]) else ""
             tryCatch({
@@ -550,7 +550,7 @@ settings_module_server <- function(id, store) {
             tagList(div(class = "backup-status-line", st$line), div(class = "backup-status-line", st$task), div(class = "backup-path", paste("Destination:", st$target)))
         })
         observeEvent(input$online_backup_path_save, {
-            if (!has_permission(store, "Manage Data & Backup")) 
+            if (!policy_allows(store, "data.manage")) 
                 return(showNotification("You do not have permission to manage backups.", type = "error"))
             res <- gulab_online_backup_set_target(input$online_backup_path %||% "")
             online_refresh(online_refresh() + 1)
@@ -558,7 +558,7 @@ settings_module_server <- function(id, store) {
             updateTextInput(session, "online_backup_path", value = gulab_online_backup_target())
         })
         observeEvent(input$online_backup_now, {
-            if (!has_permission(store, "Manage Data & Backup")) 
+            if (!policy_allows(store, "data.manage")) 
                 return(showNotification("You do not have permission to manage backups.", type = "error"))
             res <- withProgress(message = "Copying data to the NAS...", value = 0.5, gulab_online_backup_run())
             online_refresh(online_refresh() + 1)
@@ -583,7 +583,7 @@ settings_module_server <- function(id, store) {
             datatable(snapshot_data(), rownames = FALSE, selection = "none", options = list(paging = FALSE, scrollY = "240px", scrollX = TRUE, scrollCollapse = TRUE, dom = "ti", order = list()), class = "stripe hover", width = "100%")
         }, server = FALSE)
         observeEvent(input$backup_now, {
-            if (!has_permission(store, "Manage Data & Backup")) 
+            if (!policy_allows(store, "data.manage")) 
                 return(showNotification("You do not have permission to manage backups.", type = "error"))
             tryCatch({
                 name <- create_full_snapshot(store, "manual")
@@ -594,13 +594,13 @@ settings_module_server <- function(id, store) {
             })
         })
         observeEvent(input$restore, {
-            if (!has_permission(store, "Manage Data & Backup")) 
+            if (!policy_allows(store, "data.manage")) 
                 return(showNotification("You do not have permission to manage backups.", type = "error"))
             req(input$snapshot)
             showModal(modalDialog(title = "Restore data snapshot", p("Restore snapshot ", tags$strong(input$snapshot), "? The current data will first be saved as a pre-restore snapshot."), footer = tagList(modalButton("Cancel"), actionButton(ns("confirm_restore"), "Restore Snapshot", class = "btn-danger"))))
         })
         observeEvent(input$confirm_restore, {
-            if (!has_permission(store, "Manage Data & Backup")) 
+            if (!policy_allows(store, "data.manage")) 
                 return(showNotification("You do not have permission to manage backups.", type = "error"))
             tryCatch({
                 restore_snapshot(store, input$snapshot)
@@ -612,11 +612,11 @@ settings_module_server <- function(id, store) {
             })
         })
         output$download_bundle <- downloadHandler(filename = function() paste0("GuLab_Inventory_Data_", Sys.Date(), ".zip"), content = function(file) {
-            req(has_permission(store, "Manage Data & Backup"))
+            req(policy_allows(store, "data.manage"))
             export_split_zip(store, file)
         })
         observeEvent(input$import, {
-            if (!has_permission(store, "Manage Data & Backup")) 
+            if (!policy_allows(store, "data.manage")) 
                 return(showNotification("You do not have permission to import data.", type = "error"))
             req(input$upload$datapath)
             tryCatch({

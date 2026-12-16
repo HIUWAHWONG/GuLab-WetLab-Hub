@@ -46,7 +46,7 @@ disposal_module_server <- function(id, store) {
     })
     observeEvent(input$close_drawer, drawer_open(FALSE))
     show_editor <- function(mode) {
-      if (!has_permission(store, "Dispose Items")) return(showNotification("You do not have permission to manage disposal records.", type="error"))
+      if (!policy_allows(store, "inventory.dispose")) return(showNotification("You do not have permission to manage disposal records.", type="error"))
       if(mode=="edit" && is.null(selected())) return(showNotification("Select a record first.", type="warning"))
       edit_mode(mode); showModal(modalDialog(title=if(mode=="add") "Add disposal" else "Edit disposal", size="l",
                                              uiOutput(ns("form")), footer=tagList(modalButton("Cancel"), actionButton(ns("save"), "Save", class="btn-primary"))))
@@ -54,19 +54,19 @@ disposal_module_server <- function(id, store) {
     observeEvent(input$add, show_editor("add")); observeEvent(input$edit, show_editor("edit"))
     output$form <- renderUI(row_form_ui(ns, df_all(), if(edit_mode()=="add") NULL else selected(), locked_columns = "Disposal ID", select_choices=field_choices_for_columns(store,names(df_all())[inventory_is_unit_column(names(df_all()))])))
     observeEvent(input$save, {
-      if (!has_permission(store, "Dispose Items")) return(showNotification("You do not have permission to manage disposal records.", type="error"))
+      if (!policy_allows(store, "inventory.dispose")) return(showNotification("You do not have permission to manage disposal records.", type="error"))
       df <- df_all(); row <- collect_row_form(input, df, locked_columns = "Disposal ID")
       if(edit_mode()=="edit") {idx <- which(df$.row_id==selected_id()); for(nm in names(row)) df[idx,nm] <- row[[nm]][1]}
       else {id_col<-find_col(df,c("^Disposal ID$"));if(!is.null(id_col))row[[id_col]]<-next_stable_id(store,"Disposal");row$.row_id <- if(nrow(df)) max(df$.row_id,na.rm=TRUE)+1 else 1; df <- bind_rows(df,row); selected_id(row$.row_id[1])}
       set_sheet(store,"Disposal",df); removeModal(); showNotification("Disposal record saved and previous file backed up.")
     })
     observeEvent(input$delete, {
-      if (!has_permission(store, "Dispose Items")) return(showNotification("You do not have permission to manage disposal records.", type="error"))
+      if (!policy_allows(store, "inventory.dispose")) return(showNotification("You do not have permission to manage disposal records.", type="error"))
       if(is.null(selected())) return(showNotification("Select a record first.", type="warning"))
       showModal(modalDialog(title="Delete disposal record", p("Delete this record from the workbook session?"),
                             footer=tagList(modalButton("Cancel"),actionButton(ns("confirm_delete"),"Delete",class="btn-danger"))))
     })
-    observeEvent(input$confirm_delete, {if(!has_permission(store,"Dispose Items"))return(showNotification("You do not have permission to manage disposal records.",type="error"));df<-df_all();df<-df[df$.row_id!=selected_id(),,drop=FALSE];set_sheet(store,"Disposal",df);selected_id(NULL);drawer_open(FALSE);removeModal();showNotification("Disposal record deleted and previous file backed up.")})
+    observeEvent(input$confirm_delete, {if(!policy_allows(store, "inventory.dispose"))return(showNotification("You do not have permission to manage disposal records.",type="error"));df<-df_all();df<-df[df$.row_id!=selected_id(),,drop=FALSE];set_sheet(store,"Disposal",df);selected_id(NULL);drawer_open(FALSE);removeModal();showNotification("Disposal record deleted and previous file backed up.")})
     output$export <- downloadHandler(filename=function() paste0("Disposal_",Sys.Date(),".csv"),content=function(file) write.csv(strip_internal_columns(filtered()),file,row.names=FALSE,na=""))
   })
 }

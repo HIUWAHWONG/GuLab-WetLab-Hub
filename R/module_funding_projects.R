@@ -270,7 +270,7 @@ funding_validate_request_change <- function(store, row, old = NULL, historical =
   }
   config <- projects[idx, , drop = FALSE]
   request_date <- funding_parse_dates(funding_values(row, c("Request Date", "RequestDate")))[1L]
-  historical <- isTRUE(historical) && has_permission(store, "Manage Requisitions") && !is.na(request_date) && request_date < Sys.Date()
+  historical <- isTRUE(historical) && policy_allows(store, "purchase.manage") && !is.na(request_date) && request_date < Sys.Date()
   state <- funding_effective_status(config)
   if ((changed || ordering) && state != "Active" && !historical)
     stop("Project ", selected, " is ", state, ". Select an active project.")
@@ -316,7 +316,7 @@ funding_inline_token <- function(row) {
 funding_inline_callback <- function(requests, display, store, ns) {
   column <- which(names(display) == "Project") - 1L
   if (length(column) != 1L) return(DT::JS(""))
-  choices <- funding_project_choices(store, all = has_permission(store, "Manage Requisitions"))
+  choices <- funding_project_choices(store, all = policy_allows(store, "purchase.manage"))
   options <- lapply(seq_along(choices), function(i) list(value = unname(choices[i]), label = names(choices)[i]))
   tokens <- stats::setNames(lapply(seq_len(nrow(requests)), function(i) funding_inline_token(requests[i, , drop = FALSE])), as.character(requests[["Record ID"]]))
   script <- paste0("var fundingColumn=", column, ",fundingOptions=", jsonlite::toJSON(options, auto_unbox = TRUE),
@@ -337,7 +337,7 @@ funding_inline_callback <- function(requests, display, store, ns) {
     "});table.cells(null,fundingColumn).nodes().to$().addClass('funding-project-cell').attr('title','Double-click to select a funding project');")
   # A native dropdown stays visible in each status cell. DataTables retains the
   # underlying text for sorting/searching and exports.
-  if(has_permission(store,"Manage Requisitions")) {
+  if(policy_allows(store, "purchase.manage")) {
     status_column <- which(names(display)=="Status")-1L
     status_tokens <- stats::setNames(lapply(seq_len(nrow(requests)),function(i) requisition_row_token(requests[i,,drop=FALSE])),as.character(requests[["Record ID"]]))
     if(length(status_column)==1L) script <- paste0(script,
@@ -451,8 +451,8 @@ funding_projects_module_server <- function(id, store, embedded = FALSE) {
     ns <- session$ns
     selected <- reactiveVal(NULL); edit_id <- reactiveVal(NULL)
     periods <- reactiveVal(list())
-    ready <- function() has_permission(store,"View Funding Projects") && store$page_ready(if (embedded) "reports" else "funding_projects")
-    can_manage <- function() has_permission(store,"View Funding Projects") && has_permission(store,"Manage Funding Projects")
+    ready <- function() policy_allows(store, "funding.view") && store$page_ready(if (embedded) "reports" else "funding_projects")
+    can_manage <- function() policy_allows(store, "funding.view") && policy_allows(store, "funding.manage")
     anchor <- reactive({ value <- funding_parse_dates(input$as_of %||% Sys.Date()); validate(need(length(value) == 1L && !is.na(value), "Choose a valid period date.")); value })
     projects <- reactive({ req(ready()); funding_get_projects(store) })
     requests <- reactive({ req(ready()); get_sheet(store, "Requisitions") })

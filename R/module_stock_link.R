@@ -210,7 +210,7 @@ requisition_stock_after_change <- function(store, record_ids, old_status = "", n
       if (nrow(row) != 1L || !identical(requisition_value(row, "Status"), "Received") || identical(old_status, "Received")) NULL
       else if (!nrow(requisition_stock_pending(row))) NULL
       else if (!requisition_stock_linked(row)) { tell(paste0(rid, " is received but not linked to an inventory item yet. Use the banner at the top to add it to stock."), "warning"); list(id = rid, status = "unlinked") }
-      else if (!has_permission(store, "Manage Inventory")) { tell(paste0(rid, " is received; adding it to inventory needs Manage Inventory permission."), "warning"); list(id = rid, status = "no_permission") }
+      else if (!policy_allows(store, "inventory.edit")) { tell(paste0(rid, " is received; adding it to inventory needs Manage Inventory permission."), "warning"); list(id = rid, status = "no_permission") }
       else {
         res <- requisition_stock_in(store, rid, requisition_value(row, "Stock Table"), requisition_value(row, "Stock Item ID"), "existing", actor = stock_user(store))
         tell(if (identical(res$status, "stocked")) paste0("Added ", stock_fmt(res$added), " to ", res$item_id, " (now ", stock_fmt(res$new), ").") else paste0(rid, ": already in inventory."))
@@ -234,7 +234,7 @@ requisition_stock_server <- function(input, output, session, store, selected, de
     df <- ensure_requisition_columns(get_sheet(store, "Requisitions")); r <- df[which(as.character(df[["Record ID"]]) == id), , drop = FALSE]
     if (nrow(r) == 1L) r else NULL
   }
-  can_stock <- function() has_permission(store, "Manage Inventory") && has_permission(store, "Manage Requisitions")
+  can_stock <- function() policy_allows(store, "inventory.edit") && policy_allows(store, "purchase.manage")
   open_modal <- function(row) {
     if (!can_stock())
       return(showNotification("Adding to inventory needs both Manage Requisitions and Manage Inventory permission.", type = "error"))

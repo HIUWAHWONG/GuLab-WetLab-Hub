@@ -120,7 +120,7 @@ af_equipment_server <- function(input, output, session, store, current_row, on_s
   observeEvent(input$af_open_d, { if (isTRUE(input$af_open_d > 0L)) go() }, ignoreInit = TRUE)
   cur <- function() { base <- af_get(key()); base <- if (is.null(af_all()[[key()]])) utils::modifyList(base, list()) else base; af_collect(input, base, "af_") }
   observeEvent(input$af_save, tryCatch({
-    if (!has_permission(store, "Manage Inventory")) stop("You do not have permission to change this.")
+    if (!policy_allows(store, "inventory.edit")) stop("You do not have permission to change this.")
     k <- key(); if (!nzchar(k)) return()
     if (identical(input$af_has, "yes")) { rec <- cur(); rec$alarmed <- TRUE; rec$source <- "equipment"; af_save(k, rec); safe_append_audit_log(store, "Alarm form saved", "Alarm forms", record_id = k, details = rec$name); showNotification(paste0("Alarm form saved. ", af_status(rec)), type = "message", duration = 6) }
     else { all <- af_all(); if (!is.null(all[[k]])) { r <- all[[k]]; r$alarmed <- FALSE; af_save(k, r) }; showNotification("Saved: no alarm system.", type = "message") }
@@ -145,7 +145,7 @@ alarmform_ui <- function(id) {
 }
 alarmform_server <- function(id, store) {
   moduleServer(id, function(input, output, session) {
-    ns <- session$ns; tick <- reactiveVal(0L); can <- function() has_permission(store, "Manage Workspace")
+    ns <- session$ns; tick <- reactiveVal(0L); can <- function() policy_allows(store, "workspace.manage")
     me <- function() tryCatch(stock_user(store), error = function(e) "")
     rows <- reactive({ tick()
       tk <- lapply(names(ln2_tanks), function(k) c(list(key = k), af_from_tank(k))); ot <- af_all(); ot <- ot[!names(ot) %in% names(ln2_tanks)]

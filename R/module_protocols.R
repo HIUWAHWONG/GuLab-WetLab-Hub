@@ -203,8 +203,8 @@ protocols_server <- function(id, store, active = function() TRUE) {
   shiny::moduleServer(id, function(input, output, session) {
     ns <- session$ns
     current <- shiny::reactiveVal(NULL); tick <- shiny::reactiveVal(0L)
-    can_manage <- function() has_permission(store, "Manage Inventory")
-    can_approve <- function() has_permission(store, "Manage Users")
+    can_manage <- function() policy_allows(store, "inventory.edit")
+    can_approve <- function() policy_allows(store, "users.manage")
     actor <- function() tryCatch(as.character(audit_actor(store)), error = function(e) "")
     audit <- function(action, doc, field = "", old = "", new = "", details = "") safe_append_audit_log(store, action, "Protocols", doc, field = field, old_value = old, new_value = new, details = details)
     today <- function() format(Sys.Date(), "%Y-%m-%d")

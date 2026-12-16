@@ -96,7 +96,7 @@ physical_count_module_server <- function(id, store, definitions) {
 
     # ---- Phase 3: weekly smart micro-count -----------------------------------------------------------------------
     micro_tick <- reactiveVal(0L)
-    micro_can <- function() has_permission(store, "Perform Physical Count") || has_permission(store, "Manage Inventory")
+    micro_can <- function() policy_allows(store, "inventory.count") || policy_allows(store, "inventory.edit")
     micro_rows <- reactive({
       req(store$page_ready("physical_count")); micro_tick(); ensure_all_data_loaded(store)
       micro_count_candidates(store, active_asset_definitions(store, definitions, physical_count_only = TRUE), n = 8L)
@@ -156,7 +156,7 @@ physical_count_module_server <- function(id, store, definitions) {
     output$download_template <- downloadHandler(
       filename = function() paste0("Physical_Count_", input$category, "_", Sys.Date(), ".xlsx"),
       content = function(file) {
-        req(has_permission(store, "Perform Physical Count"))
+        req(policy_allows(store, "inventory.count"))
         df <- strip_internal_columns(category_df())
         stock <- count_stock_col(df)
         df$`Current Quantity` <- if (!is.null(stock)) as.character(df[[stock]]) else ""
@@ -174,7 +174,7 @@ physical_count_module_server <- function(id, store, definitions) {
     output$download_blank <- downloadHandler(
       filename = function() paste0("Blank_Inventory_Template_", input$category, ".xlsx"),
       content = function(file) {
-        req(has_permission(store, "Perform Physical Count"))
+        req(policy_allows(store, "inventory.count"))
         df <- strip_internal_columns(category_df())
         blank <- df[0, , drop = FALSE]
         blank$`Counted Quantity` <- character()
@@ -277,7 +277,7 @@ physical_count_module_server <- function(id, store, definitions) {
     }, server = FALSE)
 
     observeEvent(input$apply, {
-      if (!has_permission(store, "Perform Physical Count")) return(showNotification("You do not have permission to apply physical counts.", type = "error"))
+      if (!policy_allows(store, "inventory.count")) return(showNotification("You do not have permission to apply physical counts.", type = "error"))
       x <- validated()
       req(!is.null(x), identical(x$category, input$category), any(!is.na(x$indices)))
       showModal(modalDialog(

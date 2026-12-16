@@ -173,7 +173,7 @@ gulab_upgrade_ui <- function(ns) {
 gulab_upgrade_server <- function(input, output, session, store) {
   ns <- session$ns
   insp <- shiny::reactiveVal(NULL); err <- shiny::reactiveVal(NULL); result <- shiny::reactiveVal(NULL); rev <- shiny::reactiveVal(0L)
-  can <- function() has_permission(store, "Manage Users")
+  can <- function() policy_allows(store, "users.manage")
   actor <- function() tryCatch(as.character(audit_actor(store)), error = function(e) "")
   shiny::observeEvent(input$upg_file, {
     f <- input$upg_file; err(NULL); result(NULL); insp(NULL)
