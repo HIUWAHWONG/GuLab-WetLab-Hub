@@ -431,7 +431,8 @@ funding_projects_module_ui <- function(id,can_manage=FALSE,embedded=FALSE) {
     div(class="funding-controls",
       selectInput(ns("view"),"Projects",c("All projects","Active","Inactive","Over limit","Near / over limit","Needs review")),
       actionButton(ns("refresh"),"Refresh",class="btn-light"),
-      downloadButton(ns("export"),"Export usage",class="btn-secondary-soft")),
+      downloadButton(ns("export"),"Export usage",class="btn-secondary-soft"),
+      uiOutput(ns("unassigned_badge"),inline=TRUE,class="funding-unassigned-slot")),
     div(class="full-table-panel funding-table",DTOutput(ns("table"))),
     p(class="funding-small","Choose a period for each project. Double-click a project row to view its requests."),
     uiOutput(ns("quality")))
@@ -460,8 +461,19 @@ funding_projects_module_server <- function(id, store, embedded = FALSE) {
     task_target_seen<-reactiveVal(NULL)
     observe({target<-store$task_funding_target;req(!embedded,ready(),!is.null(input$view),target)
       if(!identical(isolate(task_target_seen()),target$nonce)){task_target_seen(target$nonce);periods(list());updateSelectInput(session,"view",selected=target$view)}})
+    # v1.5.4: the synthetic "Unassigned" bucket is not a registered grant; it is shown as a small clickable badge instead of a table row.
+    unassigned_n <- reactive({
+      data <- summary(); if (!nrow(data)) return(0L)
+      i <- which(data[["Project ID"]] == "Unassigned"); if (!length(i)) 0L else as.integer(sum(data[["Counted Lines"]][i], na.rm = TRUE))
+    })
+    output$unassigned_badge <- renderUI({
+      n <- unassigned_n(); if (n < 1L) return(NULL)
+      actionLink(ns("open_unassigned"), paste0("\u23F3 ", n, " unassigned request", if (n == 1L) "" else "s", " \u2192 Assign"), class = "funding-unassigned-badge", title = "Requests without a project number. Open them to assign a project.")
+    })
+    observeEvent(input$open_unassigned, open_transactions("Unassigned"), ignoreInit = TRUE)
     shown <- reactive({
       data <- summary(); if (!nrow(data)) return(data)
+      data <- data[data[["Project ID"]] != "Unassigned", , drop = FALSE]; if (!nrow(data)) return(data)
       keep <- switch(input$view %||% "All projects", Active = data$Status == "Active", Inactive = data$Status != "Active",
         `Near / over limit` = data$Status=="Active" & !is.na(data$Utilization) & data$Utilization>=.8,
         `Over limit` = !is.na(data[["Cycle Limit"]]) & data[["Used / committed"]] > data[["Cycle Limit"]] + .005,

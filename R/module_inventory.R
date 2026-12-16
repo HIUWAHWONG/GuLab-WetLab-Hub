@@ -80,16 +80,23 @@ inventory_module_server <- function(id, store, definitions) {
         })
         output$all_table <- DT::renderDT({
             d <- all_data(); esc <- htmltools::htmlEscape
+            if (!nrow(d)) {
+                q <- trimws(input$all_search %||% "")
+                msg <- if (nzchar(q)) paste0('<div class="p4-empty-card"><b>No matches for \u201c', esc(q), '\u201d</b><span>Try a shorter name, an ID, a catalog number or a location.</span></div>') else '<div class="p4-empty-card"><b>No records yet</b><span>Items you add to the inventory appear here.</span></div>'
+                empty <- data.frame(Item = character(), Available = character(), Location = character(), `Key Specs` = character(), `Last Updated` = character(), Actions = character(), `Item ID` = character(), check.names = FALSE, stringsAsFactors = FALSE)
+                return(DT::datatable(empty, rownames = FALSE, selection = "none", escape = FALSE, class = "stripe hover",
+                    options = list(dom = "t", paging = FALSE, ordering = FALSE, language = list(emptyTable = msg))))
+            }
             has_tank <- inventory_location_code_matches(d[["Location Code"]], "LN2-TANK-1") | inventory_location_code_matches(d[["Location Code"]], "LN2-TANK-2")
             tank_no <- ifelse(inventory_location_code_matches(d[["Location Code"]], "LN2-TANK-1"), "1", "2")
             item <- paste0('<div class="p4-item"><b>', esc(d$Item), '</b><span class="p4-cat">', esc(d$Category), '</span></div>')
-            loc <- paste0('<span class="p4-loc">', esc(d$Location), '</span>', ifelse(has_tank, paste0(' <button type="button" class="btn btn-sm inv-go-tank p4-view" data-tank="', tank_no, '" title="Show the slots in the tank">\U0001F4CD View</button>'), ""))
+            loc <- paste0('<span class="p4-loc" title="', esc(d$Location), '">', esc(d$Location), '</span>', ifelse(has_tank, paste0(' <button type="button" class="btn btn-sm inv-go-tank p4-view" data-tank="', tank_no, '" title="Show the slots in the tank">\U0001F4CD View</button>'), ""))
             take <- ifelse(d$.can_take, paste0('<button type="button" class="btn btn-sm p4-act p4-take" data-key="', esc(d$.asset_key), '" data-id="', esc(d$.item_id), '" title="Take out one (-1)">-1</button>'), "")
-            act <- paste0(take, '<button type="button" class="btn btn-sm p4-act p4-reorder" data-name="', esc(d$Item), '" data-id="', esc(d$.item_id), '" title="Request this item again">Re-order</button>')
-            out <- data.frame(Item = item, Available = esc(d$Available), Location = loc, `Key Specs` = esc(d$`Key Specs`), `Last Updated` = esc(d$`Last Updated`), Actions = act, `Item ID` = paste0('<span class="p4-id">', esc(d$.item_id), '</span>'), .asset_key = d$.asset_key, .item_id = d$.item_id, check.names = FALSE, stringsAsFactors = FALSE)
+            act <- paste0('<span class="p4-actwrap">', take, '<button type="button" class="btn btn-sm p4-act p4-reorder" data-name="', esc(d$Item), '" data-id="', esc(d$.item_id), '" title="Request this item again">Re-order</button></span>')
+            out <- data.frame(Item = item, Available = esc(d$Available), Location = loc, `Key Specs` = paste0('<span class="p4-clip" title="', esc(d$`Key Specs`), '">', esc(d$`Key Specs`), '</span>'), `Last Updated` = esc(d$`Last Updated`), Actions = act, `Item ID` = paste0('<span class="p4-id">', esc(d$.item_id), '</span>'), .asset_key = d$.asset_key, .item_id = d$.item_id, check.names = FALSE, stringsAsFactors = FALSE)
             n <- ncol(out)
             opts <- compact_dt_options(pageLength = 15, scrollX = TRUE, columns = names(out))
-            opts$columnDefs <- c(opts$columnDefs, list(list(visible = FALSE, targets = c(n - 2L, n - 1L)), list(orderable = FALSE, searchable = FALSE, targets = 5L), list(width = "26%", targets = 0L), list(width = "90px", targets = 1L), list(width = "24%", targets = 2L), list(width = "18%", targets = 3L), list(width = "96px", targets = 4L), list(width = "110px", targets = 5L), list(width = "150px", targets = 6L)))
+            opts$columnDefs <- c(opts$columnDefs, list(list(visible = FALSE, targets = c(n - 2L, n - 1L)), list(orderable = FALSE, searchable = FALSE, targets = 5L), list(width = "26%", targets = 0L), list(width = "104px", targets = 1L), list(width = "28%", targets = 2L, className = "p4-col-loc"), list(width = "18%", targets = 3L), list(width = "96px", targets = 4L), list(width = "132px", targets = 5L), list(width = "150px", targets = 6L)))
             DT::datatable(out, rownames = FALSE, selection = "none", escape = FALSE, options = opts, class = "stripe hover",
                 callback = htmlwidgets::JS(sprintf("table.on('click', 'button.inv-go-tank', function(e){ e.stopPropagation(); var r = table.row($(this).closest('tr')).data(); Shiny.setInputValue('go_tank', {tank: $(this).data('tank'), q: r[r.length-1], t: Date.now()}, {priority: 'event'}); });
                   table.on('click', 'button.p4-take', function(e){ e.stopPropagation(); Shiny.setInputValue('inventory-asset_' + $(this).data('key') + '-quick_take', {id: String($(this).data('id')), t: Date.now()}, {priority: 'event'}); });

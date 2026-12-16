@@ -2884,3 +2884,80 @@ html body .ln2-sbox.is-closed .ln2-pop { display: none; }
 .ln2-sub-log .ln2-logfilter select { height: 28px; min-height: 28px; padding: 2px 22px 2px 8px; font-size: 12.5px; border-radius: 8px; }
 .ln2-lognote { font-size: 11.5px; color: #8a6d1d; background: #fffaf0; border: 1px solid #f3e6c4; border-radius: 6px; padding: 3px 8px; margin: 0 0 6px; }
 html body .gulab-ln2-page .ln2-p4-nav { overflow: visible; position: relative; z-index: 30; }   /* v1.5.2: lets the Find a vial result card drop below the bar */
+
+/* ==== v1.5.4: unified search inputs (soft fill + border + magnifier; white + blue ring on hover/focus) ===================== */
+html body input.form-control[placeholder^="Search" i]:not([type=hidden]),
+html body input[type="search"].form-control,
+html body .ln2-sbox input.form-control {
+  background-color: #F1F5F9 !important;
+  border: 1px solid #CBD5E1 !important;
+  border-radius: 8px !important;
+  color: #0F172A;
+  transition: background-color .12s ease, border-color .12s ease, box-shadow .12s ease;
+}
+html body input.form-control[placeholder^="Search" i]:not([type=hidden]),
+html body input[type="search"].form-control {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748B' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><circle cx='11' cy='11' r='7'/><line x1='21' y1='21' x2='16.5' y2='16.5'/></svg>") !important;
+  background-repeat: no-repeat !important;
+  background-position: 10px 50% !important;
+  background-size: 16px 16px !important;
+  padding-left: 32px !important;
+}
+html body input.form-control[placeholder^="Search" i]:not([type=hidden]):hover,
+html body input[type="search"].form-control:hover,
+html body .ln2-sbox input.form-control:hover,
+html body input.form-control[placeholder^="Search" i]:not([type=hidden]):focus,
+html body input[type="search"].form-control:focus,
+html body .ln2-sbox input.form-control:focus {
+  background-color: #FFFFFF !important;
+  border-color: #1E3A8A !important;
+}
+html body input.form-control[placeholder^="Search" i]:not([type=hidden]):focus,
+html body input[type="search"].form-control:focus,
+html body .ln2-sbox input.form-control:focus { box-shadow: 0 0 0 3px rgba(30, 58, 138, .22) !important; outline: none; }
+html body input.form-control[placeholder^="Search" i]::placeholder { color: #64748B; }
+/* the LN2 search keeps its own icon element */
+html body .ln2-sbox input.form-control[placeholder^="Search" i] { background-image: none !important; padding-left: 30px !important; }
+
+/* ==== v1.5.4: Find table - Available / Location headers, Actions side by side in one 36px row ============================ */
+html body .p4-find-table table.dataTable thead th { white-space: nowrap; padding-right: 22px; }
+html body .p4-find-table table.dataTable thead th:nth-child(2) { min-width: 104px; }
+html body .p4-find-table table.dataTable th.p4-col-loc, html body .p4-find-table table.dataTable td.p4-col-loc { min-width: 220px; }
+html body .p4-find-table table.dataTable tbody td { height: 36px; padding-top: 4px; padding-bottom: 4px; vertical-align: middle; }
+html body .p4-find-table .p4-loc { display: inline; }
+html body .p4-actwrap { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: 4px; white-space: nowrap; }
+html body .p4-actwrap .p4-act { margin-right: 0; }
+html body .p4-empty-card { display: flex; flex-direction: column; gap: 4px; align-items: center; padding: 28px 16px; border: 1px dashed #CBD5E1; border-radius: 10px; background: #F8FAFC; color: #475569; }
+html body .p4-empty-card b { color: #0F172A; font-size: 14px; }
+html body .p4-empty-card span { font-size: 12px; }
+
+/* ==== v1.5.4: Funding Projects - unassigned requests badge ================================================================== */
+html body .funding-unassigned-slot { margin-left: auto; align-self: center; }
+html body .funding-unassigned-badge { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 999px; border: 1px solid #FDE68A; background: #FFFBEB; color: #92400E; font-size: 12px; font-weight: 500; text-decoration: none; }
+html body .funding-unassigned-badge:hover { background: #FEF3C7; color: #78350F; }
+
+/* ==== v1.5.4 LN2: rack pills and box pills share one left edge; box pills get the progress bar + percentage back ============ */
+html body .ln2-nv-r1c .ln2-p4-row1 .ln2-owner-toggle { flex: 0 0 152px; width: 152px; display: grid; grid-template-columns: 1fr 1fr; gap: 0; }
+html body .ln2-nv-r1c .ln2-p4-row1 .ln2-owner-pill { white-space: nowrap; padding: 0 6px; text-align: center; }
+html body .ln2-nv-r1c .ln2-p4-racks { justify-content: flex-start; }
+html body .ln2-nv-r2c { padding-left: 160px; box-sizing: border-box; }
+html body .ln2-nv-r2c .ln2-bxwrap { justify-content: flex-start; margin-left: 0; padding-left: 0; }
+html body .ln2-nv-r2c .ln2-bx { position: relative; height: 28px; padding: 0 7px 3px; display: inline-flex; align-items: center; gap: 4px; overflow: hidden; }
+html body .ln2-bx-t { font-weight: 600; }
+html body .ln2-bx-p { font-size: 10.5px; color: var(--gl-muted); }
+html body .ln2-bx.is-on .ln2-bx-p { color: rgba(255,255,255,.85); }
+html body .ln2-bx-b { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: #EEF2F6; }
+html body .ln2-bx-b span { display: block; height: 100%; background: #16A34A; }
+html body .ln2-bx.is-on .ln2-bx-b { background: rgba(255,255,255,.35); } html body .ln2-bx.is-on .ln2-bx-b span { background: #fff; }
+html body .p4-find-table .p4-loc { display: inline-block; max-width: 250px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+html body .p4-find-table .p4-clip { display: block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html body .p4-find-table table.dataTable tbody td { white-space: nowrap; }
+html body .p4-find-table table.dataTable tbody td { padding-top: 2px; padding-bottom: 2px; }
+
+/* ==== v1.5.4: Freezer layouts - wizard button + empty state ================================================================ */
+html body .freezer-wizard-slot { margin-left: auto; align-self: center; }
+html body .freezer-wizard-btn { height: 32px; white-space: nowrap; }
+html body .freezer-empty { display: flex; flex-direction: column; gap: 3px; padding: 14px 16px; border: 1px dashed #CBD5E1; border-radius: 10px; background: #F8FAFC; color: #475569; font-size: 13px; }
+html body .freezer-empty strong { color: #0F172A; }
+html body .freezer-layout .ln2-toolbar { flex-wrap: wrap; }
+html body .freezer-wizard-slot { flex: 0 0 auto; }

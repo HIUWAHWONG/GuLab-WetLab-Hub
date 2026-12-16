@@ -14,7 +14,7 @@ const [,, adminUrl, memberUrl, shots] = process.argv; let fails = 0; const ok = 
   const sb = '.ln2-nv-r2r .ln2-sbox input';
   ok(await p.locator('.ln2-sbox .ln2-sicon svg').isVisible(), 'search: magnifier prefix icon visible');
   const css0 = await p.$eval(sb, e => { const c = getComputedStyle(e); return [c.borderTopColor, c.boxShadow, c.paddingLeft]; });
-  ok(css0[0] === 'rgb(207, 212, 220)' && css0[1] === 'none' && parseInt(css0[2]) >= 28, 'search: light-gray border, left padding for icon ' + css0.join(' | '));
+  ok(css0[0] === 'rgb(203, 213, 225)' && css0[1] === 'none' && parseInt(css0[2]) >= 28, 'search: light-gray border, left padding for icon ' + css0.join(' | '));
   ok(!(await p.locator('.ln2-sclear').isVisible()), 'search: x hidden while empty');
   await p.focus(sb); await p.waitForTimeout(400);
   const css1 = await p.$eval(sb, e => { const c = getComputedStyle(e); return [c.borderTopColor, c.boxShadow]; });
@@ -23,7 +23,7 @@ const [,, adminUrl, memberUrl, shots] = process.argv; let fails = 0; const ok = 
   await p.fill(sb, 'Kasumi'); await p.waitForSelector('.ln2-pop .ln2-pop-row', { timeout: 15000 });
   ok(await p.locator('.ln2-sclear').isVisible(), 'search: x visible once there is text');
   const head = await p.$eval('.ln2-pop-head', e => e.innerText); const nHit = parseInt(head);
-  ok(nHit > 0 && /found in this tank/.test(head), 'popover: hit count "' + head + '"');
+  ok(nHit > 0 && /found across all tanks/.test(head), 'popover: hit count "' + head + '"');
   const row0 = await p.$eval('.ln2-pop-row', e => e.innerText.replace(/\s+/g, ' '));
   ok(/Kasumi/.test(row0) && /P\s?5/.test(row0) && /Rack [A-G] · Box \d+ · Slot [A-I]\d/.test(row0), 'popover row: name + P + position (' + row0 + ')');
   const pc = await p.$eval('.ln2-pop', e => { const c = getComputedStyle(e); return [c.backgroundColor, c.boxShadow !== 'none']; }); ok(pc[0] === 'rgb(255, 255, 255)' && pc[1], 'popover: white card with shadow');
