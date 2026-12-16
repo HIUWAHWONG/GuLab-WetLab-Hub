@@ -11,7 +11,7 @@ gulab_self_test <- function(app_dir=getwd()) {
   for(p in sources)invisible(parse(file.path(app_dir,p),encoding='UTF-8'))
   message('PASS: ',length(sources),' R source files parse.')
   e<-new.env(parent=globalenv())
-  for(n in c('data_store.R','ui_helpers.R','auth.R','module_asset.R','module_inventory.R','module_count.R','module_requisitions.R','module_erp_flow.R','module_equipment_directory.R','module_funding_projects.R','module_disposal.R','module_reports.R','module_settings.R','module_lookup_lists.R'))sys.source(file.path(app_dir,'R',n),e)
+  for(n in c('data_store.R','ui_helpers.R','auth.R','module_asset.R','module_inventory.R','module_count.R','requisition_phase2.R','module_requisitions.R','module_stock_link.R','module_erp_flow.R','module_equipment_directory.R','module_funding_projects.R','module_disposal.R','module_reports.R','module_settings.R','module_lookup_lists.R'))sys.source(file.path(app_dir,'R',n),e)
   tree<-parse(file.path(app_dir,'app.R'))
   for(name in c('DATA_FILES','asset_definitions')){
     found<-Filter(function(x)is.call(x)&&identical(x[[1]],as.name('<-'))&&identical(x[[2]],as.name(name)),as.list(tree))
@@ -29,6 +29,13 @@ gulab_self_test <- function(app_dir=getwd()) {
   if(nrow(pcs)&&any(!as.character(pcs[['Form Factor']])%in%c('Laptop','Desktop')))stop('PC Type must be Laptop or Desktop.')
   counters<-loaded$ID_Counters;stopifnot(all(c('Data Module','Prefix','Last Number')%in%names(counters)),'INV_PC'%in%counters[['Data Module']])
   message('PASS: all data modules open; PC schema, categories, stable IDs and counters are present.')
+  # Requisitions Phase 2: the status list, the new columns (added to old workbooks automatically) and the read-only snapshot must be in place.
+  req<-e$ensure_requisition_columns(loaded$Requisitions)
+  p2<-c('Original Item Description','Original Supplier Item','Original Quantity','Original Requester','Original Request Date','Split From ID','Merged Group','Stocked Flag','Stock Table','Stock Item ID')
+  stopifnot(all(p2%in%names(req)),'Needs Info'%in%e$requisition_statuses,all(c('INV_Cell_Lines','INV_PDX_Models')%in%names(loaded)))
+  stopifnot(identical(e$ensure_requisition_columns(req)[,p2],req[,p2]))  # running the upgrade twice changes nothing
+  stopifnot(all(c('INV_Cell_Lines','INV_PDX_Models')%in%vapply(e$stock_stockable_definitions(list(a=list(sheet='INV_Cell_Lines'),b=list(sheet='INV_PDX_Models'))),function(d)d$sheet,'')))
+  message('PASS: Requisitions Phase 2 schema (snapshot, split, merged group, stock link) is in place and idempotent; Cell Lines / PDX Models can receive stock.')
   message('ERP connector: ',e$GULAB_ERP_FLOW_VERSION,'. Chromote installed: ',requireNamespace('chromote',quietly=TRUE),'.')
   message('PASS: no data files were changed. COH login/MFA and ERP navigation require a separate live test.')
   invisible(TRUE)

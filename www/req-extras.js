@@ -5,12 +5,13 @@
   document.addEventListener('mousemove',function(e){var n=e.target.closest&&e.target.closest('.req-st-has-flag');if(n)place(e);});
   document.addEventListener('mouseout',function(e){var n=e.target.closest&&e.target.closest('.req-st-has-flag');if(n)tipEl().style.display='none';});
   // "!" flag on the Status cell of canceled / denied / merged requests; map = {Record ID: text}
-  window.gulabStatusFlags=function(table,map,sc,ic){
+  window.gulabStatusFlags=function(table,map,sc,ic,amber){
+    amber=amber||{};
     function run(){
       table.rows({page:'current'}).every(function(){
         var d=this.data(),id=String(d[ic]==null?'':d[ic]).replace(/<[^>]*>/g,'').trim(),t=map[id],td=table.cell(this.index(),sc).node();
         if(!td)return;var $td=$(td);$td.find('.req-st-flag').remove();$td.removeClass('req-st-has-flag').removeAttr('data-tip');
-        if(t){$td.addClass('req-st-has-flag').attr('data-tip',t).append('<span class="req-st-flag">!</span>');}
+        if(t){$td.addClass('req-st-has-flag').attr('data-tip',t).append('<span class="req-st-flag'+(amber[id]?' amber':'')+'">!</span>');}
       });
     }
     table.off('draw.stflag').on('draw.stflag',function(){setTimeout(run,0);});
