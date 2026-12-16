@@ -1,5 +1,11 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.5.6 (2026-12-16)
+LN2 top bar: slim toggle, every box visible. CSS only.
+- `My boxes | All boxes` is now a compact 26 px segmented control (light selected state instead of a big dark pill), vertically centered with the rack pills.
+- The box row wraps onto extra lines instead of hiding boxes: all 13 boxes of Tank 1 and all of Tank 2 are visible at 1366 and 1920 px, and the row no longer runs under `Box map | List | Tank care`. Header height limit in `PHASE4_UI_TEST` is now 130 px (was 110) because the row may wrap.
+- Test: `tools/V156_UI_TEST.js` (both tanks, 1366 and 1920 px).
+
 ## v1.5.5 (2026-12-16)
 R packages are checked and installed at start, and the Sync with ERP dialog is two layers. No data migration; the ERP reading code (`R/module_erp_flow.R`) is untouched.
 - Dependencies: new `R/deps.R` (`gulab_ensure_dependencies()`), used at the top of `app.R` and by the new `tools/Install_Dependencies.R` (`tools/install_packages.R` now forwards to it). Missing required packages are installed silently with `install.packages(quiet = TRUE)` from `https://cloud.r-project.org` (override with `GULAB_CRAN_REPO`; `GULAB_AUTO_INSTALL=0` turns installing off). Offline or read-only library: one clear `[deps]` log line and the app still starts. Required list comes from a scan of `app.R`, `R/*.R`, `tools/*.R`; optional packages (`chromote`, `pdftools`, `tesseract`, `keyring`) are only reported, never auto-installed (each has its own on-demand setup). Credentials keep their existing Windows DPAPI / sodium storage (there was no `openssl` path and no `erp_vault.R`; the real file is `R/erp_credentials.R`). Test: `tools/DEPS_TEST.R`.
