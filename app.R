@@ -24,6 +24,8 @@ source_site("R/comp_table.R")
 source_site("R/module_requisitions.R")
 source_site("R/module_help.R")  # gulab_help
 source_site("R/module_erp_flow.R")
+source_site("R/erp_credentials.R")
+source_site("R/erp_queue.R")
 source_site("R/module_equipment_directory.R")
 source_site("R/alarmform.R")
 source_site("R/module_funding_projects.R")
@@ -271,8 +273,6 @@ ui <- fluidPage(
     base_font = font_collection("Inter", "Segoe UI", "Arial", "sans-serif")
   ),
   tags$head(
-    tags$link(rel = "stylesheet", href = paste0("00-design-tokens.css?v=", tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0"))),
-    tags$link(rel='stylesheet', href='computers-ui.css?v=1.3.0'),
     tags$script(src='computers-ui.js?v=1.3.0', defer=NA),
     tags$script(src = 'remember-account.js?v=2', defer = NA),
     tags$script(src = 'stay-signed-in.js?v=1', defer = NA),
@@ -283,29 +283,16 @@ ui <- fluidPage(
       type = "image/x-icon", 
       href = "favicon.ico"
       ),
-    tags$link(
-      rel = "stylesheet",
-      type = "text/css",
-      href = "app.css?v=1.9.4"
-    ),
-    tags$link(rel="stylesheet",type="text/css",href="task.css?v=1.9.6"),
-    tags$link(rel="stylesheet",type="text/css",href="notices.css?v=1"),
     tags$script(src="notices.js?v=1"),
-    tags$link(rel="stylesheet",type="text/css",href="list-focus.css?v=2"),
-    tags$link(rel="stylesheet",type="text/css",href="dashboard-compact.css?v=2"),
-    tags$link(rel="stylesheet",type="text/css",href="req-extras.css?v=9"),
     tags$script(src="req-extras.js?v=2"),
     tags$script(src="field-tips.js?v=1"),
     tags$script(src="cell-clip.js?v=1"),
-    tags$link(rel="stylesheet",type="text/css",href="settings-align.css?v=1"),
     tags$script(src="settings-align.js?v=1"),
-    tags$link(rel="stylesheet", href="ui-polish.css?v=2"),
-    tags$link(rel="stylesheet", href=paste0("theme-tech.css?v=", tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0"))),
     tags$script(src="ui-polish.js?v=2"),
     tags$script(src="live-sync.js?v=1"),
-    tags$link(rel = "stylesheet", href = paste0("phase3.css?v=", tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0"))),
     tags$script(src = "phase3.js?v=1", defer = NA),
-    tags$link(rel = "stylesheet", href = paste0("phase4.css?v=", tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0"))),
+    tags$link(rel = "stylesheet", href = paste0("gulab-core.css?v=", tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0"))),
+    tags$script(src = paste0("gulab-core.js?v=", tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0")), defer = NA),
     tags$script(src = paste0("phase4.js?v=", tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0")), defer = NA),
     tags$script(HTML("Shiny.addCustomMessageHandler('gulab.clickWhenReady',function(id){var n=0,h=setInterval(function(){var b=document.getElementById(id);if(b||++n>50){clearInterval(h);if(b)b.click();}},100);});")),
     tags$script(src="list-focus.js?v=2",defer=NA),
@@ -1567,6 +1554,7 @@ observeEvent(input$task_missing_locations, dash_view("missing"))
 
 tryCatch(gulab_apply_list_overrides(), error = function(e) NULL)
 later::later(function() tryCatch(gulab_boot_confirm(APP_ROOT), error = function(e) NULL), 60)   # the program survived its first minute: an automatic update is confirmed
+tryCatch(erp_queue_host_start(), error = function(e) NULL)   # host-side worker for queued "Sync via host" jobs (R/erp_queue.R)
 shinyApp(ui, server)
 # GuLab UI toolkit 1.8.1 installed
 # GuLab task views 1.9.0 installed

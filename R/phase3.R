@@ -135,6 +135,19 @@ inventory_count_confirm <- function(store, sheet, item_id, counted = NULL, user 
     stock_ledger_append(store, list(list(`Item ID` = item_id, User = user, Quantity = "0", Purpose = paste0("Micro-count: book = shelf", if (nzchar(note)) paste0(" (", note, ")") else ""), `Entry Type` = "Count Confirmed", Category = sheet, `Book Quantity` = stock_fmt(old), `Counted Quantity` = stock_fmt(new))))
   invisible(list(old = old, new = new))
 }
+# v1.5.0: Undo for a micro-count confirm / correction. Snapshot the cells a confirm may touch, restore them on Undo.
+inventory_verify_snapshot <- function(store, sheet, item_id) {
+  df <- get_sheet(store, sheet); idc <- find_col(df, c("^Item ID$")); sc <- inventory_stock_column(df); i <- which(trimws(as.character(df[[idc]])) == trimws(item_id))
+  if (length(i) != 1L) stop("Item not found.")
+  cols <- intersect(c(sc, "Last Verified Date", "Legacy Status", "Last Updated", gulab_inv_date_col), names(df))
+  list(sheet = sheet, id = item_id, cells = stats::setNames(lapply(cols, function(cn) as.character(df[[cn]][i])), cols), t = Sys.time())
+}
+inventory_verify_restore <- function(store, sheet, item_id, snap) {
+  df <- get_sheet(store, sheet); idc <- find_col(df, c("^Item ID$")); i <- which(trimws(as.character(df[[idc]])) == trimws(item_id)); if (length(i) != 1L) stop("Item not found.")
+  df <- p3_ensure_cols(df, p3_verify_columns)
+  for (cn in names(snap$cells)) df[[cn]][i] <- snap$cells[[cn]]
+  set_sheet(store, sheet, df); invisible(TRUE)
+}
 inventory_set_legacy <- function(store, sheet, item_id, legacy = TRUE) {
   df <- get_sheet(store, sheet); idc <- find_col(df, c("^Item ID$")); i <- which(trimws(as.character(df[[idc]])) == trimws(item_id)); if (length(i) != 1L) stop("Item not found.")
   df <- p3_ensure_cols(df, p3_verify_columns); df[["Legacy Status"]][i] <- if (isTRUE(legacy)) "Legacy / Unverified" else ""

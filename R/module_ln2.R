@@ -335,7 +335,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
     }
     toast <- function(msg, undo_id = NULL, type = "message") {
       if (!is.null(undo_id)) last_entry(list(id = tail(undo_id, 1), ids = undo_id, t = Sys.time()))
-      showNotification(tagList(msg, if (!is.null(undo_id)) actionLink(ns("undo_last"), "Undo", style = "margin-left:10px;font-weight:700")), type = type, id = ns("toast"), duration = if (is.null(undo_id)) 5 else 9)
+      showNotification(tagList(msg, if (!is.null(undo_id)) actionLink(ns("undo_last"), "Undo", style = "margin-left:10px;font-weight:700")), type = type, id = ns("toast"), duration = 5)
     }
     person_name <- function() ln2_user_name(store, actor_id())
     # Put vials into free slots / take vials out of slots. Validates first, then writes. Returns the slot rows added or removed.
@@ -443,7 +443,10 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       s0 <- s0[order(as.integer(s0$Slot)), , drop = FALSE]
       open_label(lapply(seq_len(nrow(s0)), function(i) label_lines(s0$Material[i], s0$Passage[i], s0$Date[i], label_position_text(tank, s0$Rack[i], s0$Box[i], s0$Slot[i]), s0$Person[i])))
     }, ignoreInit = TRUE)
-    observeEvent(input$act_take, open_act("take"), ignoreInit = TRUE)
+    observeEvent(input$act_take, {   # v1.5.0: no confirmation dialog - take out now, the toast offers Undo for 5 seconds
+      rf <- rack_f(); bf <- box_f(); ks <- as.character(unlist(input$slot_sel)); req(length(ks) > 0L); ks <- ks[order(as.integer(ks))]
+      sel_slot(list(rack = rf, box = bf, slot = ks[1], slots = ks, filled = TRUE)); do_take()
+    }, ignoreInit = TRUE)
     observeEvent(input$act_put, open_act("put"), ignoreInit = TRUE)
     output$boxgrid <- renderUI({
       rf <- rack_f(); bf <- box_f(); if (rf %in% c("all", "__none") || bf == "all") return(NULL)
@@ -674,7 +677,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       safe_append_audit_log(store, "LN2 put in", "LN2", record_id = if (nzchar(it$id)) it$id else it$name, details = paste0(tank, " ", pos))
       pre_sel(NULL); removeModal(); tick(tick() + 1L); toast(paste0("Logged: ", it$name, " x", n, " in ", pos), new_id)
     }, error = function(e) showNotification(conditionMessage(e), type = "error")))
-    observeEvent(input$sl_take, tryCatch({
+    do_take <- function() tryCatch({   # v1.5.0: shared by the zero-confirm "Take out" button and the legacy confirm dialog
       ss <- sel_slot(); req(!is.null(ss)); ks <- as.character(ss$slots %||% ss$slot); removed <- slots_take(paste(ss$rack, ss$box, ks, sep = "|"))
       grp <- ifelse(nzchar(removed[["Item ID"]]), removed[["Item ID"]], paste0("name:", removed$Material)); ids <- character(); lastname <- ""
       for (g in unique(grp)) {
@@ -688,7 +691,8 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       slot_ops(list(id = tail(ids, 1), ids = ids, added = NULL, removed = removed))
       sync_items(removed[["Item ID"]], verified = TRUE)
       pre_sel(NULL); removeModal(); tick(tick() + 1L); toast(if (length(ids) == 1L && nrow(removed) == 1L) paste0("Logged: ", lastname, " taken out of ", ln2_slot_label(removed$Rack, removed$Box, removed$Slot)) else paste0("Logged: ", nrow(removed), " vials taken out"), ids)
-    }, error = function(e) showNotification(conditionMessage(e), type = "error")))
+    }, error = function(e) showNotification(conditionMessage(e), type = "error"))
+    observeEvent(input$sl_take, do_take())
     observeEvent(input$sl_rack, { r <- input$sl_rack %||% ""; if (nzchar(r)) updateSelectizeInput(session, "sl_box", choices = box_choices(r), selected = if ((input$sl_box %||% "") %in% box_choices(r)) input$sl_box else box_choices(r)[1]) }, ignoreInit = TRUE)
     observeEvent(input$sl_save, tryCatch({
       ss <- sel_slot(); req(!is.null(ss)); m <- trimws(input$sl_material %||% ""); if (!nzchar(m)) stop("Enter the material name.")

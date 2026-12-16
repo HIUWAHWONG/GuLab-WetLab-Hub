@@ -1882,6 +1882,7 @@ requisition_erp_sync_server <- function(input,output,session,store,df_all) {
           shiny::tags$style(shiny::HTML(".erp-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}.erp-toolbar .btn{white-space:nowrap}.erp-toolbar .erp-sec{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-left:auto;padding-left:10px;border-left:1px solid #dfe5f0}.erp-toolbar .erp-sec .btn{font-size:12px;padding:4px 9px}.erp-toolbar .erp-inline-scope{display:flex;align-items:center;gap:10px;margin:0}.erp-toolbar .erp-inline-scope .form-group,.erp-toolbar .erp-inline-scope .checkbox{margin:0}.erp-toolbar .erp-inline-scope label{margin:0;white-space:nowrap}.erp-sec .form-group.shiny-input-container{margin:0;width:auto}.erp-sec .checkbox{margin:0}.erp-sec .checkbox label{font-size:12px;white-space:nowrap;color:#42506b}")),
           shiny::div(class="erp-toolbar",
             shiny::actionButton(ns("erp_sync_start"),"Open ERP",class="btn-primary-soft",title="Open the ERP browser (sign in / MFA), or bring it to the front if it is already open"),
+            if(policy_allows(store,"erp.remote_trigger"))shiny::actionButton(ns("erp_queue_go"),"Sync via host",class="btn-primary",title="Ask the host PC to read ERP for you (no need to log in to the host). It signs in with credentials stored on the host; nothing secret is sent from here."),
             shiny::actionButton(ns("erp_sync_read"),"Read ERP updates",class="btn-primary",title="Reads orders, project numbers and PO numbers, then lists what can be updated. Blank PO numbers are saved automatically when Auto-save PO numbers is on; everything else is saved only when you press Update."),
             shiny::div(class="erp-sec",
               shiny::span(title="When on, PO numbers that are still blank are saved straight after Read ERP updates. Existing PO numbers are never changed.",shiny::checkboxInput(ns("erp_sync_po_auto"),"Auto-save PO numbers",value=gulab_po_autosave_on(),width="auto")),
@@ -1893,6 +1894,7 @@ requisition_erp_sync_server <- function(input,output,session,store,df_all) {
               shiny::actionButton(ns("erp_sync_clear"),"Clear",class="btn-light erp-danger",title="Removes the unsaved preview. Records already saved are not affected."),
               shiny::actionButton(ns("erp_sync_close"),"Disconnect",class="btn-light erp-danger",title="Disconnects the ERP browser. Records already saved are not affected.")))),
         shiny::uiOutput(ns("erp_sync_connection")),
+        shiny::uiOutput(ns("erp_queue_status")),
         shiny::tags$style(shiny::HTML(".erp-readsum{margin:6px 0 2px}.erp-chips{display:flex;flex-wrap:wrap;gap:8px}.erp-chip{display:inline-flex;align-items:baseline;gap:6px;padding:6px 12px;border:1px solid #dfe5f0;border-radius:999px;background:#fff;font-size:13px}.erp-chip strong{font-size:15px}.erp-chip.ok strong{color:#0a7a45}.erp-chip.warn{background:#fff7e6;border-color:#f0d7a3}.erp-chip.warn strong{color:#a15c00}.erp-readsum-note{display:block;margin-top:6px;color:#667085}.erp-readsum-list summary{cursor:pointer;font-size:12px;color:#3157d5;margin-top:4px}.erp-readsum-list p{font-size:12px;color:#667085;margin:4px 0 0}")),
         shiny::uiOutput(ns("erp_sync_readsum")),
         shiny::uiOutput(ns("erp_sync_review")),
@@ -2003,6 +2005,26 @@ requisition_erp_sync_server <- function(input,output,session,store,df_all) {
     },error=error)
   }
   shiny::observeEvent(input$erp_sync_read,do_read())
+  # v1.5.0 remote queue (R/erp_queue.R): this session only writes / reads the job file; the host process runs the unchanged ERP reader.
+  q_job<-shiny::reactiveVal(NULL);q_loaded<-shiny::reactiveVal("")
+  shiny::observeEvent(input$erp_queue_go,{tryCatch({authorized();id<-erp_queue_enqueue(store,requisition_actor(store));q_job(id);q_loaded("");connection("Queued. The host PC will read ERP; you can keep working.")},error=error)})
+  shiny::observe({
+    id<-q_job();if(is.null(id))return()
+    j<-erp_queue_job(id);if(is.null(j)||j$status%in%c("DONE","ERROR")){if(!is.null(j)&&identical(j$status,"DONE")&&!identical(q_loaded(),id)){
+      q_loaded(id);res<-erp_queue_load_result(id)
+      if(is.null(res))connection("The host finished, but the result file is missing. Run the sync again.") else tryCatch({
+        base<-shiny::isolate(df_all());batch<<-res$records;funding_get_projects(store,fresh=TRUE)
+        draft(list(base=base,records=batch,token=paste0('b',as.integer(Sys.time()),sample.int(999999L,1L))))
+        connection("Host finished reading ERP. Review the list below, then press Update.");show()
+      },error=error)};return()}
+    shiny::invalidateLater(2000,session)
+  })
+  output$erp_queue_status<-shiny::renderUI({
+    id<-q_job();if(is.null(id))return(NULL);j<-shiny::invalidateLater(2000,session);j<-erp_queue_job(id);if(is.null(j))return(NULL)
+    steps<-c(PENDING="Queued",RUNNING="Host reading ERP",DONE="Finished",ERROR="Failed");cur<-match(j$status,names(steps));cur<-if(j$status=="ERROR")2L else cur
+    shiny::div(class=paste("erp-queue",if(j$status=="ERROR")"is-error"),shiny::div(class="erp-queue-steps",lapply(seq_along(steps[1:3]),function(i)shiny::span(class=paste("erp-queue-step",if(i<cur)"is-done",if(i==cur)"is-now"),steps[[i]]))),
+      shiny::div(class="erp-queue-note",erp_queue_label(j),if(j$status=="RUNNING")paste0(" (",round(100*as.numeric(j$progress)),"%)")))
+  })
   auto_go<-shiny::reactiveVal(NULL)
   shiny::observeEvent(auto_go(),do_read(),ignoreNULL=TRUE)
   shiny::observeEvent(input$erp_sync_projects,{

@@ -17,3 +17,9 @@ tools/Enable_Folder_Links.bat
 tools/open_folder.vbs
 www/Enable_Folder_Links.bat
 site_seed/
+
+# v1.5.0: host-local encrypted ERP credentials + remote sync queue results (never commit)
+.gulab_erp_cred.enc
+.gulab_erp_cred.key
+erp_sync_queue.json
+erp_sync_result_*.rds

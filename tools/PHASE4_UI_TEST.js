@@ -57,7 +57,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   await p.locator('.ln2-slot:not(.is-empty)', { hasText: fb.name }).first().click(); await p.waitForTimeout(500);
   const takeBtn = p.locator('.ln2-actbar button:has-text("Take out")');
   if (await takeBtn.isEnabled()) {
-    await takeBtn.click(); await p.waitForSelector('#ln2_1-sl_take', { timeout: 10000 }); await p.click('#ln2_1-sl_take'); await p.waitForTimeout(3000);
+    await takeBtn.click(); await p.waitForTimeout(3000); ok(await p.locator('.shiny-notification:has-text("Undo")').count() > 0, 'tank: Take out is zero-confirm and shows an Undo toast');
     const avail = await findAvail(fb.name); const exp1 = csvCount(fb.name);
     ok(avail !== null && exp1 !== null && avail === exp1 && exp1 === exp0 - 1, 'live: Find "Available" for ' + fb.name + ' = ' + avail + ' (tank file: ' + exp0 + ' -> ' + exp1 + '), no manual refresh');
     if (!admin) { const nAfter = await boxN(); ok(nBefore !== null && nAfter === nBefore - 1, 'live: Dashboard My LN2 Boxes ' + nBefore + ' -> ' + nAfter + ' without refresh'); } else { await go('go_dashboard'); ok(/Action Items/.test(await txt()), 'live: Dashboard renders after the change'); }

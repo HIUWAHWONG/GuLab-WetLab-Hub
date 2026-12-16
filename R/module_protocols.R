@@ -194,7 +194,7 @@ protocol_html_table <- function(df, max_rows = 300L) {
 protocols_ui <- function(id, store) {
   ns <- shiny::NS(id)
   shiny::div(class = "gulab-protocols-page",
-    shiny::tags$head(shiny::tags$link(rel = "stylesheet", href = "protocols.css")),
+    shiny::tags$head(),
     page_header("Protocols", "Standard procedures for the wet lab", actions = shiny::uiOutput(ns("head_actions"), inline = TRUE)),
     shiny::uiOutput(ns("main")))
 }

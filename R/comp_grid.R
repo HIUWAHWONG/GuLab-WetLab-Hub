@@ -58,7 +58,7 @@ ln2_tank_svg <- function(racks, counts, selected, input_id, compact = FALSE, lay
 ln2_ui <- function(id, tank, label) {
   ns <- NS(id)
   div(class = "gulab-ln2-page",
-    tags$head(tags$link(rel = "stylesheet", href = paste0("ln2.css?v=", tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0"))), tags$script(src = paste0("ln2-tip.js?v=", tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0")), defer = NA)),
+    tags$head(tags$script(src = paste0("ln2-tip.js?v=", tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0")), defer = NA)),
     uiOutput(ns("alerts")),
     # Phase 4: two compact rows (<= 110 px): row 1 = owner switch + rack pills + status/Quick guide; row 2 = boxes (wrapping) + tabs + vial search.
     div(class = "ln2-p4-nav",
@@ -175,7 +175,7 @@ freezer_layout_ui <- function(id) {
   ns <- shiny::NS(id)
   v <- tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0")
   shiny::div(class = "gulab-ln2-page freezer-layout",
-    htmltools::tags$head(htmltools::tags$link(rel = "stylesheet", href = paste0("ln2.css?v=", v)), htmltools::tags$script(src = paste0("ln2-tip.js?v=", v), defer = NA)),
+    htmltools::tags$head(htmltools::tags$script(src = paste0("ln2-tip.js?v=", v), defer = NA)),
     shiny::div(class = "ln2-toolbar", shiny::uiOutput(ns("pickers"), inline = TRUE), shiny::div(class = "asset-find-filter ln2-search", shiny::textInput(ns("vsearch"), NULL, placeholder = "Find a vial or item...", width = "100%")), shiny::div(class = "ln2-map-actions", shiny::uiOutput(ns("actions")))),
     shiny::uiOutput(ns("summary")), shiny::uiOutput(ns("grid")))
 }
