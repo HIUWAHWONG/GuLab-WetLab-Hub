@@ -221,29 +221,44 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
     output$out_now_m <- renderUI(out_now_ui())
 
     # ---- activity tab -------------------------------------------------------------------------------------------
-    log_who <- reactiveVal("")
-    led_view <- reactive({ led <- ledger(); w <- log_who(); if (nzchar(w) && nrow(led)) led[tolower(trimws(led$User)) == tolower(w), , drop = FALSE] else led })
+    # v1.5.2: time range (default Last 7 days) + person filter. Person defaults to ME; when I have nothing in the range it falls back to Everyone with a light notice.
+    log_range <- reactiveVal("7d"); log_pick <- reactiveVal(NULL)   # log_pick: NULL = automatic (me, else Everyone), "" = Everyone, or a user id
+    log_days <- c(today = 0L, `7d` = 6L, `30d` = 29L, all = NA_integer_)
+    in_range <- function(led, rng) { d <- unname(log_days[rng]); if (!length(d) || is.na(d) || !nrow(led)) return(rep(TRUE, nrow(led))); dt <- suppressWarnings(as.Date(led[["Usage Date"]])); !is.na(dt) & dt >= Sys.Date() - d }
+    led_ranged <- reactive({ led <- ledger(); led <- led[in_range(led, log_range()), , drop = FALSE]; led[order(paste(led[["Usage Date"]], led[["Entry Time"]], led[["Usage ID"]]), decreasing = TRUE), , drop = FALSE] })   # newest first
+    mine_n <- function(led) { u <- me(); if (!nzchar(u) || !nrow(led)) 0L else sum(tolower(trimws(led$User)) == tolower(u)) }
+    log_eff <- reactive({ p <- log_pick(); if (!is.null(p)) p else if (mine_n(led_ranged()) > 0L) tolower(me()) else "" })
+    log_fallback <- reactive({ is.null(log_pick()) && nzchar(me()) && mine_n(led_ranged()) == 0L && nrow(led_ranged()) > 0L })
+    led_view <- reactive({ led <- led_ranged(); w <- log_eff(); if (nzchar(w) && nrow(led)) led[tolower(trimws(led$User)) == tolower(w), , drop = FALSE] else led })
     who_select <- function(id) renderUI({
-      led <- ledger(); u <- unique(trimws(led$User[nzchar(trimws(led$User))])); cur <- isolate(log_who())
+      led <- ledger(); u <- unique(trimws(led$User[nzchar(trimws(led$User))])); m <- me(); if (nzchar(m) && !tolower(m) %in% tolower(u)) u <- c(u, m)
+      u <- c(u[tolower(u) == tolower(m)], u[tolower(u) != tolower(m)])   # me first
       ch <- c("Everyone" = "", setNames(u, vapply(u, function(x) sub(" .*$", "", ln2_user_name(store, x)), character(1))))
-      selectInput(ns(id), NULL, choices = ch, selected = if (cur %in% ch) cur else "", width = "150px")
+      cur <- isolate(log_eff()); selectInput(ns(id), NULL, choices = ch, selected = if (tolower(cur) %in% tolower(ch)) ch[match(tolower(cur), tolower(ch))] else "", width = "130px")
     })
     output$log_who <- who_select("log_who_sel"); output$log_who_m <- who_select("log_who_sel_m")
-    observeEvent(input$log_who_sel, { if (!identical(input$log_who_sel, log_who())) log_who(input$log_who_sel %||% "") }, ignoreInit = TRUE)
-    observeEvent(input$log_who_sel_m, { if (!identical(input$log_who_sel_m, log_who())) log_who(input$log_who_sel_m %||% "") }, ignoreInit = TRUE)
+    for (nm in c("log_who_sel", "log_who_sel_m")) local({ nm <- nm
+      observeEvent(input[[nm]], { v <- input[[nm]] %||% ""; if (!identical(tolower(v), tolower(log_eff()))) log_pick(v) }, ignoreInit = TRUE) })
+    observe({ w <- log_eff(); for (nm in c("log_who_sel", "log_who_sel_m")) { cur <- isolate(input[[nm]]); if (!is.null(cur) && !identical(tolower(cur), tolower(w))) updateSelectInput(session, nm, selected = w) } })
+    for (nm in c("log_rng_sel", "log_rng_sel_m")) local({ nm <- nm
+      observeEvent(input[[nm]], { v <- input[[nm]] %||% "7d"; if (!identical(v, log_range())) log_range(v) }, ignoreInit = TRUE) })
+    observe({ r <- log_range(); for (nm in c("log_rng_sel", "log_rng_sel_m")) { cur <- isolate(input[[nm]]); if (!is.null(cur) && !identical(cur, r)) updateSelectInput(session, nm, selected = r) } })
+    log_note_ui <- function() renderUI({ if (!log_fallback()) return(NULL)
+      rn <- switch(log_range(), today = "today", `7d` = "the last 7 days", `30d` = "the last 30 days", "this period"); div(class = "ln2-lognote", paste0("You have no entries in ", rn, " - showing Everyone.")) })
+    output$log_note <- log_note_ui(); output$log_note_m <- log_note_ui()
     log_dt <- function(scroll) {
       full <- ledger(); led <- led_view()
       if (!nrow(full)) return(datatable(data.frame(Message = "Nothing logged yet - it will appear here."), rownames = FALSE, selection = "none", options = list(dom = "t")))
-      if (!nrow(led)) return(datatable(data.frame(Message = "No entries for this person."), rownames = FALSE, selection = "none", options = list(dom = "t")))
+      if (!nrow(led)) return(datatable(data.frame(Message = if (nzchar(log_eff())) "No entries for this person in this time range." else "No entries in this time range."), rownames = FALSE, selection = "none", options = list(dom = "t")))
       st <- ln2_status(full)[match(led[["Usage ID"]], full[["Usage ID"]])]
       q <- ifelse(nzchar(trimws(led[["Quantity"]])), paste0(" x", stock_fmt(abs(stock_num(led[["Quantity"]])))), "")
       itm <- ifelse(nzchar(led[["Item Name"]]), led[["Item Name"]], led[["Item ID"]])
       txt <- paste0(sub("^Tank ", "", led[["Entry Type"]]), ": ", itm, q, ifelse(nzchar(st), paste0(" [", st, "]"), ""))
       pos <- trimws(led[["Position"]]); ps <- lapply(pos, ln2_pos_slot); has <- vapply(ps, function(x) nzchar(x$rack) && nzchar(x$box), logical(1))
-      entry <- paste0(htmltools::htmlEscape(txt), ifelse(has, paste0('<div class="ln2-where"><a href="#" class="ln2-goslot" title="Show this slot on the Box map" data-i="', seq_len(nrow(led)), '">', htmltools::htmlEscape(pos), '</a></div>'), ""))
+      entry <- paste0(htmltools::htmlEscape(txt), ifelse(has, paste0('<div class="ln2-where"><a href="#" class="ln2-goslot" title="Click to find this slot on the Box map (double-click the row to void or edit)" data-i="', seq_len(nrow(led)), '">', htmltools::htmlEscape(pos), '</a></div>'), ""))
       show <- data.frame(When = htmltools::htmlEscape(paste(substring(led[["Usage Date"]], 6), led[["Entry Time"]])), Entry = entry,
         Who = htmltools::htmlEscape(sub(" .*$", "", ln2_user_name(store, led[["User"]]))), check.names = FALSE, stringsAsFactors = FALSE)
-      opts <- compact_dt_options(pageLength = 15, scrollX = FALSE, columns = names(show)); opts$scrollX <- FALSE; opts$scrollY <- scroll; opts$columnDefs <- list(list(className = "ln2-wrap", targets = "_all"))
+      opts <- compact_dt_options(pageLength = 15, scrollX = FALSE, columns = names(show)); opts$scrollX <- FALSE; opts$scrollY <- scroll; opts$order <- list(); opts$columnDefs <- list(list(className = "ln2-wrap", targets = "_all"))   # order = list(): keep the server order, newest first
       datatable(show, rownames = FALSE, selection = "single", escape = FALSE, options = opts, class = "stripe hover",
         callback = JS(sprintf("table.on('dblclick','tbody tr',function(){Shiny.setInputValue('%s',{i:table.row(this).index()+1,t:Date.now()},{priority:'event'});});table.on('click','a.ln2-goslot',function(e){e.preventDefault();e.stopPropagation();Shiny.setInputValue('%s',{i:parseInt($(this).attr('data-i'),10),t:Date.now()},{priority:'event'});});", ns("log_dbl"), ns("log_go"))))
     }
@@ -490,6 +505,32 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       i <- input$vfound_rows_selected; tk <- vq(); if (!length(i) || !length(tk)) return()
       sl <- slots(); txt <- slot_text(sl); ok <- rep(TRUE, nrow(sl)); for (t in tk) ok <- ok & grepl(t, txt, fixed = TRUE); d <- sl[ok, , drop = FALSE]; d <- d[order(d$Rack, as.integer(d$Box), as.integer(d$Slot)), , drop = FALSE]
       if (i > nrow(d)) return(); pre_sel(as.character(d$Slot[i])); rack_f(d$Rack[i]); box_f(d$Box[i])
+    })
+
+    # v1.5.2: result card under the Find a vial box - every match in the whole tank (hit count, name + P number, Rack - Box - Slot); a click jumps to that box and pulses the slot
+    vhits <- reactive({
+      tk <- vq(); sl <- slots(); if (!length(tk) || !nrow(sl)) return(sl[0, , drop = FALSE])
+      txt <- slot_text(sl); ok <- rep(TRUE, nrow(sl)); for (t in tk) ok <- ok & grepl(t, txt, fixed = TRUE)
+      d <- sl[ok, , drop = FALSE]; d[order(d$Rack, suppressWarnings(as.integer(d$Box)), suppressWarnings(as.integer(d$Slot))), , drop = FALSE]
+    })
+    output$vpop <- renderUI({
+      tk <- vq(); if (!length(tk)) return(NULL)
+      d <- vhits(); n <- nrow(d); cap <- 12L
+      body <- if (!n) div(class = "ln2-pop-empty", "No vial matches.") else tagList(
+        div(class = "ln2-pop-head", span(class = "ln2-pop-n", n), paste0(" vial", if (n == 1L) "" else "s", " found in this tank")),
+        div(class = "ln2-pop-list", lapply(seq_len(min(n, cap)), function(i) {
+          pp <- trimws(d$Passage[i])
+          tags$button(type = "button", class = "ln2-pop-row", `data-i` = i, `data-k` = d$Slot[i], onclick = sprintf("Shiny.setInputValue('%s',{i:%d,t:Date.now()},{priority:'event'})", ns("vhit"), i),
+            span(class = "ln2-pop-name", d$Material[i], if (nzchar(pp)) span(class = "ln2-pop-p", paste0("P", sub("^[Pp]", "", pp)))),
+            span(class = "ln2-pop-pos", paste0("Rack ", d$Rack[i], " \u00b7 Box ", d$Box[i], " \u00b7 Slot ", ln2_slot_name(d$Slot[i]))))
+        })),
+        if (n > cap) div(class = "ln2-pop-more", paste0("+ ", n - cap, " more - see the Found list below")))
+      div(class = "ln2-pop", role = "listbox", body)
+    })
+    observeEvent(input$vhit, {
+      d <- vhits(); i <- as.integer(input$vhit$i); if (length(i) != 1L || is.na(i) || i < 1L || i > nrow(d)) return()
+      k <- as.character(d$Slot[i]); pre_sel(k); rack_f(d$Rack[i]); box_f(d$Box[i]); updateTabsetPanel(session, "tab", selected = "map")
+      session$sendCustomMessage("ln2_pulse_slot", list(k = k, root = ns("")))
     })
 
     # ---- one place to find things: item details + Locations browser ---------------------------------------------
