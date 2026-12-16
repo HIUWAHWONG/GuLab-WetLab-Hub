@@ -24,7 +24,13 @@ const [,, adminUrl, memberUrl, shots] = process.argv; let fails = 0; const ok = 
   await go(p, 'go_requisitions'); await p.waitForSelector('#requisitions-capture_open', { timeout: 20000 });
   ok(await p.locator('#requisitions-capture_open').isVisible(), 'admin sees Sync with ERP');
   await p.click('#requisitions-capture_open'); await p.waitForSelector('#requisitions-erp_queue_go', { timeout: 15000 });
-  ok(await p.locator('#requisitions-erp_queue_go').isVisible(), 'Sync via host button present for Super_Admin');
+  ok(await p.locator('#requisitions-erp_queue_go').isVisible(), 'Auto Sync ERP button present for Super_Admin');
+  await p.waitForTimeout(1500); const fb = await p.evaluate(() => { const f = document.querySelector('.erp-fallback'); return { hidden: getComputedStyle(f).display === 'none', cred: !!document.querySelector('.erp-mainbar #requisitions-erp_cred_open'), toggle: !!document.querySelector('.erp-mainbar .erp-fb-toggle') }; });
+  ok(fb.hidden && fb.cred && fb.toggle, 'Sync dialog: Auto Sync + Credentials + Manual / Fallback toggle; fallback collapsed by default ' + JSON.stringify(fb));
+  await p.click('.erp-fb-toggle'); await p.waitForTimeout(400);
+  const fbo = await p.evaluate(() => ({ vis: getComputedStyle(document.querySelector('.erp-fallback')).display !== 'none', btns: [...document.querySelectorAll('.erp-fallback .btn')].map(b => b.innerText.trim()), auto: (document.querySelector('.erp-fallback input[type=checkbox]') || {}).checked }));
+  ok(fbo.vis && ['Open ERP', 'Read ERP updates', 'Paste / PDF', 'ERP window', 'Orders page', 'Reconnect', 'Clear', 'Disconnect'].every(x => fbo.btns.includes(x)) && fbo.auto === true, 'Manual / Fallback opens with the 8 buttons and Auto-save PO numbers checked ' + JSON.stringify(fbo.btns));
+  await p.click('.erp-fb-toggle'); await p.waitForTimeout(300);
   await p.click('#requisitions-erp_queue_go'); const seen = new Set();
   for (let i = 0; i < 40; i++) { await p.waitForTimeout(1000); const t = await p.evaluate(() => (document.querySelector('.erp-queue-note') || {}).innerText || ''); if (/Queued/.test(t) && /waiting/.test(t)) seen.add('queued'); if (/Host PC is reading ERP/.test(t)) seen.add('running'); if (/^Finished/.test(t)) { seen.add('done'); break; } }
   ok(seen.has('running') && seen.has('done'), 'progress shown remotely: ' + [...seen].join(' -> '));

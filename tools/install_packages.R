@@ -1,4 +1,3 @@
-packages <- c("shiny", "bslib", "DT", "readxl", "openxlsx", "dplyr", "stringr", "lubridate", "zip", "digest", "jsonlite", "processx")
-missing <- packages[!vapply(packages, requireNamespace, logical(1), quietly = TRUE)]
-if (length(missing)) install.packages(missing, repos = "https://cloud.r-project.org")
-message("Shiny inventory dependencies are installed.")
+# Kept for old shortcuts: forwards to tools/Install_Dependencies.R
+a <- commandArgs(FALSE); f <- sub("^--file=", "", a[grepl("^--file=", a)][1]); here <- if (is.na(f)) "tools" else dirname(f)
+source(file.path(here, "Install_Dependencies.R"), encoding = "UTF-8")

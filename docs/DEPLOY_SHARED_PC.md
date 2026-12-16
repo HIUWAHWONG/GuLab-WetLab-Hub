@@ -21,7 +21,7 @@ Colleagues need only a browser. The shared PC runs the app.
 - [ ] Unzip this package to `C:\GuLab\app`  (NOT inside OneDrive or Documents)
 - [ ] Create `C:\GuLab\data`, `C:\GuLab\backups`, `C:\GuLab\logs`
 - [ ] Copy your LIVE data folder to `C:\GuLab\data` (the data inside this zip is only a snapshot)
-- [ ] `cd C:\GuLab\app` then `Rscript tools\install_packages.R`
+- [ ] `cd C:\GuLab\app` then `Rscript tools\Install_Dependencies.R`
 - [ ] Optional self test: `Rscript -e "source('SELF_TEST.R', encoding='UTF-8')"`
 
 ## First run
