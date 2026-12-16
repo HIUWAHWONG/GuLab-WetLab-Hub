@@ -1,5 +1,13 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.5.2 (2026-12-16)
+LN2 page: a Find a vial box you can't miss, and a Recent activity list that opens on *your* latest entries. No data migration.
+- Find a vial: magnifier icon, light-gray border, deep-blue focus glow, `x` clear button (also Esc). Typing shows a white result card under the box: hit count for the whole tank, name + `P` number, `Rack - Box - Slot`. Click a hit to jump to that box and pulse the slot (Box map tab opens if needed). Existing "Found" table and slot dimming unchanged.
+- Recent activity: always newest first (date + time, descending); new time range dropdown left of the person dropdown: Today / Last 7 days (default) / Last 30 days / All time. The person defaults to you; if you have no entries in the range it shows Everyone with a light notice (you can still pick anyone, an explicit pick is never overridden). Both copies (Box map side panel and List tab) stay in sync.
+- The truncated "click a position..." hint next to the title is gone; title + two dropdowns sit on one line. Position coordinates stay blue links, now with a hover tooltip.
+- Unchanged: localStorage rack/box memory, circular radar header, Dymo printing, Phase 2-4 behavior.
+- Files: `R/comp_grid.R`, `R/module_ln2.R`, `www/ln2-find.js` (new), `www/gulab-core.css`; test `tools/V152_UI_TEST.js` (needs synthetic data, see its header).
+
 ## v1.5.1 (2026-12-16)
 LN2 tank top bar: circular tank radar back at the left, aligned 3-column grid.
 - Tank 1 (A-G) and Tank 2 (1-12): an 84 x 84 px circular top-view radar sits at the far left of the top bar, centred across both rows. Sector colour deepens with occupancy; clicking a sector picks that rack (same action as the rack pills, so the pill and the sector always highlight together, and clicking the picked sector keeps it).
