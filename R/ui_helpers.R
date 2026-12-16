@@ -947,7 +947,7 @@ inventory_category_initialize_data <- function(data_root, backup_root, definitio
   stamp <- paste0(format(Sys.time(), "%Y%m%d_%H%M%S"), "_", sample.int(999999, 1))
   files <- unique(vapply(definitions, function(d) d$sheet, character(1)))
   for (sheet in files) {
-    path <- file.path(data_root, "inventory", paste0(sheet, ".xlsx"))
+    path <- if (exists("DATA_FILES") && !is.null(DATA_FILES[[sheet]])) file.path(data_root, DATA_FILES[[sheet]]) else file.path(data_root, "inventory", paste0(sheet, ".xlsx"))
     if (!file.exists(path)) next
     df <- tryCatch(read_first_sheet(path), error = function(e) NULL)
     if (is.null(df) || !is.data.frame(df)) next

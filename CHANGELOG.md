@@ -1,5 +1,12 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.4.44 (2026-12-16)
+- Cell Lines and PDX Models are now two separate workbooks: inventory/GULAB_Cell_Lines.xlsx and inventory/GULAB_PDX_Models.xlsx (they used to share INV_Cell_Lines_and_PDXs.xlsx). PDX Models has its own columns (Patient Code, Donor Sex / Age, Disease Stage, Tissue Source, Cell Count / Dose, Mouse Strain, PDX Passage, Latency / Harvest Time) and its own ID counter (GULAB-PDX-########).
+- First start: if a new workbook is missing, it is created from the old shared workbook (split by the Xenograft flag, IDs unchanged). The old workbook is never changed or deleted. Importing an older data bundle or workbook is split the same way.
+- Renumbered records: when the new workbooks carry "Original ID: ..." in History, tank slots that still hold an old Item ID are re-linked to the new ID, but only if the slot's Material name matches that record. Anything that does not match is left as it is and listed in tanks/slot_relink_report_<date>.csv. tank_slots.csv is backed up first (backups/cell_pdx_split).
+- The Material list, slot hover card, "In stock (tank maps)" line and the QC line in the slot dialog read both workbooks. Cell Lines and PDX Models stay out of the stock-link (usage) list as before.
+- Includes v1.4.43 to v1.4.23.
+
 ## v1.4.43 (2026-12-15)
 - Cell Lines: four new columns are added automatically on first start (Aliases, Morphology, Doubling Time, Subculture Protocol); existing data is kept and the file is backed up first. Existing columns (Species, Source, Mutation, Culture Medium, STR / Mycoplasma and so on) are reused, not duplicated.
 - Cell Line details: new line "In stock (tank maps)" with the total tubes of that record and where they are.

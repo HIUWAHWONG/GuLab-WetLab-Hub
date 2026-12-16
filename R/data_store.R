@@ -170,7 +170,17 @@ load_workbook_data <- function(path) {
       names(out)[names(out) == old] <- aliases[[old]]
     }
   }
-  out
+  split_legacy_cell_pdx(out)
+}
+
+# Old workbooks / bundles hold one shared Cell Lines + PDX sheet; the app now keeps two (INV_Cell_Lines, INV_PDX_Models).
+split_legacy_cell_pdx <- function(out) {
+  if ("INV_Cell_Lines_and_PDXs" %in% names(out) && !all(c("INV_Cell_Lines", "INV_PDX_Models") %in% names(out))) {
+    old <- out[["INV_Cell_Lines_and_PDXs"]]
+    if (!"INV_Cell_Lines" %in% names(out)) out[["INV_Cell_Lines"]] <- filter_cell_pdx(old, "cell")
+    if (!"INV_PDX_Models" %in% names(out)) out[["INV_PDX_Models"]] <- filter_cell_pdx(old, "pdx")
+  }
+  out[setdiff(names(out), "INV_Cell_Lines_and_PDXs")]
 }
 
 create_data_store <- function(data_root, file_map, backup_root = NULL,
@@ -573,6 +583,13 @@ import_data_bundle <- function(path, file_map, installed_data_root = "data") {
   for (sheet_name in names(file_map)) {
     target_name <- basename(file_map[[sheet_name]])
     matches <- candidates[tolower(basename(candidates)) == tolower(target_name)]
+    if (!length(matches) && sheet_name %in% c("INV_Cell_Lines", "INV_PDX_Models")) {
+      old_match <- candidates[tolower(basename(candidates)) == "inv_cell_lines_and_pdxs.xlsx"]
+      if (length(old_match)) {
+        out[[sheet_name]] <- filter_cell_pdx(read_first_sheet(old_match[[1]]), if (sheet_name == "INV_PDX_Models") "pdx" else "cell")
+        next
+      }
+    }
     if (!length(matches)) {
       if (sheet_name %in% c("Inventory_Field_Definitions", "Role_Permissions", "ID_Counters", "Workspace_Config", "Funding_Projects", "INV_PC", "REF_Shared_Equipment")) {
         installed <- file.path(installed_data_root, file_map[[sheet_name]])

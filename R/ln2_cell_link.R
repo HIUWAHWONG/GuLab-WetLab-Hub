@@ -9,7 +9,7 @@ ln2_tip_clean <- function(x) {
 
 # Cell line records (Item ID, Name, Species ...) for the dropdown and the hover card. Empty data frame when the sheet is missing.
 ln2_cell_lines <- function(store) {
-  df <- tryCatch(get_sheet(store, cell_line_sheet), error = function(e) NULL)
+  df <- cell_line_all_records(store)
   if (is.null(df) || !"Item ID" %in% names(df)) return(data.frame(`Item ID` = character(), Name = character(), check.names = FALSE, stringsAsFactors = FALSE))
   nm <- intersect(c("Item Name", "Cell line"), names(df))[1]
   df <- strip_internal_columns(df)
