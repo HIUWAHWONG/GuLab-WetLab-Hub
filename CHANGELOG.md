@@ -1,5 +1,11 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.5.5 (2026-12-16)
+R packages are checked and installed at start, and the Sync with ERP dialog is two layers. No data migration; the ERP reading code (`R/module_erp_flow.R`) is untouched.
+- Dependencies: new `R/deps.R` (`gulab_ensure_dependencies()`), used at the top of `app.R` and by the new `tools/Install_Dependencies.R` (`tools/install_packages.R` now forwards to it). Missing required packages are installed silently with `install.packages(quiet = TRUE)` from `https://cloud.r-project.org` (override with `GULAB_CRAN_REPO`; `GULAB_AUTO_INSTALL=0` turns installing off). Offline or read-only library: one clear `[deps]` log line and the app still starts. Required list comes from a scan of `app.R`, `R/*.R`, `tools/*.R`; optional packages (`chromote`, `pdftools`, `tesseract`, `keyring`) are only reported, never auto-installed (each has its own on-demand setup). Credentials keep their existing Windows DPAPI / sodium storage (there was no `openssl` path and no `erp_vault.R`; the real file is `R/erp_credentials.R`). Test: `tools/DEPS_TEST.R`.
+- Sync with ERP: main bar = one solid `Auto Sync ERP` (left; reads through the host when you may use it, otherwise opens ERP and reads) and `Credentials` + `Manual / Fallback` toggle (right, collapsed by default). The panel holds Open ERP, Read ERP updates, Paste / PDF, ERP window, Orders page, Reconnect, Clear, Disconnect and Auto-save PO numbers (on by default). Idle: one guide line. Running: Connecting host -> Reading ERP -> Comparing. After 15 s on login / MFA a hint offers manual mode.
+- Tests: `tools/V150_UI_TEST.js` checks the new dialog layout.
+
 ## v1.5.4 (2026-12-16)
 Polish release: Find / Funding / Freezer layouts / LN2 fixes, one search-box style, optional LAN HTTPS. No data migration.
 - Tests: `tools/PHASE4_UI_TEST.js` is green for admin and normal user on fresh synthetic data. The one real failure found was a stale test selector (member "live" check took the box number from the pill text `B5 (12)` and used a box not owned by that member); the test now works in one of the member's own boxes. New browser test `tools/V154_UI_TEST.js`.

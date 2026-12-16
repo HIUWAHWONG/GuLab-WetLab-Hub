@@ -1,3 +1,5 @@
+# Check (and silently install) missing R packages before anything is loaded; fails soft when offline. See R/deps.R.
+local({ f <- file.path("R", "deps.R"); if (file.exists(f)) { source(f, local = TRUE, encoding = "UTF-8"); tryCatch(gulab_ensure_dependencies(), error = function(e) message("[deps] check skipped: ", conditionMessage(e))) } })
 library(shiny)
 library(bslib)
 library(DT)
