@@ -187,7 +187,7 @@ freezer_layout_ui <- function(id) {
   v <- tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0")
   shiny::div(class = "gulab-ln2-page freezer-layout",
     htmltools::tags$head(htmltools::tags$script(src = paste0("ln2-tip.js?v=", v), defer = NA)),
-    shiny::div(class = "ln2-toolbar", shiny::uiOutput(ns("pickers"), inline = TRUE), shiny::div(class = "asset-find-filter ln2-search", shiny::textInput(ns("vsearch"), NULL, placeholder = "Find a vial or item...", width = "100%")), shiny::div(class = "ln2-map-actions", shiny::uiOutput(ns("actions")))),
+    shiny::div(class = "ln2-toolbar", shiny::uiOutput(ns("pickers"), inline = TRUE), shiny::div(class = "asset-find-filter ln2-search", shiny::textInput(ns("vsearch"), NULL, placeholder = "Find a vial or item...", width = "100%")), shiny::div(class = "ln2-map-actions", shiny::uiOutput(ns("actions"))), shiny::div(class = "freezer-wizard-slot", shiny::uiOutput(ns("wizard_btn")))),
     shiny::uiOutput(ns("summary")), shiny::uiOutput(ns("grid")))
 }
 

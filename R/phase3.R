@@ -203,12 +203,35 @@ freezer_layout_server <- function(id, store, active = function() TRUE) {
     me <- function() tryCatch(stock_user(store), error = function(e) "")
     can_edit <- function() policy_allows(store, "inventory.edit")
     conts <- shiny::reactive({ shiny::req(isTRUE(active())); tick(); freezer_containers(store) })
-    cur <- shiny::reactive({ cs <- conts(); k <- input$cont %||% names(cs)[1]; if (is.null(k) || !k %in% names(cs)) NULL else cs[[k]] })
+    cur <- shiny::reactive({ cs <- conts(); k <- want_cont() %||% input$cont %||% names(cs)[1]; if (is.null(k) || !k %in% names(cs)) NULL else cs[[k]] })
     slots <- shiny::reactive({ tick(); cf <- cur(); if (is.null(cf)) ln2_slots_read()[0, ] else ln2_slots_read(cf$id) })
+    want_cont <- shiny::reactiveVal(NULL)
+    is_admin <- function() isTRUE(tryCatch(inventory_can_add(store), error = function(e) FALSE))
+    # v1.5.4: admin-only one-step setup (pick equipment, levels / racks, boxes per rack, 9x9 or 10x10) that opens the new grid at once.
+    output$wizard_btn <- shiny::renderUI({ if (!is_admin()) return(NULL); shiny::actionButton(ns("wz_open"), "+ Configure Freezer Layout", class = "btn-primary-soft freezer-wizard-btn") })
+    shiny::observeEvent(input$wz_open, {
+      if (!is_admin()) return(shiny::showNotification(inventory_add_denied_msg, type = "warning"))
+      eq <- tryCatch(get_sheet(store, "INV_Equipment"), error = function(e) NULL)
+      if (is.null(eq) || !nrow(eq) || !"Item ID" %in% names(eq)) return(shiny::showNotification("No equipment found. Add the freezer under Lab equipment first.", type = "warning"))
+      nm <- find_col(eq, c("^Equipment Name$", "^Item Name$")); ids <- trimws(as.character(eq[["Item ID"]])); ok <- nzchar(ids)
+      on <- ids %in% names(freezer_containers(store)); lab <- paste0(if (is.null(nm)) ids else as.character(eq[[nm]]), "  [", ids, "]", ifelse(on, "  (layout set)", ""))
+      shiny::showModal(shiny::modalDialog(title = "Configure freezer layout", size = "m", easyClose = TRUE,
+        shiny::selectInput(ns("wz_equip"), "Freezer (from Lab equipment)", c("Choose..." = "", stats::setNames(ids[ok], lab[ok])), width = "100%"),
+        shiny::div(class = "ln2-two", shiny::numericInput(ns("wz_racks"), "Levels / racks", 4, min = 1, max = 60, step = 1, width = "100%"), shiny::numericInput(ns("wz_boxes"), "Boxes per rack", 6, min = 1, max = 60, step = 1, width = "100%")),
+        shiny::radioButtons(ns("wz_grid"), "Box grid", c("9 \u00d7 9 (81 slots)" = "9x9", "10 \u00d7 10 (100 slots)" = "10x10"), selected = "9x9", inline = TRUE),
+        shiny::div(class = "task-note", "Saves the layout on the equipment record and opens its box map. Existing vials are never moved."),
+        footer = shiny::tagList(shiny::modalButton("Cancel"), shiny::actionButton(ns("wz_ok"), "Save and open", class = "btn-primary"))))
+    })
+    shiny::observeEvent(input$cont, want_cont(NULL), ignoreInit = TRUE)
+    shiny::observeEvent(input$wz_ok, tryCatch({
+      r <- freezer_configure(store, input$wz_equip %||% "", input$wz_racks, input$wz_boxes, input$wz_grid %||% "9x9")
+      want_cont(r$id); shiny::removeModal(); tick(tick() + 1L)
+      shiny::showNotification(paste0(r$name, ": ", r$racks, " levels x ", r$boxes, " boxes, ", r$dims[1], "\u00d7", r$dims[2], " grid. Layout ready."), type = "message")
+    }, error = function(e) shiny::showNotification(conditionMessage(e), type = "error")), ignoreInit = TRUE)
     output$pickers <- shiny::renderUI({
-      cs <- conts(); if (!length(cs)) return(shiny::div(class = "task-note", "No freezer has Enable Spatial Layout = Yes yet. Edit a piece of equipment under Lab equipment, set Enable Spatial Layout to Yes and give it Layout Racks / Layout Boxes per Rack / Layout Grid."))
+      cs <- conts(); if (!length(cs)) return(shiny::div(class = "freezer-empty", shiny::strong("No freezer layout yet"), shiny::span(if (is_admin()) "Use + Configure Freezer Layout to pick a freezer and set its levels, racks and boxes." else "Ask an administrator to configure a freezer layout.")))
       cf <- cur(); sh <- shiny::isolate(input$rack %||% "1")
-      shiny::tagList(shiny::selectInput(ns("cont"), NULL, stats::setNames(names(cs), vapply(cs, function(z) z$name, "")), selected = shiny::isolate(input$cont %||% names(cs)[1]), width = "230px"),
+      shiny::tagList(shiny::selectInput(ns("cont"), NULL, stats::setNames(names(cs), vapply(cs, function(z) z$name, "")), selected = shiny::isolate(want_cont() %||% input$cont %||% names(cs)[1]), width = "230px"),
         shiny::selectInput(ns("rack"), NULL, stats::setNames(as.character(seq_len(cf$racks)), paste("Rack / shelf", seq_len(cf$racks))), selected = if (sh %in% as.character(seq_len(cf$racks))) sh else "1", width = "150px"),
         shiny::selectInput(ns("box"), NULL, stats::setNames(as.character(seq_len(cf$boxes)), paste("Box", seq_len(cf$boxes))), selected = shiny::isolate(input$box %||% "1"), width = "110px"))
     })

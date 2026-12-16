@@ -1136,7 +1136,7 @@ server <- function(input, output, session) {
     if (!policy_allows(store, "purchase.view")) return(showNotification("You do not have access to Requisitions.", type = "warning"))
     go_to_page("requisitions"); session$sendCustomMessage("gulab.p4.reorder", list(name = as.character(input$p4_reorder$name %||% "")))
   }, ignoreInit = TRUE)
-  observeEvent(input$p4_open_box, { o <- input$p4_open_box; store$layout_focus <- list(tank = as.character(o$tank), rack = as.character(o$rack), box = as.character(o$box), t = as.numeric(Sys.time()), item_id = ""); go_to_page(paste0("ln2_", sub("^.*-", "", as.character(o$tank)))) }, ignoreInit = TRUE)
+  observeEvent(input$p4_open_box, { o <- input$p4_open_box; store$layout_focus <- list(tank = as.character(o$tank), rack = as.character(o$rack), box = as.character(o$box), slot = as.character(o$slot %||% ""), t = as.numeric(Sys.time()), item_id = ""); go_to_page(paste0("ln2_", sub("^.*-", "", as.character(o$tank)))) }, ignoreInit = TRUE)
   # Single source of truth: every write marks the overview dirty; while the Dashboard is open it is recalculated at once (no manual Refresh).
   observeEvent(overview_dirty(), {
     if (isTRUE(overview_dirty()) && identical(overview_status(), "ready") && identical(active_page(), "dashboard") && isTRUE(current_access()$authorized)) {

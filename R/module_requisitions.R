@@ -2042,7 +2042,8 @@ requisition_erp_sync_server <- function(input,output,session,store,df_all) {
         if(!is.null(note))shiny::div(class="erp-cred-err",note),
         shiny::textInput(ns("erp_cred_user"),"ERP Username",value="",width="100%"),
         shiny::passwordInput(ns("erp_cred_pass"),"ERP Password",value="",width="100%"),
-        shiny::tags$small(style="color:#98a2b3","The password is encrypted on the host. It is never shown again.")),
+        shiny::tags$small(style="color:#98a2b3","The password is encrypted on the host. It is never shown again."),
+        shiny::div(class="erp-cred-tip",style="margin-top:10px;padding:8px 10px;border-radius:8px;background:#F1F5F9;color:#475569;font-size:12px","\U0001F512 Tip: enter the credentials for the first time on the host PC itself (open http://localhost). Afterwards, remote users only click Sync via host; no password is sent again. For encrypted remote access see tools/HTTPS_LAN.md.")),
       footer=shiny::tagList(shiny::actionButton(ns("erp_cred_cancel"),"Cancel",class="btn-light"),if(busy_now)shiny::actionButton(ns("erp_cred_save"),"Sending to host...",class="btn-primary",disabled="disabled")else shiny::actionButton(ns("erp_cred_save"),"Save to Host Vault",class="btn-primary"))))
   }
   shiny::observeEvent(list(input$erp_cred_open,input$erp_cred_open_link),{if(!(isTRUE(input$erp_cred_open>0)||isTRUE(input$erp_cred_open_link>0)))return();if(policy_allows(store,"erp.credentials"))cred_dialog()else shiny::showNotification("Only Super_Admin can set the ERP credentials.",type="error")},ignoreInit=TRUE)

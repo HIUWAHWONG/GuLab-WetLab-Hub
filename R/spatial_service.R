@@ -387,6 +387,30 @@ freezer_config <- function(row) {
        dims = grid_dims(g("Layout Grid")), name = g("Equipment Name"), id = g("Item ID"))
 }
 
+# v1.5.4: one-step layout setup for a piece of equipment. Pure data change on its INV_Equipment row (idempotent: running it again with the same values changes nothing).
+# Refuses to shrink a layout below slots that are already occupied. Returns list(id, name, racks, boxes, dims) on success; stop()s with a readable message otherwise.
+freezer_configure <- function(store, item_id, racks, boxes, grid = "9x9") {
+  inventory_require_add(store)
+  df <- get_sheet(store, "INV_Equipment"); if (is.null(df) || !"Item ID" %in% names(df)) stop("Lab equipment is not loaded yet.", call. = FALSE)
+  i <- which(trimws(as.character(df[["Item ID"]])) == trimws(as.character(item_id))); if (length(i) != 1L) stop("Pick a piece of equipment from the list.", call. = FALSE)
+  racks <- suppressWarnings(as.integer(racks)); boxes <- suppressWarnings(as.integer(boxes)); dims <- grid_dims(grid, c(NA_integer_, NA_integer_))
+  if (is.na(racks) || racks < 1L || racks > 60L) stop("Levels / racks must be a number from 1 to 60.", call. = FALSE)
+  if (is.na(boxes) || boxes < 1L || boxes > 60L) stop("Boxes per rack must be a number from 1 to 60.", call. = FALSE)
+  if (anyNA(dims) || !paste0(dims[1], "x", dims[2]) %in% c("9x9", "10x10")) stop("Choose a 9 x 9 or 10 x 10 box grid.", call. = FALSE)
+  sl <- ln2_slots_read(as.character(item_id))
+  if (nrow(sl)) {
+    rr <- suppressWarnings(as.integer(sl$Rack)); bb <- suppressWarnings(as.integer(sl$Box)); ss <- suppressWarnings(as.integer(sl$Slot))
+    if (any(rr > racks, na.rm = TRUE) || any(bb > boxes, na.rm = TRUE) || any(ss > prod(dims), na.rm = TRUE)) stop("Some vials are stored outside the new size. Move or remove them first, or choose a larger layout.", call. = FALSE)
+  }
+  for (cn in c("Enable Spatial Layout", "Layout Racks", "Layout Boxes per Rack", "Layout Grid")) if (!cn %in% names(df)) df[[cn]] <- ""
+  want <- c("Enable Spatial Layout" = "Yes", "Layout Racks" = as.character(racks), "Layout Boxes per Rack" = as.character(boxes), "Layout Grid" = paste0(dims[1], "x", dims[2]))
+  for (cn in names(want)) df[[cn]] <- as.character(df[[cn]])
+  if (!all(vapply(names(want), function(cn) identical(trimws(df[[cn]][i]), want[[cn]]), TRUE))) { for (cn in names(want)) df[[cn]][i] <- want[[cn]]; set_sheet(store, "INV_Equipment", df) }
+  nm <- find_col(df, c("^Equipment Name$", "^Item Name$"))
+  safe_append_audit_log(store, "Freezer layout configured", "Layout", record_id = as.character(item_id), details = paste0(want[["Layout Racks"]], " racks x ", want[["Layout Boxes per Rack"]], " boxes, grid ", want[["Layout Grid"]]))
+  list(id = as.character(item_id), name = if (is.null(nm)) as.character(item_id) else as.character(df[[nm]][i]), racks = racks, boxes = boxes, dims = dims)
+}
+
 freezer_containers <- function(store) {
   df <- tryCatch(get_sheet(store, "INV_Equipment"), error = function(e) NULL); if (is.null(df) || !nrow(df) || !"Item ID" %in% names(df)) return(list())
   out <- list(); nm <- find_col(df, c("^Equipment Name$", "^Item Name$"))

@@ -1,5 +1,16 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.5.4 (2026-12-16)
+Polish release: Find / Funding / Freezer layouts / LN2 fixes, one search-box style, optional LAN HTTPS. No data migration.
+- Tests: `tools/PHASE4_UI_TEST.js` is green for admin and normal user on fresh synthetic data. The one real failure found was a stale test selector (member "live" check took the box number from the pill text `B5 (12)` and used a box not owned by that member); the test now works in one of the member's own boxes. New browser test `tools/V154_UI_TEST.js`.
+- Find: a search with no match no longer throws "arguments imply differing number of rows: 1, 0"; it shows a quiet empty-state card. Available / Location headers no longer overlap, Location is wider, long Location and Key Specs text is clipped to one line (full text on hover), and `-1` + `Re-order` sit side by side (inline-flex) in a compact one-line row.
+- Freezer layouts: admin-only `+ Configure Freezer Layout` (empty state and top right). Pick the freezer from Lab equipment, levels / racks, boxes per rack and a 9 x 9 or 10 x 10 grid; it saves to the equipment record (`Enable Spatial Layout`, `Layout Racks`, `Layout Boxes per Rack`, `Layout Grid`) and opens the grid at once. Re-running is idempotent and shrinking below occupied slots is refused (`freezer_configure()` in `R/spatial_service.R`, checked server-side).
+- Funding Projects: the `Unassigned` row is gone from the Usage table; a small amber badge `N unassigned requests -> Assign` opens those requests.
+- LN2: the Find-a-vial search now covers Tank 1 and Tank 2 together, results show the full path (`Tank 1 · Rack D · Box 3 · Slot C4`, at most 6 per tank so one tank never hides the other); clicking a vial in the other tank switches tank, opens its box and pulses the slot. `All Lab` is now `All boxes`. Rack pills and box pills share one left edge; box pills show their progress bar and percentage again.
+- All search inputs share one style (`#F1F5F9` fill, `1px #CBD5E1` border, magnifier; white fill and a blue ring on hover/focus) in `www/gulab-core.css`.
+- Tests: new `tools/ERP_MOCK_RUNNER.R` (mock ERP host with correctly shaped records) so `tools/V150_UI_TEST.js` passes fully.
+- ERP credentials: one-line tip to set them first on the host via `http://localhost` (credentials dialog and Settings help). Optional LAN HTTPS helper `tools/Start_HTTPS_Proxy.ps1` (Caddy, not bundled) with `tools/HTTPS_LAN.md`; it needs a locally trusted certificate on each PC.
+
 ## v1.5.3 (2026-12-16)
 Set the host's ERP credentials from the web (no more command-line script).
 - Sync with ERP now has a Super_Admin-only `Credentials` button next to Close, with a small dot: amber = no credentials on the host, green = set. When a "Sync via host" job fails with "No ERP credentials are stored on the host", the status line carries a `Set credentials now ->` link that opens the same dialog.

@@ -77,7 +77,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
         if (can_manage()) span(class = paste("ln2-chip ln2-chip-quiet", if (late) "is-bad" else ""), if (late) paste0(due, " - check due") else due))
     })
 
-    # ---- Box Owner filter ("My boxes" / "All Lab") and rack occupancy bars -----------------------------------------------------
+    # ---- Box Owner filter ("My boxes" / "All boxes") and rack occupancy bars -----------------------------------------------------
     owner_keys <- reactive({ ln2_owner_keys(store, me()) })
     box_owner <- reactive({ tick(); ln2_box_owners(slots(), boxnotes()) })
     mine_keys <- reactive({ o <- box_owner(); names(o)[ln2_is_mine(o, owner_keys())] })
@@ -90,13 +90,14 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       occ <- lapply(racks, function(r) { cap <- ln2_boxes_for(cfg(), racks, r) * 81L; n <- sum(sl$Rack == r); pct <- if (cap > 0L) as.integer(round(100 * n / cap)) else 0L
         tags$button(type = "button", class = paste("ln2-occ", if (pct >= 90L) "is-full" else if (pct >= 70L) "is-high"), title = paste0("Rack ", r, ": ", n, " of ", cap, " slots (", pct, "%)"), onclick = sprintf("Shiny.setInputValue('%s','%s',{priority:'event'})", ns("rack_pick"), r),
           span(class = "ln2-occ-l", r), span(class = "ln2-occ-b", span(style = sprintf("width:%d%%", pct))), span(class = "ln2-occ-p", paste0(pct, "%"))) })
-      div(class = "ln2-ownerbar", div(class = "ln2-owner-toggle", span(class = "ln2-owner-k", "Boxes"), pill("mine", "My boxes"), pill("all", "All Lab"),
+      div(class = "ln2-ownerbar", div(class = "ln2-owner-toggle", span(class = "ln2-owner-k", "Boxes"), pill("mine", "My boxes"), pill("all", "All boxes"),
         if (identical(m, "mine") && !length(mine_keys())) span(class = "ln2-hint", "no box is registered to you yet")), div(class = "ln2-occs", span(class = "ln2-owner-k", "Occupancy"), occ))
     })
     # "View in Layout" from the inventory lists: jump to the rack / box of the item and highlight all of its vials
     observeEvent(store$layout_focus, { f <- store$layout_focus; req(!is.null(f), identical(f$tank, tank))
       owner_f("all"); pre_sel(NULL); rack_f(as.character(f$rack)); box_f(as.character(f$box))
-      updateTabsetPanel(session, "tab", selected = "map") }, ignoreInit = TRUE)
+      updateTabsetPanel(session, "tab", selected = "map")
+      if (nzchar(as.character(f$slot %||% ""))) { pre_sel(as.character(f$slot)); session$sendCustomMessage("ln2_pulse_slot", list(k = as.character(f$slot), root = ns(""))) } }, ignoreInit = TRUE)
     observeEvent(active(), { if (isTRUE(active())) session$onFlushed(function() tryCatch(if (can_manage()) showTab("tab", "care", session = session) else hideTab("tab", "care", session = session), error = function(e) NULL), once = TRUE) }, ignoreInit = FALSE)
     output$diagram <- renderUI({
       sl <- slots(); racks <- rack_labels(); cnt <- table(sl$Rack)
@@ -139,7 +140,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
         tags$button(type = "button", class = paste("ln2-rk", if (identical(rf, r)) "is-on", if (pct >= 90L) "is-full" else if (pct >= 70L) "is-high"), title = paste0("Rack ", r, ": ", n, " of ", cap, " slots (", pct, "%)"),
           onclick = sprintf("Shiny.setInputValue('%s','%s',{priority:'event'})", ns("rack_pick"), r), span(class = "ln2-rk-t", paste0(r, " · ", pct, "%")), span(class = "ln2-rk-b", span(style = sprintf("width:%d%%", min(100L, pct))))) })
       div(class = "ln2-p4-row1",
-        div(class = "ln2-owner-toggle", pill("mine", "My boxes"), pill("all", "All Lab")),
+        div(class = "ln2-owner-toggle", pill("mine", "My boxes"), pill("all", "All boxes")),
         div(class = paste("ln2-p4-racks", if (length(racks) > 8L) "is-dense"), pills))
     })
     output$p4_status <- renderUI({
@@ -161,7 +162,8 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       tagList(tags$script(HTML("(function(){var e=document.querySelector('.ln2-nv-r2c .ln2-bx.is-on'),w=e&&e.parentNode;if(w)w.scrollLeft=Math.max(0,e.offsetLeft-w.clientWidth/2+e.offsetWidth/2);})();")),   # keep the picked box in view when the row scrolls
       div(class = "ln2-bxwrap", style = paste0("--rk-h:", rk_hue(rf)), lapply(bx, function(v) { n <- as.integer(cnt[[v]])
         tags$button(type = "button", class = paste("ln2-bx", if (identical(box_f(), v)) "is-on", if (n == 0L) "is-empty"), title = paste0("Rack ", rf, ", Box ", v, ": ", n, " of 81 slots in use, ", 81L - n, " free"),
-          onclick = sprintf("Shiny.setInputValue('%s','%s',{priority:'event'})", ns("box_pick"), v), paste0("B", v, " (", 81L - n, ")")) })))
+          onclick = sprintf("Shiny.setInputValue('%s','%s',{priority:'event'})", ns("box_pick"), v), span(class = "ln2-bx-t", paste0("B", v)), span(class = "ln2-bx-p", paste0(as.integer(round(100 * n / 81)), "%")),
+          span(class = "ln2-bx-b", span(style = sprintf("width:%d%%", min(100L, as.integer(round(100 * n / 81))))))) })))
     })
     output$p4_tabs <- renderUI({
       cur <- input$tab %||% "map"; tb <- function(val, txt) tags$button(type = "button", class = paste("ln2-tabbtn", if (identical(cur, val)) "is-on"), onclick = sprintf("Shiny.setInputValue('%s','%s',{priority:'event'})", ns("p4_tab"), val), txt)
@@ -509,27 +511,35 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
 
     # v1.5.2: result card under the Find a vial box - every match in the whole tank (hit count, name + P number, Rack - Box - Slot); a click jumps to that box and pulses the slot
     vhits <- reactive({
-      tk <- vq(); sl <- slots(); if (!length(tk) || !nrow(sl)) return(sl[0, , drop = FALSE])
+      tk <- vq(); store$slots_rev; tick(); tanks <- names(ln2_tanks)
+      sl <- tryCatch(ln2_slots_read(), error = function(e) NULL)
+      if (is.null(sl) || !length(tk) || !nrow(sl)) return(data.frame(Tank = character(), Rack = character(), Box = character(), Slot = character(), Material = character(), Passage = character(), stringsAsFactors = FALSE))
+      sl <- sl[sl$Tank %in% tanks, , drop = FALSE]; if (!nrow(sl)) return(sl)
       txt <- slot_text(sl); ok <- rep(TRUE, nrow(sl)); for (t in tk) ok <- ok & grepl(t, txt, fixed = TRUE)
-      d <- sl[ok, , drop = FALSE]; d[order(d$Rack, suppressWarnings(as.integer(d$Box)), suppressWarnings(as.integer(d$Slot))), , drop = FALSE]
+      d <- sl[ok, , drop = FALSE]
+      d[order(d$Tank != tank, d$Tank, d$Rack, suppressWarnings(as.integer(d$Box)), suppressWarnings(as.integer(d$Slot))), , drop = FALSE]
     })
     output$vpop <- renderUI({
       tk <- vq(); if (!length(tk)) return(NULL)
-      d <- vhits(); n <- nrow(d); cap <- 12L
-      body <- if (!n) div(class = "ln2-pop-empty", "No vial matches.") else tagList(
-        div(class = "ln2-pop-head", span(class = "ln2-pop-n", n), paste0(" vial", if (n == 1L) "" else "s", " found in this tank")),
-        div(class = "ln2-pop-list", lapply(seq_len(min(n, cap)), function(i) {
+      d <- vhits(); n <- nrow(d); cap <- 6L   # at most 6 rows per tank, so a long list in one tank never hides the other tank
+      shown_i <- if (n) sort(unlist(lapply(split(seq_len(n), factor(d$Tank, levels = unique(d$Tank))), utils::head, cap))) else integer()
+      body <- if (!n) div(class = "ln2-pop-empty", "No vial matches in any tank.") else tagList(
+        div(class = "ln2-pop-head", span(class = "ln2-pop-n", n), paste0(" vial", if (n == 1L) "" else "s", " found across all tanks")),
+        div(class = "ln2-pop-list", lapply(shown_i, function(i) {
           pp <- trimws(d$Passage[i])
-          tags$button(type = "button", class = "ln2-pop-row", `data-i` = i, `data-k` = d$Slot[i], onclick = sprintf("Shiny.setInputValue('%s',{i:%d,t:Date.now()},{priority:'event'})", ns("vhit"), i),
+          tags$button(type = "button", class = "ln2-pop-row", `data-i` = i, `data-k` = d$Slot[i], onclick = if (identical(as.character(d$Tank[i]), tank)) sprintf("Shiny.setInputValue('%s',{i:%d,t:Date.now()},{priority:'event'})", ns("vhit"), i) else
+              sprintf("Shiny.setInputValue('p4_open_box',{tank:'%s',rack:'%s',box:'%s',slot:'%s',t:Date.now()},{priority:'event'})", d$Tank[i], d$Rack[i], d$Box[i], d$Slot[i]),
             span(class = "ln2-pop-name", d$Material[i], if (nzchar(pp)) span(class = "ln2-pop-p", paste0("P", sub("^[Pp]", "", pp)))),
-            span(class = "ln2-pop-pos", paste0("Rack ", d$Rack[i], " \u00b7 Box ", d$Box[i], " \u00b7 Slot ", ln2_slot_name(d$Slot[i]))))
+            span(class = "ln2-pop-pos", paste0("Tank ", sub("^.*-", "", d$Tank[i]), " \u00b7 Rack ", d$Rack[i], " \u00b7 Box ", d$Box[i], " \u00b7 Slot ", ln2_slot_name(d$Slot[i]))))
         })),
-        if (n > cap) div(class = "ln2-pop-more", paste0("+ ", n - cap, " more - see the Found list below")))
+        if (n > length(shown_i)) div(class = "ln2-pop-more", paste0("+ ", n - length(shown_i), " more - type a longer search to narrow it down")))
       div(class = "ln2-pop", role = "listbox", body)
     })
     observeEvent(input$vhit, {
       d <- vhits(); i <- as.integer(input$vhit$i); if (length(i) != 1L || is.na(i) || i < 1L || i > nrow(d)) return()
-      k <- as.character(d$Slot[i]); pre_sel(k); rack_f(d$Rack[i]); box_f(d$Box[i]); updateTabsetPanel(session, "tab", selected = "map")
+      k <- as.character(d$Slot[i])
+      if (!identical(as.character(d$Tank[i]), tank)) return()   # other-tank rows switch tank from the browser (p4_open_box in app.R)
+      pre_sel(k); rack_f(d$Rack[i]); box_f(d$Box[i]); updateTabsetPanel(session, "tab", selected = "map")
       session$sendCustomMessage("ln2_pulse_slot", list(k = k, root = ns("")))
     })
 
