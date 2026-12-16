@@ -29,7 +29,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   // ---- Tank 1 ----------------------------------------------------------------------------------------------------
   await go('go_ln2_1'); await p.waitForSelector('.ln2-rk', { timeout: 30000 }); t = await txt(); await shot('tank1');
   ok(!/How to find and log a vial/.test(t) && !/Occupancy/i.test(t), 'tank: how-to block and OCCUPANCY list gone from the page');
-  const h = await p.evaluate(() => Math.round(document.querySelector('.ln2-p4-nav').getBoundingClientRect().height)); ok(h <= 110, 'tank: header height ' + h + 'px <= 110');
+  const h = await p.evaluate(() => Math.round(document.querySelector('.ln2-p4-nav').getBoundingClientRect().height)); ok(h <= 130, 'tank: header height ' + h + 'px <= 130 (box row may wrap to a second line)');
   const bx = await p.evaluate(() => { const w = document.querySelector('.ln2-bxwrap'); if (!w) return null; const r = w.getBoundingClientRect(); return [...w.children].every(c => c.getBoundingClientRect().right <= window.innerWidth) ; });
   ok(bx === true, 'tank: box buttons stay inside the screen (wrap)');
   const racks = await p.$$eval('.ln2-rk', e => e.map(x => x.innerText.trim())); ok(racks.length === 7 && /^A · \d+%$/.test(racks[0]), 'tank 1: rack pills A..G with % (' + racks.join(',') + ')');
@@ -43,7 +43,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
 
   await go('go_ln2_2'); await p.waitForSelector('.ln2-rk', { timeout: 30000 }); await shot('tank2');
   const rk2 = await p.$$eval('.ln2-rk', e => e.map(x => x.innerText.trim())); const h2 = await p.evaluate(() => Math.round(document.querySelector('.ln2-p4-nav').getBoundingClientRect().height));
-  ok(rk2.length === 12 && /^1 · \d+%$/.test(rk2[0]), 'tank 2: numeric rack pills 1..12 (' + rk2.slice(0, 3).join(',') + '...)'); ok(h2 <= 110, 'tank 2: header height ' + h2 + 'px <= 110');
+  ok(rk2.length === 12 && /^1 · \d+%$/.test(rk2[0]), 'tank 2: numeric rack pills 1..12 (' + rk2.slice(0, 3).join(',') + '...)'); ok(h2 <= 130, 'tank 2: header height ' + h2 + 'px <= 130');
   // ---- live refresh: take a vial out in Tank 1; Find and the Dashboard must follow with no manual refresh --------------------------
   const dataDir = process.argv[5]; const fs = require('fs');
   const csvCount = nm => { if (!dataDir) return null; const rows = fs.readFileSync(dataDir + '/tanks/tank_slots.csv', 'utf8').split('\n').slice(1); return rows.filter(r => r.split('","')[4] === nm).length; };
