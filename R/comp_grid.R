@@ -38,12 +38,12 @@ ln2_rack_hue <- function(rack, racks, layout = "cols", cols = NULL, group = 3L) 
   g <- ln2_rack_groups(length(racks), layout, cols, group); ln2_hues[(g[i] - 1L) %% length(ln2_hues) + 1L]
 }
 
-ln2_tank_svg <- function(racks, counts, selected, input_id, compact = FALSE, layout = "cols", cols = NULL, group = 3L) {
+ln2_tank_svg <- function(racks, counts, selected, input_id, compact = FALSE, layout = "cols", cols = NULL, group = 3L, occ = NULL, toggle = TRUE) {   # occ: named 0..1 occupancy per rack (sector fill); toggle = FALSE keeps the picked sector picked
   n <- length(racks); rects <- ln2_rack_rects(n, layout, cols, group)
   secs <- lapply(seq_len(n), function(i) {
     r <- rects[[i]]; k <- counts[racks[i]]; k <- if (is.na(k)) 0L else as.integer(k); on <- identical(selected, racks[i])
-    tags$g(class = paste("ln2-sector", if (on) "is-on" else if (k == 0L) "is-empty" else ""), style = paste0("--rk-h:", ln2_rack_hue(racks[i], racks, layout, cols, group)), onclick = sprintf("Shiny.setInputValue('%s','%s',{priority:'event'})", input_id, if (on) "all" else racks[i]),
-      tags$title(paste0("Rack ", racks[i], ": ", k, " vial", if (k == 1L) "" else "s")),
+    tags$g(class = paste("ln2-sector", if (on) "is-on" else if (k == 0L) "is-empty" else ""), style = paste0("--rk-h:", ln2_rack_hue(racks[i], racks, layout, cols, group), if (!is.null(occ)) paste0(";--occ:", format(round(min(1, max(0, as.numeric(occ[racks[i]] %||% 0))), 2), nsmall = 2))), onclick = sprintf("Shiny.setInputValue('%s','%s',{priority:'event'})", input_id, if (on && toggle) "all" else racks[i]),
+      tags$title(paste0("Rack ", racks[i], ": ", k, " vial", if (k == 1L) "" else "s", if (!is.null(occ)) paste0(" (", round(100 * min(1, max(0, as.numeric(occ[racks[i]] %||% 0)))), "% full)"))),
       tags$rect(x = r[["x"]], y = r[["y"]], width = r[["w"]], height = r[["h"]], rx = 3),
       tags$text(x = r[["x"]] + r[["w"]] / 2, y = r[["y"]] + r[["h"]] / 2 + if (compact) 6 else 1, class = "ln2-sec-l", `text-anchor` = "middle", racks[i]),
       if (!compact) tags$text(x = r[["x"]] + r[["w"]] / 2, y = r[["y"]] + r[["h"]] / 2 + 14, class = "ln2-sec-n", `text-anchor` = "middle", k))
@@ -60,13 +60,15 @@ ln2_ui <- function(id, tank, label) {
   div(class = "gulab-ln2-page",
     tags$head(tags$script(src = paste0("ln2-tip.js?v=", tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0")), defer = NA)),
     uiOutput(ns("alerts")),
-    # Phase 4: two compact rows (<= 110 px): row 1 = owner switch + rack pills + status/Quick guide; row 2 = boxes (wrapping) + tabs + vial search.
+    # v1.5.1: 3-column grid (92px 1fr auto, ~88 px high): left = 84px circular tank radar (spans both rows); centre row 1 = owner switch + rack pills,
+    # centre row 2 = box buttons (B1 (67)); right row 1 = status + Quick guide, right row 2 = Box map | List | Tank care + vial search.
     div(class = "ln2-p4-nav",
-      uiOutput(ns("p4_row1")),
-      div(class = "ln2-p4-row2",
-        uiOutput(ns("p4_boxes"), class = "ln2-p4-boxes"),
-        div(class = "ln2-p4-row2r", uiOutput(ns("p4_tabs"), inline = TRUE),
-          conditionalPanel("input.tab != 'items' && input.tab != 'care'", ns = ns, div(class = "asset-find-filter ln2-search p4-vsearch", textInput(ns("vsearch"), NULL, placeholder = "Find a vial...", width = "100%")))))),
+      div(class = "ln2-nv-radar", uiOutput(ns("p4_radar"))),
+      div(class = "ln2-nv-r1c", uiOutput(ns("p4_row1"))),
+      div(class = "ln2-nv-r1r", uiOutput(ns("p4_status"))),
+      div(class = "ln2-nv-r2c", uiOutput(ns("p4_boxes"), class = "ln2-p4-boxes")),
+      div(class = "ln2-nv-r2r", uiOutput(ns("p4_tabs"), inline = TRUE),
+        conditionalPanel("input.tab != 'items' && input.tab != 'care'", ns = ns, div(class = "asset-find-filter ln2-search p4-vsearch", textInput(ns("vsearch"), NULL, placeholder = "Find a vial...", width = "100%"))))),
     tabsetPanel(id = ns("tab"), type = "tabs", selected = "map",
       tabPanel("Box map", value = "map",
         div(class = "ln2-map-grid",
