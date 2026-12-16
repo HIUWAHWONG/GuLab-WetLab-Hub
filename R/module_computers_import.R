@@ -223,6 +223,7 @@ pc_bulk_plan <- function(raw,existing,store,defaults=list(),allow_similar=FALSE)
 pc_bulk_commit <- function(store,plan,selected,base_signature,source='pasted text',copy_file=file.copy){
   if(!has_permission(store,'Manage Inventory'))stop('Manage Inventory permission is required.')
   selected<-sort(unique(suppressWarnings(as.integer(selected))))
+  if(any(plan$outcome[selected]=='Ready',na.rm=TRUE))inventory_require_add(store)  # new computers are admin-only; reviewed updates stay open
   if(!length(selected)||anyNA(selected)||any(selected<1L|selected>nrow(plan$data)))stop('Select at least one ready computer or reviewed update.')
   if(any(!selected%in%plan$ready))stop('One selected row needs review, is unchanged or repeats an asset tag. Review the selection.')
   modules<-c('INV_PC','ID_Counters');paths<-vapply(modules,function(n)module_disk_path(store,n),character(1))

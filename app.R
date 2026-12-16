@@ -35,6 +35,7 @@ source_site("R/ln2_cell_link.R")
 source_site("R/cell_pdx_split.R")
 source_site("R/namelib.R")
 source_site("R/module_ln2.R")
+source_site("R/phase3.R")
 source_site("R/module_protocols.R")
 source_site("R/module_upgrade.R")
 source_site("R/stay_signed_in.R")
@@ -1496,7 +1497,8 @@ observeEvent(input$task_missing_locations, dash_view("missing"))
       return(asset_module_ui(
         paste0("asset_", key),
         asset_definitions[[key]],
-        has_permission(store, "Manage Inventory")
+        has_permission(store, "Manage Inventory"),
+        can_add = inventory_can_add(store)
       ))
     }
 

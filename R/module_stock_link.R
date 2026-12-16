@@ -160,6 +160,7 @@ requisition_stock_in <- function(store, record_id, sheet, item_id = "", mode = "
       if (length(hit) != 1L) stop("Inventory item ", item_id, " was not found in ", sheet, ".")
       item_row <- if (".row_id" %in% names(inv)) inv$.row_id[hit] else hit
     } else {
+      inventory_require_add(store)   # creating a NEW inventory item is admin-only (UI and backend)
       if (!nzchar(trimws(new_name))) stop("Enter a name for the new item.")
       new_id <- next_stable_id(store, sheet)
       nm_col <- find_col(inv, c("^Item Name$")); if (!is.null(nm_col)) fields[[nm_col]] <- trimws(new_name)
@@ -253,7 +254,7 @@ requisition_stock_server <- function(input, output, session, store, selected, de
       p(class = "task-note", paste0(requisition_value(row, "Item Description"), " - ordered ", ordered, ", already in inventory ", s$stocked, ", left to add ", left, ".")),
       selectInput(ns("stock_category"), "Inventory category (Reagents, Consumables, Antibodies, Cell Lines, PDXs ...)", choices = setNames(names(d), vapply(d, `[[`, "", "title")), selected = guess),
       radioButtons(ns("stock_mode"), NULL, inline = TRUE,
-                   choices = c("Add to an existing item" = "existing", "Create a new item" = "new"), selected = "existing"),
+                   choices = if (inventory_can_add(store)) c("Add to an existing item" = "existing", "Create a new item" = "new") else c("Add to an existing item" = "existing"), selected = "existing"),
       conditionalPanel(sprintf("input['%s']=='existing'", ns("stock_mode")),
                        selectizeInput(ns("stock_item"), "Inventory item", choices = NULL,
                                       options = list(placeholder = "Type an Item ID or name"))),

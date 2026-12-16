@@ -6,11 +6,11 @@ asset_toolbar_ui <- function(id, can_manage = TRUE) {
         div(class = "asset-find-attention", style = if (grepl("(^|-)lab$", id)) "display:none !important;" else NULL, tags$label("Status"), checkboxInput(ns("attention_only"), "Attention only", FALSE)))
 }
 
-asset_module_ui <- function(id, definition, can_manage = TRUE, show_toolbar = TRUE) {
+asset_module_ui <- function(id, definition, can_manage = TRUE, show_toolbar = TRUE, can_add = can_manage) {
     if (identical(definition$sheet, "INV_PC")) 
-        return(pc_directory_ui(id, definition, can_manage, show_toolbar))
+        return(pc_directory_ui(id, definition, can_manage, show_toolbar, can_add))
     ns <- NS(id)
-    div(class = "gulab-asset-workspace", page_header(definition$title, definition$subtitle, div(class = "operational-actions", if (isTRUE(can_manage)) 
+    div(class = "gulab-asset-workspace", page_header(definition$title, definition$subtitle, div(class = "operational-actions", if (isTRUE(can_add)) 
         actionButton(ns("add"), "Add", class = "btn-primary-soft"), if (isTRUE(can_manage)) 
         actionButton(ns("edit"), "Edit", class = "btn-light", title = "Edit the selected record"), if (isTRUE(can_manage)) 
         actionButton(ns("details"), "Details", class = "btn-light", title = "Details, duplicate or archive the selected record"), if (isTRUE(can_manage) && identical(definition$sheet, "INV_Equipment")) actionButton(ns("af_open"), "Alarm form", class = "btn-light", title = "Alarm system and the COH Alarmed Equipment Data sheet for the selected equipment"), downloadButton(ns("export_csv"), "Export CSV", class = "btn-secondary-soft"), tags$details(class = "inventory-columns", tags$summary("Columns"), div(class = "inventory-column-panel", uiOutput(ns("column_picker")))), actionButton(ns("clear_search"), "Reset", class = "btn-light"), actionButton(ns("refresh"), "Refresh", class = "btn-light"))), div(class = "asset-overview-strip", 
@@ -360,13 +360,15 @@ asset_module_server <- function(id, store, definition, active = function() TRUE)
             if (!isTRUE(drawer_open()) || is.null(selected_record())) 
                 return(NULL)
             div(class = "drawer-backdrop", div(class = "record-drawer", div(class = "drawer-header", div(span(class = "drawer-eyebrow", definition$title), h2("Record Details")), actionButton(ns("close_drawer"), "×", class = "drawer-close", title = "Close")), if (has_permission(store, "Manage Inventory")) 
-                div(class = "drawer-actions", actionButton(ns("edit"), "Edit", class = "btn-primary-soft"), actionButton(ns("duplicate"), "Duplicate", class = "btn-secondary-soft"), if (identical(definition$sheet, "INV_Equipment")) actionButton(ns("af_open_d"), "Alarm form", class = "btn-secondary-soft"), actionButton(ns("archive"), "Archive / Delete", class = "btn-danger-soft")), div(class = "drawer-body", if (identical(definition$sheet, "INV_Equipment")) { k <- af_find_key(selected_record()); z <- af_all()[[k]]; div(class = "af-drawer-line", span(class = "af-k", "Alarm system"), if (!is.null(z) && !isFALSE(z$alarmed)) span(class = "af-v", paste("Yes -", af_status(af_get(k)))) else span(class = "af-v is-none", "No")) }, if (identical(definition$sheet, cell_line_sheet)) cell_line_stock_ui(selected_record()), record_detail_ui(prioritize_inventory_columns(selected_record()), paste(definition$title, "details")))))
+                div(class = "drawer-actions", actionButton(ns("edit"), "Edit", class = "btn-primary-soft"), if (inventory_can_add(store)) actionButton(ns("duplicate"), "Duplicate", class = "btn-secondary-soft"), if (identical(definition$sheet, "INV_Equipment")) actionButton(ns("af_open_d"), "Alarm form", class = "btn-secondary-soft"), actionButton(ns("archive"), "Archive / Delete", class = "btn-danger-soft")), div(class = "drawer-body", if (identical(definition$sheet, "INV_Equipment")) { k <- af_find_key(selected_record()); z <- af_all()[[k]]; div(class = "af-drawer-line", span(class = "af-k", "Alarm system"), if (!is.null(z) && !isFALSE(z$alarmed)) span(class = "af-v", paste("Yes -", af_status(af_get(k)))) else span(class = "af-v is-none", "No")) }, if (identical(definition$sheet, cell_line_sheet)) cell_line_stock_ui(selected_record()), record_detail_ui(prioritize_inventory_columns(selected_record()), paste(definition$title, "details")))))
         })
         observeEvent(input$close_drawer, drawer_open(FALSE))
         show_editor <- function(mode = c("add", "edit", "duplicate")) {
             if (!has_permission(store, "Manage Inventory")) 
                 return(showNotification("You have view-only inventory access.", type = "error"))
             mode <- match.arg(mode)
+            if (mode %in% c("add", "duplicate") && !inventory_can_add(store)) 
+                return(showNotification(inventory_add_denied_msg, type = "error", duration = 8))
             current <- selected_record()
             if (mode %in% c("edit", "duplicate") && (is.null(current) || nrow(current) == 0)) {
                 showNotification("Select a record first.", type = "warning")
@@ -406,6 +408,8 @@ asset_module_server <- function(id, store, definition, active = function() TRUE)
         observeEvent(input$save_record, {
             if (!has_permission(store, "Manage Inventory")) 
                 return(showNotification("You do not have permission to change inventory.", type = "error"))
+            if (edit_mode() %in% c("add", "duplicate") && !inventory_can_add(store)) 
+                return(showNotification(inventory_add_denied_msg, type = "error", duration = 8))
             if (!identical(editor_base_signature(), (store$signatures %||% list())[[definition$sheet]])) {
                 return(showNotification("This category changed while the form was open. Close the form and reopen the record before saving.", type = "error", duration = 8))
             }
