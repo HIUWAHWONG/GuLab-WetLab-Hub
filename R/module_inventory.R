@@ -1,8 +1,14 @@
 inventory_module_ui <- function(id, definitions, store = NULL) {
     ns <- NS(id)
-    div(class = "gulab-inventory-workspace", page_header("Items", "Search by name, or open Locations to browse by where things are stored"), div(class = "inventory-filter-grid", div(class = "inventory-category-filter", tags$label("Category"), uiOutput(ns("category_selector"))), selectInput(ns("issue"), "Task filter", inventory_issue_choices, selected = if (is.null(store)) 
-        "all"
-    else isolate(store$inventory_task %||% "all"), width = "100%"), uiOutput(ns("toolbar_ui")), div(class = "inventory-loc-wrap", actionButton("open_locations", "Locations", icon = icon("location-dot"), class = "btn-light inventory-loc-btn", title = "Browse by storage location. Pick a location to see everything stored in it."))), uiOutput(ns("task_summary")), div(id = "inventory-loading-note", class = "inventory-loading-note", role = "status", style = "display:none;"), uiOutput(ns("category_ui")))
+    # Phase 4: ONE toolbar row (search | Category | Task filter | Locations | More); no page title (the top bar names the page).
+    div(class = "gulab-inventory-workspace p4-find",
+        div(class = "inventory-filter-grid p4-toolbar",
+            uiOutput(ns("toolbar_ui"), class = "p4-tb-main"),
+            div(class = "inventory-category-filter p4-tb-sel", uiOutput(ns("category_selector"))),
+            div(class = "p4-tb-sel", selectInput(ns("issue"), NULL, inventory_issue_choices, selected = if (is.null(store)) "all" else isolate(store$inventory_task %||% "all"), width = "100%")),
+            div(class = "inventory-loc-wrap", actionButton("open_locations", "Locations", icon = icon("location-dot"), class = "btn-light inventory-loc-btn", title = "Browse by storage location. Pick a location to see everything stored in it.")),
+            uiOutput(ns("more_ui"), inline = TRUE, class = "p4-more-slot")),
+        uiOutput(ns("task_summary")), div(id = "inventory-loading-note", class = "inventory-loading-note", role = "status", style = "display:none;"), uiOutput(ns("category_ui")))
 }
 
 inventory_module_server <- function(id, store, definitions) {
@@ -70,17 +76,25 @@ inventory_module_server <- function(id, store, definitions) {
         })
         output$all_summary <- renderUI({
             d <- all_data(); counts <- table(d$Category)
-            div(class = "inventory-search-summary", title = if (length(counts)) paste(paste(names(counts), counts), collapse = " | ") else NULL, paste0(format(nrow(d), big.mark = ","), " record", if (nrow(d) == 1L) "" else "s", if (length(counts) > 1L) paste0(" in ", length(counts), " categories") else ""))
+            span(class = "p4-count", title = if (length(counts)) paste(paste(names(counts), counts), collapse = " | ") else NULL, paste0(format(nrow(d), big.mark = ","), " record", if (nrow(d) == 1L) "" else "s"))
         })
         output$all_table <- DT::renderDT({
-            d <- all_data()
-            t1 <- inventory_location_code_matches(d[["Location Code"]], "LN2-TANK-1"); t2 <- inventory_location_code_matches(d[["Location Code"]], "LN2-TANK-2")
-            go <- ifelse(t1, '<button type="button" class="btn btn-sm inv-go-tank" data-tank="1">Open in Tank 1</button>', ifelse(t2, '<button type="button" class="btn btn-sm inv-go-tank" data-tank="2">Open in Tank 2</button>', ""))
-            d <- cbind(d[, setdiff(names(d), c(".asset_key", ".item_id")), drop = FALSE], ` ` = go, d[, c(".asset_key", ".item_id"), drop = FALSE]); n <- ncol(d)
-            opts <- compact_dt_options(pageLength = 15, scrollX = TRUE, columns = names(d))
-            opts$columnDefs <- c(opts$columnDefs, list(list(visible = FALSE, targets = c(n - 2L, n - 1L)), list(orderable = FALSE, searchable = FALSE, targets = n - 3L)))
-            DT::datatable(d, rownames = FALSE, selection = "none", escape = seq_len(n - 3L), options = opts, class = "stripe hover",
-                callback = htmlwidgets::JS(sprintf("table.on('click', 'button.inv-go-tank', function(e){ e.stopPropagation(); var r = table.row($(this).closest('tr')).data(); Shiny.setInputValue('go_tank', {tank: $(this).data('tank'), q: r[r.length-1], t: Date.now()}, {priority: 'event'}); }); table.on('dblclick', 'tbody tr', function(){ var r = table.row(this).data(); if (r) Shiny.setInputValue('%s', {key: r[r.length-2], id: r[r.length-1]}, {priority: 'event'}); });", ns("all_open"))))
+            d <- all_data(); esc <- htmltools::htmlEscape
+            has_tank <- inventory_location_code_matches(d[["Location Code"]], "LN2-TANK-1") | inventory_location_code_matches(d[["Location Code"]], "LN2-TANK-2")
+            tank_no <- ifelse(inventory_location_code_matches(d[["Location Code"]], "LN2-TANK-1"), "1", "2")
+            item <- paste0('<div class="p4-item"><b>', esc(d$Item), '</b><span class="p4-cat">', esc(d$Category), '</span></div>')
+            loc <- paste0('<span class="p4-loc">', esc(d$Location), '</span>', ifelse(has_tank, paste0(' <button type="button" class="btn btn-sm inv-go-tank p4-view" data-tank="', tank_no, '" title="Show the slots in the tank">\U0001F4CD View</button>'), ""))
+            take <- ifelse(d$.can_take, paste0('<button type="button" class="btn btn-sm p4-act p4-take" data-key="', esc(d$.asset_key), '" data-id="', esc(d$.item_id), '" title="Take out one (-1)">-1</button>'), "")
+            act <- paste0(take, '<button type="button" class="btn btn-sm p4-act p4-reorder" data-name="', esc(d$Item), '" data-id="', esc(d$.item_id), '" title="Request this item again">Re-order</button>')
+            out <- data.frame(Item = item, Available = esc(d$Available), Location = loc, `Key Specs` = esc(d$`Key Specs`), `Last Updated` = esc(d$`Last Updated`), Actions = act, `Item ID` = paste0('<span class="p4-id">', esc(d$.item_id), '</span>'), .asset_key = d$.asset_key, .item_id = d$.item_id, check.names = FALSE, stringsAsFactors = FALSE)
+            n <- ncol(out)
+            opts <- compact_dt_options(pageLength = 15, scrollX = TRUE, columns = names(out))
+            opts$columnDefs <- c(opts$columnDefs, list(list(visible = FALSE, targets = c(n - 2L, n - 1L)), list(orderable = FALSE, searchable = FALSE, targets = 5L), list(width = "26%", targets = 0L), list(width = "90px", targets = 1L), list(width = "24%", targets = 2L), list(width = "18%", targets = 3L), list(width = "96px", targets = 4L), list(width = "110px", targets = 5L), list(width = "150px", targets = 6L)))
+            DT::datatable(out, rownames = FALSE, selection = "none", escape = FALSE, options = opts, class = "stripe hover",
+                callback = htmlwidgets::JS(sprintf("table.on('click', 'button.inv-go-tank', function(e){ e.stopPropagation(); var r = table.row($(this).closest('tr')).data(); Shiny.setInputValue('go_tank', {tank: $(this).data('tank'), q: r[r.length-1], t: Date.now()}, {priority: 'event'}); });
+                  table.on('click', 'button.p4-take', function(e){ e.stopPropagation(); Shiny.setInputValue('inventory-asset_' + $(this).data('key') + '-quick_take', {id: String($(this).data('id')), t: Date.now()}, {priority: 'event'}); });
+                  table.on('click', 'button.p4-reorder', function(e){ e.stopPropagation(); Shiny.setInputValue('p4_reorder', {name: String($(this).data('name')), id: String($(this).data('id')), t: Date.now()}, {priority: 'event'}); });
+                  table.on('dblclick', 'tbody tr', function(){ var r = table.row(this).data(); if (r) Shiny.setInputValue('%s', {key: r[r.length-2], id: r[r.length-1]}, {priority: 'event'}); });", ns("all_open"))))
         }, server = FALSE)
         output$all_export <- downloadHandler(filename = function() paste0("inventory_all_", format(Sys.Date(), "%Y%m%d"), ".csv"),
             content = function(file) { d <- all_data(); utils::write.csv(d[, setdiff(names(d), c(".asset_key", ".item_id")), drop = FALSE], file, row.names = FALSE, na = "") })
@@ -107,13 +121,19 @@ inventory_module_server <- function(id, store, definitions) {
                 key <- names(active)[1]
             asset_module_ui(ns(paste0("asset_", key)), active[[key]], has_permission(store, "Manage Inventory"), show_toolbar = FALSE, can_add = inventory_can_add(store))
         })
+        output$more_ui <- renderUI({
+            req(store$page_ready("inventory"))
+            if (!identical(input$category %||% "__all__", "__all__")) return(NULL)
+            div(class = "dropdown p4-more-dd", tags$button(type = "button", class = "btn btn-light dropdown-toggle p4-more-btn", `data-bs-toggle` = "dropdown", `aria-expanded` = "false", "More"),
+                tags$ul(class = "dropdown-menu dropdown-menu-end", tags$li(downloadLink(ns("all_export"), "Export CSV", class = "dropdown-item")), tags$li(actionLink(ns("all_reset"), "Reset search", class = "dropdown-item"))))
+        })
         output$toolbar_ui <- renderUI({
             req(store$page_ready("inventory"))
             active <- active_asset_definitions(store, definitions)
             req(length(active))
             key <- input$category %||% "__all__"
             if (identical(key, "__all__")) 
-                return(div(class = "asset-toolbar asset-find-toolbar", div(class = "asset-find-filter", style = "flex:2 1 320px;", textInput(ns("all_search"), NULL, placeholder = "Search every category: name, ID, catalog #, sequence, location, box...", width = "100%"))))
+                return(div(class = "asset-toolbar asset-find-toolbar", div(class = "asset-find-filter p4-search", style = "flex:1 1 320px;", textInput(ns("all_search"), NULL, placeholder = "Search every category: name, ID, catalog #, sequence, location, box...", width = "100%"), uiOutput(ns("all_summary"), inline = TRUE))))
             if (!key %in% names(active)) 
                 key <- names(active)[1]
             asset_toolbar_ui(ns(paste0("asset_", key)), has_permission(store, "Manage Inventory"))
@@ -121,6 +141,5 @@ inventory_module_server <- function(id, store, definitions) {
     })
 }
 inventory_all_ui <- function(ns) {
-    div(class = "gulab-asset-workspace", page_header("All categories", "One search for everything: names, IDs, locations, boxes. Double-click a row to open it. Tank items have an Open in Tank button.", div(class = "operational-actions", downloadButton(ns("all_export"), "Export CSV", class = "btn-secondary-soft"), actionButton(ns("all_reset"), "Reset", class = "btn-light"))), uiOutput(ns("all_summary")), div(class = "full-table-panel", DT::DTOutput(ns("all_table"))))
+    div(class = "gulab-asset-workspace p4-find-table", div(class = "full-table-panel", DT::DTOutput(ns("all_table"))))
 }
-# GuLab task views 1.9.0 installed

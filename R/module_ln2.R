@@ -275,19 +275,19 @@ ln2_ui <- function(id, tank, label) {
   div(class = "gulab-ln2-page",
     tags$head(tags$link(rel = "stylesheet", href = paste0("ln2.css?v=", tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0"))), tags$script(src = paste0("ln2-tip.js?v=", tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0")), defer = NA)),
     uiOutput(ns("alerts")),
-    uiOutput(ns("owner_bar")),
-    div(class = "ln2-head",
-      div(class = "ln2-head-l",
-        div(class = "ln2-title", h1(label), actionLink(ns("sop"), "Quick guide", class = "ln2-guide-pill")),
-        uiOutput(ns("summary"))),
-      div(class = "ln2-navcard", uiOutput(ns("diagram_big")))),
+    # Phase 4: two compact rows (<= 110 px): row 1 = owner switch + rack pills + status/Quick guide; row 2 = boxes (wrapping) + tabs + vial search.
+    div(class = "ln2-p4-nav",
+      uiOutput(ns("p4_row1")),
+      div(class = "ln2-p4-row2",
+        uiOutput(ns("p4_boxes"), class = "ln2-p4-boxes"),
+        div(class = "ln2-p4-row2r", uiOutput(ns("p4_tabs"), inline = TRUE),
+          conditionalPanel("input.tab != 'items' && input.tab != 'care'", ns = ns, div(class = "asset-find-filter ln2-search p4-vsearch", textInput(ns("vsearch"), NULL, placeholder = "Find a vial...", width = "100%")))))),
     tabsetPanel(id = ns("tab"), type = "tabs", selected = "map",
       tabPanel("Box map", value = "map",
         div(class = "ln2-map-grid",
           div(class = "ln2-map-main",
             div(class = "ln2-toolbar",
               uiOutput(ns("map_title"), inline = TRUE),
-              div(class = "asset-find-filter ln2-search ln2-map-search", textInput(ns("vsearch"), NULL, placeholder = "Find a vial: name, passage, person, date...", width = "100%")),
               div(class = "ln2-map-actions", uiOutput(ns("map_actions")))),
             uiOutput(ns("map_guide")), uiOutput(ns("boxgrid"))),
           div(class = "ln2-map-side",
@@ -324,7 +324,7 @@ ln2_ui <- function(id, tank, label) {
 ln2_procedure_ui <- function(label) {
   tagList(
     tags$ol(class = "ln2-sop",
-      tags$li(tags$b("Find it: "), "click a rack on the tank picture, then a box; or type in the search box and click a row in ", tags$b("Found"), " to jump straight to that slot."),
+      tags$li(tags$b("Find it: "), "click a rack at the top, then a box; or type in the search box and click a row in ", tags$b("Found"), " to jump straight to that slot."),
       tags$li(tags$b("Take out: "), "click the filled slot on the Box map (a tick appears; the message beside the search box shows its number), then press ", tags$b("Take out"), ". Add a note if you like. Do it right away so the count stays true."),
       tags$li(tags$b("Bringing it back? "), "tick the box. It waits in ", tags$b("Out now"), " until you tap ", tags$b("Put back"), "."),
       tags$li(tags$b("Put in: "), "click an empty slot, then press ", tags$b("Put in"), " and fill in the material, passage and amount."),
@@ -332,6 +332,20 @@ ln2_procedure_ui <- function(label) {
       tags$li(tags$b("Slipped? "), "tap ", tags$b("Undo"), " in the message that appears, or double-click the entry in Activity."),
       tags$li(tags$b("Something wrong with the tank? "), "Tank care > ", tags$b("Report a problem"), ". An admin will pick it up.")),
     div(class = "ln2-note", "Safety: cryo gloves and face shield, never alone, keep the lid closed. Full procedure: Protocols > GL-PRO-003."))
+}
+
+ln2_guide_card_ui <- function() {
+  step <- function(n, svg, title, sub) div(class = "ln2-gstep", div(class = "ln2-gico", HTML(svg)), div(class = "ln2-gtxt", tags$b(paste0(n, "  ", title)), span(sub)))
+  arrow <- div(class = "ln2-garrow", HTML('<svg viewBox="0 0 30 20" width="30" height="20"><path d="M3 10h20M17 4l7 6-7 6" fill="none" stroke="#9aa6d8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'))
+  tank <- '<svg viewBox="0 0 64 64" width="64" height="64"><circle cx="32" cy="32" r="29" fill="#f6f8fc" stroke="#27358f" stroke-width="2"/><g fill="#e8edff" stroke="#27358f"><rect x="14" y="20" width="11" height="11" rx="2"/><rect x="14" y="34" width="11" height="11" rx="2" fill="#27358f"/><rect x="27" y="12" width="11" height="11" rx="2"/><rect x="27" y="26" width="11" height="11" rx="2"/><rect x="27" y="40" width="11" height="11" rx="2"/><rect x="40" y="20" width="11" height="11" rx="2"/><rect x="40" y="34" width="11" height="11" rx="2"/></g></svg>'
+  boxes <- paste0('<svg viewBox="0 0 64 64" width="64" height="64"><g font-family="Inter,Arial,sans-serif" text-anchor="middle">', paste(unlist(lapply(0:2, function(r) lapply(0:2, function(c) { k <- r * 3 + c + 1; on <- k == 5; x <- 4 + c * 19; y <- 6 + r * 19
+    sprintf('<rect x="%d" y="%d" width="17" height="17" rx="4" fill="%s" stroke="#27358f" stroke-width="1.2"/><text x="%.1f" y="%d" font-size="8" font-weight="700" fill="%s">%d</text><rect x="%d" y="%d" width="%d" height="2" rx="1" fill="%s"/>', x, y, if (on) "#27358f" else "#eef2ff", x + 8.5, y + 10, if (on) "#fff" else "#27358f", k, x + 3, y + 13, if (on) 11 else 4 + (k * 5) %% 9, if (on) "#ffb86b" else "#27358f") }))), collapse = ""), '</g></svg>')
+  grid <- paste0('<svg viewBox="0 0 64 64" width="64" height="64"><g stroke="#27358f" fill="#fff">', paste(unlist(lapply(0:4, function(r) lapply(0:4, function(c) sprintf('<rect x="%d" y="%d" width="10" height="10" fill="%s"/>', 7 + c * 11, 7 + r * 11, if (r == 2 && c == 2) "#ffb86b" else "#fff")))), collapse = ""), '</g></svg>')
+  btns <- '<svg viewBox="0 0 64 64" width="64" height="64"><rect x="6" y="14" width="52" height="16" rx="8" fill="#fff4e0" stroke="#d97706"/><text x="32" y="26" text-anchor="middle" font-size="9" font-weight="700" fill="#b45309">Take out</text><rect x="6" y="36" width="52" height="16" rx="8" fill="#e8f7ee" stroke="#16a34a"/><text x="32" y="48" text-anchor="middle" font-size="9" font-weight="700" fill="#15803d">Put in</text></svg>'
+  div(class = "ln2-guide-card", div(class = "ln2-guide-h", "How to find and log a vial"),
+    div(class = "ln2-gsteps", step("1", tank, "Pick a rack", "the rack buttons at the top"), arrow, step("2", boxes, "Pick a box", "the Box buttons under the racks"), arrow, step("3", grid, "Click a slot", "to select it (double-click for details)"), arrow, step("4", btns, "Take out / Put in", "buttons beside the search box, above the map")),
+    div(class = "ln2-guide-or", "Or type in the search box to find a vial anywhere in the tank."))
+
 }
 
 # ---- Server ------------------------------------------------------------------------------------------------
@@ -415,7 +429,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
     mine_keys <- reactive({ o <- box_owner(); names(o)[ln2_is_mine(o, owner_keys())] })
     owner_mode <- reactive({ m <- owner_f(); if (is.null(m)) { if (length(mine_keys())) "mine" else "all" } else m })
     show_box <- function(rack, box) { if (!identical(owner_mode(), "mine")) return(TRUE); k <- paste(rack, box, sep = "|"); k %in% mine_keys() || !(k %in% names(box_owner())) }   # empty boxes always stay visible
-    observeEvent(input$owner_pick, { owner_f(as.character(input$owner_pick)); pre_sel(NULL); box_f("all") }, ignoreInit = TRUE)
+    observeEvent(input$owner_pick, { owner_f(as.character(input$owner_pick)); pre_sel(NULL); rf <- rack_f(); box_f(if (rf %in% c("all", "__none")) "all" else first_box(rf)) }, ignoreInit = TRUE)
     output$owner_bar <- renderUI({
       req(active()); sl <- slots(); racks <- rack_labels(); m <- owner_mode()
       pill <- function(val, txt) tags$button(type = "button", class = paste("ln2-owner-pill", if (identical(m, val)) "is-on"), onclick = sprintf("Shiny.setInputValue('%s','%s',{priority:'event'})", ns("owner_pick"), val), txt)
@@ -456,8 +470,52 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       none <- sum(in_rack(d, "__none", "all"))
       div(class = "ln2-racks", chip("all", "All", nrow(d)), if (!rf %in% c("all", "__none")) chip(rf, if (box_f() == "all") paste("Rack", rf) else paste0("Rack ", rf, ", Box ", box_f()), sum(in_rack(d, rf, box_f()))), if (none) chip("__none", "No position", none))
     })
-    observeEvent(input$rack_pick, { pre_sel(NULL); rack_f(as.character(input$rack_pick)); box_f("all") })
-    observeEvent(input$box_pick, { pre_sel(NULL); v <- as.character(input$box_pick); if (identical(box_f(), v)) box_f("all") else { box_f(v); updateTabsetPanel(session, "tab", selected = "map") } })
+    # Phase 4: picking a rack opens its first used box straight away, so the slot grid is on screen after one click.
+    first_box <- function(rf) {
+      nb <- ln2_boxes_for(cfg(), rack_labels(), rf); bx <- as.character(seq_len(nb)); bx <- bx[vapply(bx, function(v) show_box(rf, v), TRUE)]
+      if (!length(bx)) return("all"); used <- bx[bx %in% slots()$Box[slots()$Rack == rf]]; if (length(used)) used[1] else bx[1]
+    }
+    observeEvent(input$rack_pick, { pre_sel(NULL); rf <- as.character(input$rack_pick); rack_f(rf); box_f(if (rf %in% c("all", "__none")) "all" else first_box(rf)); updateTabsetPanel(session, "tab", selected = "map") })
+    observeEvent(input$box_pick, { pre_sel(NULL); box_f(as.character(input$box_pick)); updateTabsetPanel(session, "tab", selected = "map") })
+    # ---- Phase 4 navigation: two compact rows, last position remembered per user and tank ----------------------------------------
+    output$p4_row1 <- renderUI({
+      req(active()); sl <- slots(); racks <- rack_labels(); m <- owner_mode(); rf <- rack_f(); o <- out_rows()
+      pill <- function(val, txt) tags$button(type = "button", class = paste("ln2-owner-pill", if (identical(m, val)) "is-on"), onclick = sprintf("Shiny.setInputValue('%s','%s',{priority:'event'})", ns("owner_pick"), val), txt)
+      pills <- lapply(racks, function(r) { cap <- ln2_boxes_for(cfg(), racks, r) * 81L; n <- sum(sl$Rack == r); pct <- if (cap > 0L) as.integer(round(100 * n / cap)) else 0L
+        tags$button(type = "button", class = paste("ln2-rk", if (identical(rf, r)) "is-on", if (pct >= 90L) "is-full" else if (pct >= 70L) "is-high"), title = paste0("Rack ", r, ": ", n, " of ", cap, " slots (", pct, "%)"),
+          onclick = sprintf("Shiny.setInputValue('%s','%s',{priority:'event'})", ns("rack_pick"), r), span(class = "ln2-rk-t", paste0(r, " · ", pct, "%")), span(class = "ln2-rk-b", span(style = sprintf("width:%d%%", min(100L, pct))))) })
+      div(class = "ln2-p4-row1",
+        div(class = "ln2-owner-toggle", pill("mine", "My boxes"), pill("all", "All Lab")),
+        div(class = paste("ln2-p4-racks", if (length(racks) > 8L) "is-dense"), pills),
+        div(class = "ln2-p4-status", span(class = paste("ln2-p4-stat", if (nrow(o)) "is-warn"), paste0(nrow(items_all()), " items · Out: ", nrow(o))),
+          actionLink(ns("sop"), tagList(icon("circle-question"), "Quick guide"), class = "ln2-guide-pill")))
+    })
+    output$p4_boxes <- renderUI({
+      req(active()); rf <- rack_f()
+      if (rf %in% c("all", "__none")) return(span(class = "ln2-hint", "Pick a rack"))
+      nb <- ln2_boxes_for(cfg(), rack_labels(), rf); bx <- as.character(seq_len(nb)); bx <- bx[vapply(bx, function(v) show_box(rf, v), TRUE)]
+      sr <- slots(); sr <- sr[sr$Rack == rf, , drop = FALSE]; cnt <- table(factor(sr$Box, levels = bx))
+      div(class = "ln2-bxwrap", style = paste0("--rk-h:", rk_hue(rf)), lapply(bx, function(v) { n <- as.integer(cnt[[v]])
+        tags$button(type = "button", class = paste("ln2-bx", if (identical(box_f(), v)) "is-on", if (n == 0L) "is-empty"), title = paste0("Rack ", rf, ", Box ", v, ": ", n, " of 81 slots in use, ", 81L - n, " free"),
+          onclick = sprintf("Shiny.setInputValue('%s','%s',{priority:'event'})", ns("box_pick"), v), paste0("Box ", v, " (", 81L - n, ")")) }))
+    })
+    output$p4_tabs <- renderUI({
+      cur <- input$tab %||% "map"; tb <- function(val, txt) tags$button(type = "button", class = paste("ln2-tabbtn", if (identical(cur, val)) "is-on"), onclick = sprintf("Shiny.setInputValue('%s','%s',{priority:'event'})", ns("p4_tab"), val), txt)
+      div(class = "ln2-tabseg", tb("map", "Box map"), tb("items", "List"), if (can_manage()) tb("care", "Tank care"))
+    })
+    observeEvent(input$p4_tab, updateTabsetPanel(session, "tab", selected = as.character(input$p4_tab)), ignoreInit = TRUE)
+    ln2_mem_key <- function() paste0("gulab.ln2.", tolower(me()), ".", tank)
+    mem_asked <- reactiveVal(FALSE)
+    observeEvent(active(), { if (isTRUE(active()) && !mem_asked()) { mem_asked(TRUE); session$sendCustomMessage("gulab.p4.ln2_load", list(input = ns("p4_saved"), key = ln2_mem_key())) } }, ignoreInit = FALSE)
+    observeEvent(input$p4_saved, {
+      if (!identical(rack_f(), "all")) return()   # "View in Layout" / a dashboard shortcut already chose a position
+      sv <- input$p4_saved; racks <- rack_labels(); sl <- slots(); rf <- as.character(sv$rack %||% "")
+      if (!rf %in% racks) { used <- racks[racks %in% sl$Rack]; rf <- if (length(used)) used[1] else racks[1] }
+      rack_f(rf); bx <- as.character(sv$box %||% ""); nb <- ln2_boxes_for(cfg(), racks, rf)
+      box_f(if (identical(rf, as.character(sv$rack %||% "")) && bx %in% as.character(seq_len(nb))) bx else first_box(rf))
+    }, ignoreInit = TRUE)
+    observeEvent(list(rack_f(), box_f()), { if (!rack_f() %in% c("all", "__none")) session$sendCustomMessage("gulab.p4.ln2_save", list(key = ln2_mem_key(), rack = rack_f(), box = box_f())) }, ignoreInit = TRUE)
+    observeEvent(tick(), { store$slots_rev <- (store$slots_rev %||% 0L) + 1L }, ignoreInit = TRUE)   # slot changes reach the Dashboard / other pages at once
     output$nav_title <- renderUI({
       rf <- rack_f()
       if (rf %in% c("all", "__none")) return(div(class = "ln2-nav-h", tags$b("Choose a rack"), span(class = "ln2-nav-s", "click it on the tank picture, top right"), HTML('<svg viewBox="0 0 40 16" width="34" height="14" aria-hidden="true"><path d="M2 8h30M26 2l8 6-8 6" fill="none" stroke="#27358f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>')))
@@ -707,19 +765,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
         tags$button(type = "button", class = "btn btn-sm ln2-rowbtn ln2-in", disabled = if (!can_in) NA else NULL, title = "Put a vial into the selected slot (needs an empty slot)", onclick = sprintf("Shiny.setInputValue('%s',Date.now(),{priority:'event'})", ns("act_put")), "Put in"),
         tags$button(type = "button", class = "btn btn-sm ln2-rowbtn", disabled = if (!(nf > 0L)) NA else NULL, title = "Print a Dymo label for each selected filled slot", onclick = sprintf("Shiny.setInputValue('%s',Date.now(),{priority:'event'})", ns("act_label")), "Print label"))
     })
-    output$map_guide <- renderUI({
-      rf <- rack_f(); bf <- box_f(); if (!(rf %in% c("all", "__none") || bf == "all")) return(NULL)
-      step <- function(n, svg, title, sub) div(class = "ln2-gstep", div(class = "ln2-gico", HTML(svg)), div(class = "ln2-gtxt", tags$b(paste0(n, "  ", title)), span(sub)))
-      arrow <- div(class = "ln2-garrow", HTML('<svg viewBox="0 0 30 20" width="30" height="20"><path d="M3 10h20M17 4l7 6-7 6" fill="none" stroke="#9aa6d8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'))
-      tank <- '<svg viewBox="0 0 64 64" width="64" height="64"><circle cx="32" cy="32" r="29" fill="#f6f8fc" stroke="#27358f" stroke-width="2"/><g fill="#e8edff" stroke="#27358f"><rect x="14" y="20" width="11" height="11" rx="2"/><rect x="14" y="34" width="11" height="11" rx="2" fill="#27358f"/><rect x="27" y="12" width="11" height="11" rx="2"/><rect x="27" y="26" width="11" height="11" rx="2"/><rect x="27" y="40" width="11" height="11" rx="2"/><rect x="40" y="20" width="11" height="11" rx="2"/><rect x="40" y="34" width="11" height="11" rx="2"/></g></svg>'
-      boxes <- paste0('<svg viewBox="0 0 64 64" width="64" height="64"><g font-family="Inter,Arial,sans-serif" text-anchor="middle">', paste(unlist(lapply(0:2, function(r) lapply(0:2, function(c) { k <- r * 3 + c + 1; on <- k == 5; x <- 4 + c * 19; y <- 6 + r * 19
-        sprintf('<rect x="%d" y="%d" width="17" height="17" rx="4" fill="%s" stroke="#27358f" stroke-width="1.2"/><text x="%.1f" y="%d" font-size="8" font-weight="700" fill="%s">%d</text><rect x="%d" y="%d" width="%d" height="2" rx="1" fill="%s"/>', x, y, if (on) "#27358f" else "#eef2ff", x + 8.5, y + 10, if (on) "#fff" else "#27358f", k, x + 3, y + 13, if (on) 11 else 4 + (k * 5) %% 9, if (on) "#ffb86b" else "#27358f") }))), collapse = ""), '</g></svg>')
-      grid <- paste0('<svg viewBox="0 0 64 64" width="64" height="64"><g stroke="#27358f" fill="#fff">', paste(unlist(lapply(0:4, function(r) lapply(0:4, function(c) sprintf('<rect x="%d" y="%d" width="10" height="10" fill="%s"/>', 7 + c * 11, 7 + r * 11, if (r == 2 && c == 2) "#ffb86b" else "#fff")))), collapse = ""), '</g></svg>')
-      btns <- '<svg viewBox="0 0 64 64" width="64" height="64"><rect x="6" y="14" width="52" height="16" rx="8" fill="#fff4e0" stroke="#d97706"/><text x="32" y="26" text-anchor="middle" font-size="9" font-weight="700" fill="#b45309">Take out</text><rect x="6" y="36" width="52" height="16" rx="8" fill="#e8f7ee" stroke="#16a34a"/><text x="32" y="48" text-anchor="middle" font-size="9" font-weight="700" fill="#15803d">Put in</text></svg>'
-      div(class = "ln2-guide-card", div(class = "ln2-guide-h", "How to find and log a vial"),
-        div(class = "ln2-gsteps", step("1", tank, "Pick a rack", "on the tank picture, top right"), arrow, step("2", boxes, "Pick a box", "the numbered buttons in the Rack panel, top right"), arrow, step("3", grid, "Click a slot", "to select it (double-click for details)"), arrow, step("4", btns, "Take out / Put in", "buttons beside the search box, above the map")),
-        div(class = "ln2-guide-or", "Or type in the search box to find a vial anywhere in the tank."))
-    })
+    output$map_guide <- renderUI(NULL)   # Phase 4: the illustrated how-to lives in the Quick guide popup
     observeEvent(list(rack_f(), box_f()), sel_slot(NULL), ignoreInit = TRUE)
     open_act <- function(kind) {
       rf <- rack_f(); bf <- box_f(); ks <- as.character(unlist(input$slot_sel)); req(length(ks) > 0L)
@@ -1096,7 +1142,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       }, error = function(e) showNotification(conditionMessage(e), type = "error"))
     })
     observeEvent(input$do_void, { tryCatch({ void_entry(void_id()); removeModal(); showNotification("Entry voided.", type = "message", duration = 4) }, error = function(e) showNotification(conditionMessage(e), type = "error")) })
-    observeEvent(input$sop, showModal(modalDialog(size = "m", easyClose = TRUE, title = paste(label, "- quick guide"), ln2_procedure_ui(label), footer = modalButton("Close"))))
+    observeEvent(input$sop, showModal(modalDialog(size = "l", easyClose = TRUE, title = paste(label, "- quick guide"), ln2_guide_card_ui(), ln2_procedure_ui(label), footer = modalButton("Close"))))
 
     # ---- tank care -------------------------------------------------------------------------------------------------
     output$c_admin <- renderUI(if (can_manage()) tagList(actionButton(ns("c_maint"), "Add maintenance", class = "btn-primary-soft"), actionButton(ns("c_setup"), "Tank setup", class = "btn-light")))

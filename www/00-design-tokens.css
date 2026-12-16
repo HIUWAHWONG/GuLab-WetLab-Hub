@@ -1,0 +1,61 @@
+/* Gu Lab Wet Lab Hub - design tokens (v1.4.49, Phase 4). Loaded FIRST. Flat, white/grey, xook.uk-inspired.
+   Everything below is the single place for colour, control size, table and badge styling; older sheets read these variables. */
+:root {
+  --gl-bg: #F8FAFC;            /* page */
+  --gl-surface: #FFFFFF;       /* cards, tables */
+  --gl-line: #E2E8F0;          /* 1px borders */
+  --gl-ink: #0F172A;           /* primary text */
+  --gl-muted: #64748B;         /* secondary text */
+  --gl-head-ink: #475569;      /* table header text */
+  --gl-hover: #F1F5F9;         /* row hover */
+  --gl-accent: #2563EB;        /* the one action colour */
+  --gl-accent-hover: #1D4ED8;
+  --gl-ctl-h: 34px;            /* inputs, selects, standard buttons */
+  --gl-radius: 6px;
+  --gl-font: 13px;
+  --gl-row-h: 38px;
+  --gl-pad: 12px 16px;         /* card padding */
+  /* semantic (soft badge) colours: used only where somebody has to act */
+  --gl-red-bg: #FEE2E2;   --gl-red-fg: #991B1B;
+  --gl-amber-bg: #FEF3C7; --gl-amber-fg: #92400E;
+  --gl-green-bg: #DCFCE7; --gl-green-fg: #166534;
+  --gl-blue-bg: #DBEAFE;  --gl-blue-fg: #1E40AF;
+  --gl-gray-bg: #F1F5F9;  --gl-gray-fg: #475569;
+}
+
+/* ---- Page and cards ---------------------------------------------------------------------------------------------- */
+html body { background: var(--gl-bg); color: var(--gl-ink); font-size: var(--gl-font); }
+html body .content-wrap, html body #main_page { background: var(--gl-bg); }
+html body .section-card, html body .card, html body .bslib-card, html body .metric-card, html body .p4-card {
+  background: var(--gl-surface); border: 1px solid var(--gl-line); border-radius: var(--gl-radius); box-shadow: none; }
+
+/* ---- Controls: 34px / 6px / 13px --------------------------------------------------------------------------------- */
+html body .form-control:not(textarea), html body .form-select, html body input[type=text].form-control, html body .selectize-input.full, html body .selectize-input {
+  min-height: var(--gl-ctl-h); border-radius: var(--gl-radius); font-size: var(--gl-font); border-color: var(--gl-line); box-shadow: none; }
+html body .form-control:not(textarea):not(.selectize-control *), html body .form-select { height: var(--gl-ctl-h); padding-top: 0; padding-bottom: 0; }
+html body .selectize-input { padding-top: 5px; padding-bottom: 5px; }
+html body .form-control:focus, html body .form-select:focus, html body .selectize-input.focus { border-color: var(--gl-accent); box-shadow: 0 0 0 2px rgba(37,99,235,.15); }
+html body .btn:where(:not(.btn-sm, .btn-close, .dash-card-link, .drawer-close, .p4-act, .ln2-rowbtn, .nav-link-btn, .p4-action-row, .p4-boxrow, .p4-myreq, .ln2-bx, .ln2-rk, .ln2-tabbtn, .req-chip, .req-stock-badge, .ln2-owner-pill, .ln2-slot, .inventory-unit-picker)) { min-height: var(--gl-ctl-h); border-radius: var(--gl-radius); font-size: var(--gl-font); padding-top: 0; padding-bottom: 0; line-height: 1.2; box-shadow: none; display: inline-flex; align-items: center; justify-content: center; }
+html body .btn-sm { border-radius: var(--gl-radius); font-size: 12px; }
+html body .btn-primary, html body .btn-primary:focus { background: var(--gl-accent); border-color: var(--gl-accent); color: #fff; }
+html body .btn-primary:hover, html body .btn-primary:active { background: var(--gl-accent-hover); border-color: var(--gl-accent-hover); }
+html body .btn-light, html body .btn-secondary-soft, html body .btn-primary-soft { background: var(--gl-surface); border: 1px solid var(--gl-line); color: var(--gl-ink); }
+html body .btn-light:hover, html body .btn-secondary-soft:hover, html body .btn-primary-soft:hover { background: var(--gl-hover); border-color: #CBD5E1; color: var(--gl-ink); }
+html body .shiny-input-container { margin-bottom: 0; }
+
+/* ---- Tables: one header style, 38px rows, one hover ---------------------------------------------------------------- */
+html body table.dataTable { font-size: var(--gl-font); color: var(--gl-ink); border-collapse: collapse !important; }
+html body table.dataTable thead th, html body table.dataTable thead td { background: var(--gl-bg); color: var(--gl-head-ink); font-size: 12px; font-weight: 600; letter-spacing: .01em; border-bottom: 1px solid var(--gl-line); padding: 8px 10px; }
+html body table.dataTable tbody td { height: var(--gl-row-h); padding: 6px 10px; border-top: 1px solid #EEF2F6; vertical-align: middle; background: var(--gl-surface); }
+html body table.dataTable.stripe > tbody > tr.odd > *, html body table.dataTable.display > tbody > tr.odd > *, html body table.dataTable.stripe > tbody > tr.even > * { box-shadow: none; background: var(--gl-surface); }
+html body table.dataTable.hover > tbody > tr:hover > *, html body table.dataTable > tbody > tr:hover > *, html body table.dataTable.hover > tbody > tr.selected > * { background: var(--gl-hover); box-shadow: none; }
+html body .dataTables_wrapper .dataTables_info, html body .dataTables_wrapper .dataTables_paginate { font-size: 12px; color: var(--gl-muted); }
+html body .full-table-panel { background: var(--gl-surface); border: 1px solid var(--gl-line); border-radius: var(--gl-radius); box-shadow: none; }
+
+/* ---- Soft status badges ------------------------------------------------------------------------------------------- */
+.gl-badge, html body .task-status, html body .req-inline-status { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; background: var(--gl-amber-bg); color: var(--gl-amber-fg); }
+.gl-badge-red, html body .task-status[data-tone=exception], html body .req-inline-status[data-tone=exception] { background: var(--gl-red-bg); color: var(--gl-red-fg); }
+.gl-badge-amber, html body .req-inline-status[data-tone=pending] { background: var(--gl-amber-bg); color: var(--gl-amber-fg); }
+.gl-badge-green, html body .task-status[data-tone=complete], html body .req-inline-status[data-tone=complete] { background: var(--gl-green-bg); color: var(--gl-green-fg); }
+.gl-badge-blue, html body .task-status[data-tone=progress], html body .req-inline-status[data-tone=progress] { background: var(--gl-blue-bg); color: var(--gl-blue-fg); }
+.gl-badge-gray, html body .task-status[data-tone=unknown] { background: var(--gl-gray-bg); color: var(--gl-gray-fg); }
