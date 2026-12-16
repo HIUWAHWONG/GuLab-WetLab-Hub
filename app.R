@@ -17,6 +17,7 @@ source_site("R/module_asset.R")
 source_site("R/module_inventory.R")
 source_site("R/module_count.R")
 source_site("R/module_stock_link.R")
+source_site("R/requisition_phase2.R")
 source_site("R/module_requisitions.R")
 source_site("R/module_help.R")  # gulab_help
 source_site("R/module_erp_flow.R")
@@ -281,8 +282,8 @@ ui <- fluidPage(
     tags$script(src="notices.js?v=1"),
     tags$link(rel="stylesheet",type="text/css",href="list-focus.css?v=2"),
     tags$link(rel="stylesheet",type="text/css",href="dashboard-compact.css?v=2"),
-    tags$link(rel="stylesheet",type="text/css",href="req-extras.css?v=8"),
-    tags$script(src="req-extras.js?v=1"),
+    tags$link(rel="stylesheet",type="text/css",href="req-extras.css?v=9"),
+    tags$script(src="req-extras.js?v=2"),
     tags$script(src="field-tips.js?v=1"),
     tags$script(src="cell-clip.js?v=1"),
     tags$link(rel="stylesheet",type="text/css",href="settings-align.css?v=1"),

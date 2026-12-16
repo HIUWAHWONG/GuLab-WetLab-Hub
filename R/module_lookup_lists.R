@@ -3,7 +3,7 @@ gulab_list_env <- environment()
 gulab_list_vars <- c(`Requisition Status` = "requisition_statuses", `Requisition Priority` = "requisition_priorities", `ERP Requisition Type` = "requisition_types",
   `Project Status` = "funding_project_statuses", `Project Budget Cycle` = "funding_budget_cycles", `Project Limit Policy` = "funding_limit_policies",
   `Form Factor` = "pc_directory_types", `Class` = "pc_directory_classes")
-gulab_list_core <- list(`Requisition Status` = c("Requested", "Open", "Pending", "Approved", "Received", "PO(s) Completed", "Canceled", "Denied", "Merged"),
+gulab_list_core <- list(`Requisition Status` = c("Requested", "Needs Info", "Open", "Pending", "Approved", "Received", "PO(s) Completed", "Canceled", "Denied", "Merged"),
   `ERP Requisition Type` = c("Standard", "Amount Only", "Bill Only"), `Project Status` = c("Active", "Paused", "Frozen", "Closed", "Archived"),
   `Project Budget Cycle` = c("Monthly", "Quarterly", "Annual", "All time", "Custom"), `Project Limit Policy` = c("Warn", "Block new commitments"))
 gulab_list_override_file <- function() file.path(if (exists("DATA_ROOT")) DATA_ROOT else "data", "system", "managed_lists.json")
@@ -16,6 +16,8 @@ gulab_apply_list_overrides <- function() {
   for (nm in intersect(names(ov), names(gulab_list_vars))) {
     v <- unique(trimws(as.character(ov[[nm]]))); v <- v[nzchar(v)]; if (!length(v)) next
     var <- gulab_list_vars[[nm]]
+    # v1.4.47: Needs Info is a built-in status; a list saved before it existed must not hide it.
+    if (identical(var, "requisition_statuses") && !"Needs Info" %in% v) v <- append(v, "Needs Info", after = if ("Requested" %in% v) match("Requested", v) else 0L)
     if (identical(var, "requisition_statuses") && exists("gulab_load_erp_statuses")) { assign("requisition_statuses_base", v, envir = gulab_list_env); gulab_load_erp_statuses() }
     else assign(var, v, envir = gulab_list_env)
   }

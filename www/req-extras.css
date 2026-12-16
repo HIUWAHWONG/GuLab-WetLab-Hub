@@ -2,6 +2,7 @@
 .copy-btn{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;width:22px;height:22px;margin-left:5px;padding:0;border:1px solid transparent;border-radius:6px;background:transparent;color:#8a94a6;cursor:pointer;transition:background .12s,color .12s,border-color .12s}
 .copy-btn:hover{background:#eef3ff;color:#2f5fd0;border-color:#cdd9f7}
 .copy-btn.copied{background:#e6f6ec;color:#1f8a4c;border-color:#bfe5cd}
+.req-st-flag.amber{background:#f5a524!important;color:#3b2a00!important}
 .req-st-flag{position:absolute;right:-1px;top:3px;z-index:2;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;box-shadow:0 0 0 2px #fff;border-radius:50%;background:#e5484d;color:#fff;font-size:11px;font-weight:700;line-height:1;cursor:help;vertical-align:middle}
 td.req-st-has-flag{position:relative;white-space:nowrap}
 #gulab-tip{position:fixed;z-index:20000;max-width:340px;padding:8px 11px;border-radius:10px;background:#1d2433;color:#fff;font-size:12.5px;line-height:1.35;box-shadow:0 8px 24px rgba(15,23,42,.25);pointer-events:none;white-space:pre-wrap;display:none}

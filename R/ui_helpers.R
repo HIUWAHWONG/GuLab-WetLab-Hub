@@ -812,7 +812,7 @@ task_followup_mask <- function(df, days=14L, today=Sys.Date()) {
   expected <- funding_parse_dates(task_values(df,c("^Expected Delivery$")))
   ordered <- funding_parse_dates(task_values(df,c("^Order Date$")))
   status <- task_values(df,c("^Status$"))
-  outstanding <- !ledger$Cancelled & !ledger$Fulfilled & !status %in% c("Requested","Open")
+  outstanding <- !ledger$Cancelled & !ledger$Fulfilled & !status %in% c("Requested","Needs Info","Open")
   outstanding & ((!is.na(expected) & expected < today) | (!is.na(ordered) & ordered <= today-days))
 }
 task_request_queue <- function(df, queue, actor="", days=14L) {
