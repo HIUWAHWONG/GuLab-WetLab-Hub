@@ -399,3 +399,18 @@ a.ln2-goslot{color:#27358f;text-decoration:none;border-bottom:1px dashed #9fb0e6
 .ln2-navcard .ln2-tm-boxes .ln2-lvl{min-height:36px}
 .ln2-navcard .ln2-tm-title{margin-bottom:3px}
 .ln2-navcard .ln2-tm-boxes{grid-template-columns:repeat(auto-fit,minmax(33px,1fr));max-width:none}
+
+/* Hover card of a filled slot (built in R/ln2_cell_link.R, shown by www/ln2-tip.js) */
+.ln2-tipbox{position:fixed;z-index:100000;display:none;max-width:320px;min-width:220px;padding:10px 12px;border-radius:10px;background:#fff;color:#1f2937;border:1px solid #d5dae3;box-shadow:0 8px 24px rgba(15,23,42,.22);font-size:12px;line-height:1.35;pointer-events:none}
+.ln2-tipbox .lt-slot{font-size:10.5px;color:#6b7280;margin-bottom:2px}
+.ln2-tipbox .lt-h{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:4px}
+.ln2-tipbox .lt-t{font-size:14px;font-weight:700;color:#27358f}
+.ln2-tipbox .lt-p{font-weight:700;color:#374151}
+.ln2-tipbox .lt-s{margin-top:7px;padding-top:5px;border-top:1px solid #edf0f5;font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#6b7280}
+.ln2-tipbox .lt-r{display:flex;gap:8px;margin-top:2px}
+.ln2-tipbox .lt-k{flex:0 0 108px;color:#6b7280}
+.ln2-tipbox .lt-v{flex:1;word-break:break-word}
+.ln2-tipbox .lt-q{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px}
+.ln2-tipbox .lt-b{display:inline-block;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:600;background:#eef0f4;color:#4b5563}
+.ln2-tipbox .lt-ok{background:#dcfce7;color:#166534}.ln2-tipbox .lt-warn{background:#fef3c7;color:#92400e}.ln2-tipbox .lt-bad{background:#fee2e2;color:#b91c1c}.ln2-tipbox .lt-bsl{background:#e0e7ff;color:#27358f}
+.ln2-tipbox .lt-foot{margin-top:7px;font-size:10.5px;color:#9ca3af}

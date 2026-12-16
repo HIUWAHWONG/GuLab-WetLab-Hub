@@ -1,5 +1,13 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.4.43 (2026-12-15)
+- Cell Lines: four new columns are added automatically on first start (Aliases, Morphology, Doubling Time, Subculture Protocol); existing data is kept and the file is backed up first. Existing columns (Species, Source, Mutation, Culture Medium, STR / Mycoplasma and so on) are reused, not duplicated.
+- Cell Line details: new line "In stock (tank maps)" with the total tubes of that record and where they are.
+- Tank slots: the Material box in the put-in and edit dialogs is now a searchable list of the Cell Line sheet (name, alias, species, Item ID). The slot is linked by Item ID; the name stays in Material. Typing a free name still works. New field Legacy status.
+- Tank boxes: hovering a filled slot shows a card with name, passage and BSL, batch (frozen date, amount, owner, tubes in the batch), cell properties and QC badges (mycoplasma, STR, legacy). Old tubes without a linked record show only what the slot holds. Empty values are hidden.
+- tank_slots.csv gets a new column Legacy Status (empty for old rows).
+- Includes v1.4.42 to v1.4.23.
+
 ## v1.4.42 (2026-12-14)
 - Requisitions: Ship to is now a drop-down of people (typing another name still works) and defaults to the person filling in the request.
 - Requisitions: a request can be marked handled / merged into one or several orders (new status Merged + Linked Orders; the order shows its linked requests). Requests stay on record and are not counted twice in project totals.
