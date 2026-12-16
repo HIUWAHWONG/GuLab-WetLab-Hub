@@ -1,6 +1,6 @@
 # Cell line record fields (identity, QC, culture, freezing, PDX), QC due dates and the QC line shown in the tank slot dialog.
-cell_line_sheet <- "INV_Cell_Lines"                       # Cell Lines workbook (inventory/GULAB_Cell_Lines.xlsx)
-cell_line_sheets <- c("INV_Cell_Lines", "INV_PDX_Models")  # both workbooks (PDX: inventory/GULAB_PDX_Models.xlsx)
+cell_line_sheet <- "INV_Cell_Lines"                       # Cell Lines workbook (inventory/INV_Cell_Lines.xlsx)
+cell_line_sheets <- c("INV_Cell_Lines", "INV_PDX_Models")  # both workbooks (PDX: inventory/INV_PDX_Models.xlsx)
 cell_line_str_months <- 12L
 cell_line_myco_months <- 3L
 cell_line_new_fields <- data.frame(

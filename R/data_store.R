@@ -583,6 +583,8 @@ import_data_bundle <- function(path, file_map, installed_data_root = "data") {
   for (sheet_name in names(file_map)) {
     target_name <- basename(file_map[[sheet_name]])
     matches <- candidates[tolower(basename(candidates)) == tolower(target_name)]
+    if (!length(matches) && sheet_name %in% c("INV_Cell_Lines", "INV_PDX_Models"))   # bundles made under the earlier GULAB_* names
+      matches <- candidates[tolower(basename(candidates)) == tolower(c(INV_Cell_Lines = "GULAB_Cell_Lines.xlsx", INV_PDX_Models = "GULAB_PDX_Models.xlsx")[[sheet_name]])]
     if (!length(matches) && sheet_name %in% c("INV_Cell_Lines", "INV_PDX_Models")) {
       old_match <- candidates[tolower(basename(candidates)) == "inv_cell_lines_and_pdxs.xlsx"]
       if (length(old_match)) {

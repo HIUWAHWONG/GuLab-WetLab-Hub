@@ -1,4 +1,4 @@
-# Cell Lines and PDX Models live in two workbooks (inventory/GULAB_Cell_Lines.xlsx and inventory/GULAB_PDX_Models.xlsx)
+# Cell Lines and PDX Models live in two workbooks (inventory/INV_Cell_Lines.xlsx and inventory/INV_PDX_Models.xlsx)
 # instead of the old shared INV_Cell_Lines_and_PDXs.xlsx. Everything here runs once at start-up, before the data store is opened:
 #  1. if a new workbook is missing but the old shared one exists, the old one is split by the Xenograft flag (IDs unchanged);
 #  2. the ID counters get a row for each new workbook;
@@ -37,6 +37,11 @@ cell_pdx_old_id_map <- function(tables) {
 cell_pdx_split_initialize_data <- function(data_root, backup_root) {
   paths <- vapply(cell_pdx_sheets, function(s) cell_pdx_path(data_root, s), character(1)); names(paths) <- cell_pdx_sheets
   old_path <- file.path(data_root, "inventory", paste0(cell_pdx_old_sheet, ".xlsx"))
+  # files that were created under the earlier names GULAB_Cell_Lines.xlsx / GULAB_PDX_Models.xlsx are copied to the fixed names (the old file stays untouched)
+  for (s_ in cell_pdx_sheets) {
+    legacy <- file.path(data_root, "inventory", c(INV_Cell_Lines = "GULAB_Cell_Lines.xlsx", INV_PDX_Models = "GULAB_PDX_Models.xlsx")[[s_]])
+    if (!file.exists(paths[[s_]]) && file.exists(legacy)) { dir.create(dirname(paths[[s_]]), recursive = TRUE, showWarnings = FALSE); if (file.copy(legacy, paths[[s_]])) message("Copied ", basename(legacy), " to ", basename(paths[[s_]]), ".") }
+  }
   lock <- file.path(data_root, "system", "Cell_PDX_Split.lock"); dir.create(dirname(lock), recursive = TRUE, showWarnings = FALSE)
   if (!dir.create(lock, showWarnings = FALSE)) return(invisible(FALSE))
   on.exit(unlink(lock, recursive = TRUE), add = TRUE)
