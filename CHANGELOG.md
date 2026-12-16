@@ -1,5 +1,9 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.4.46 (2026-12-16)
+- The Cell Lines and PDX workbooks use the fixed names inventory/INV_Cell_Lines.xlsx and inventory/INV_PDX_Models.xlsx (v1.4.44 / v1.4.45 called them GULAB_Cell_Lines.xlsx / GULAB_PDX_Models.xlsx). If only the GULAB_* files exist, they are copied to the fixed names on start-up (the old files stay as they are); data bundles with the GULAB_* names are still imported. Backups of both workbooks keep the file names they have.
+- Includes v1.4.45 to v1.4.23.
+
 ## v1.4.45 (2026-12-16)
 - Cell Lines and PDXs are now 79 and 34 records. MXP2 and IAH8R move from Cell Lines to PDXs (new IDs GULAB-PDX-00000033 / 34; Xenograft = Y; the old ID is kept in History as "Previous ID"). Cell Line IDs are not renumbered. Tank slots that pointed at the old IDs are re-linked by name (anything unclear is listed in tanks/slot_relink_report_<date>.csv).
 - This runs once at start-up (marker system/PDX_Rebalance_v1.done). Before anything is rewritten, both workbooks, ID_Counters, Workspace_Config, Inventory_Field_Definitions and tank_slots.csv are copied to backups/pdx_rebalance/<time>/. Running it again changes nothing.
