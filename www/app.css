@@ -3,18 +3,18 @@
   --sidebar-2: #172033;
   --sidebar-text: #cbd5e1;
   --sidebar-muted: #718096;
-  --primary: #3157d5;
-  --primary-soft: #eef2ff;
-  --ink: #172033;
-  --muted: #667085;
-  --line: #e4e9f2;
+  --primary: var(--gl-accent, #2563EB);
+  --primary-soft: #eff6ff;
+  --ink: var(--gl-ink, #0F172A);
+  --muted: var(--gl-muted, #64748B);
+  --line: var(--gl-line, #E2E8F0);
   --surface: #ffffff;
-  --canvas: #f5f7fb;
-  --success: #15856f;
-  --warning: #c77a09;
-  --danger: #c54858;
-  --radius: 12px;
-  --shadow: 0 4px 16px rgba(23, 32, 51, 0.055);
+  --canvas: var(--gl-bg, #F8FAFC);
+  --success: #166534;
+  --warning: #92400E;
+  --danger: #991B1B;
+  --radius: var(--gl-radius, 6px);
+  --shadow: none;
 }
 
 html, body { height: 100%; }

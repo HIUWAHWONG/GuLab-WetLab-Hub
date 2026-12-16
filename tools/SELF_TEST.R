@@ -11,7 +11,7 @@ gulab_self_test <- function(app_dir=getwd()) {
   for(p in sources)invisible(parse(file.path(app_dir,p),encoding='UTF-8'))
   message('PASS: ',length(sources),' R source files parse.')
   e<-new.env(parent=globalenv())
-  for(n in c('data_store.R','ui_helpers.R','auth.R','module_asset.R','module_inventory.R','module_count.R','requisition_phase2.R','module_requisitions.R','module_stock_link.R','module_erp_flow.R','module_equipment_directory.R','module_funding_projects.R','module_disposal.R','module_reports.R','module_settings.R','module_lookup_lists.R','phase3.R'))sys.source(file.path(app_dir,'R',n),e)
+  for(n in c('data_store.R','ui_helpers.R','auth.R','module_asset.R','module_inventory.R','module_count.R','requisition_phase2.R','module_requisitions.R','module_stock_link.R','module_erp_flow.R','module_equipment_directory.R','module_funding_projects.R','module_disposal.R','module_reports.R','module_settings.R','module_lookup_lists.R','phase3.R','phase4.R'))sys.source(file.path(app_dir,'R',n),e)
   tree<-parse(file.path(app_dir,'app.R'))
   for(name in c('DATA_FILES','asset_definitions')){
     found<-Filter(function(x)is.call(x)&&identical(x[[1]],as.name('<-'))&&identical(x[[2]],as.name(name)),as.list(tree))

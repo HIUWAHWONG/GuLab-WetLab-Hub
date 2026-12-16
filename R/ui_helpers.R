@@ -1,8 +1,7 @@
+# Phase 4: the top bar already names the page, so no second big title / subtitle is drawn. Only the page actions remain (one slim row).
 page_header <- function(title, subtitle = NULL, actions = NULL) {
-  div(class = "page-header",
-      div(h1(title), if (!is.null(subtitle)) p(subtitle)),
-      if (!is.null(actions)) div(class = "page-actions", actions)
-  )
+  if (is.null(actions)) return(NULL)
+  div(class = "page-header p4-page-actions", div(class = "page-actions", actions))
 }
 
 metric_card <- function(label, value, helper = NULL, tone = "blue") {
@@ -899,6 +898,7 @@ inventory_detail_text <- function(df) {
 inventory_all_records <- function(sheets, definitions, query = "", mode = "all", days = 90L) {
   empty <- data.frame(Category = character(), `Item ID` = character(), Item = character(), Available = character(),
     `Location Code` = character(), `Location Detail` = character(), Identifier = character(),
+    Location = character(), `Key Specs` = character(), `Last Updated` = character(), .can_take = logical(),
     .asset_key = character(), .item_id = character(), check.names = FALSE, stringsAsFactors = FALSE)
   rows <- lapply(names(definitions), function(key) {
     def <- definitions[[key]]; df <- sheets[[def$sheet]]
@@ -918,6 +918,8 @@ inventory_all_records <- function(sheets, definitions, query = "", mode = "all",
       Available = inventory_availability_text(df),
       `Location Code` = if (is.null(loc_col)) "" else as.character(df[[loc_col]]),
       `Location Detail` = inventory_detail_text(df), Identifier = inventory_identifier_text(df),
+      Location = p4_location_text(if (is.null(loc_col)) rep("", nrow(df)) else df[[loc_col]], inventory_detail_text(df)),
+      `Key Specs` = p4_key_specs(df, key), `Last Updated` = p4_last_updated(df), .can_take = p4_can_take(df, def$sheet),
       .asset_key = key, .item_id = ids, check.names = FALSE, stringsAsFactors = FALSE)
   })
   out <- dplyr::bind_rows(rows)

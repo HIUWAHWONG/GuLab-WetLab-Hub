@@ -632,11 +632,11 @@ requisition_display <- function(df, store = NULL) {
   display
 }
 
-requisition_default_columns <- function(columns) intersect(columns,c("Item Description","Project","Total Price","Status","Priority","ERP Requisition","PO Number","Request Date","Order Date","Quantity","Requester","Order operator","Expected Delivery","Received Date"))
+requisition_default_columns <- function(columns) intersect(columns,c("Item Description","Project","Total Price","Status","Priority","ERP Requisition","PO Number","Quantity","Requester"))
 requisition_column_rules <- function(display,selected=NULL) {
   columns<-names(display);visible<-if(is.null(selected))requisition_default_columns(columns)else unique(c("Item Description",as.character(selected)))
   visible<-intersect(visible,columns);hidden<-which(!columns %in% visible)-1L;shown<-which(columns %in% visible)-1L
-  out<-list();po_col<-which(columns=="PO Number")-1L;if(length(po_col))out<-c(out,list(list(targets=po_col,width="120px")));if(length(hidden))out<-c(out,list(list(targets=hidden,visible=FALSE)))
+  out<-list();po_col<-which(columns=="PO Number")-1L;if(length(po_col))out<-c(out,list(list(targets=po_col,width="104px")));if(length(hidden))out<-c(out,list(list(targets=hidden,visible=FALSE)))
   if(length(shown))out<-c(out,list(list(targets=shown,visible=TRUE)))
   out
 }
@@ -646,23 +646,22 @@ requisitions_module_ui <- function(id, can_manage = TRUE) {
   # GuLab UI layout 1.8.1: filters and actions share one responsive toolbar.
   tagList(funding_project_styles(), requisition_capture_assets(),
     NULL,
-    page_header("Requisitions", "Submit a lab need and follow purchasing progress", actions = tags$small(class="req-workflow-version", `data-workflow-version`=GULAB_REQUISITIONS_VERSION,paste("Requisitions",GULAB_REQUISITIONS_VERSION))),
-    uiOutput(ns("stock_banner")),
-    uiOutput(ns("metrics"), class = "metric-grid metric-grid-3", `data-workflow-version`=GULAB_REQUISITIONS_VERSION),
-    div(class = "asset-toolbar requisition-toolbar req-layout-toolbar",
+    page_header("Requisitions", NULL, actions = tags$small(class="req-workflow-version", `data-workflow-version`=GULAB_REQUISITIONS_VERSION,paste("Requisitions",GULAB_REQUISITIONS_VERSION))),
+    # Phase 4: two slim layers. Layer 1 = status chips + to-stock badge (+ project budgets for admins). Layer 2 = search + status filter | actions.
+    div(class = "req-p4-bar1", uiOutput(ns("p4_chips"), inline = TRUE), uiOutput(ns("stock_banner"), inline = TRUE), uiOutput(ns("p4_budgets"), inline = TRUE)),
+    div(class = "asset-toolbar requisition-toolbar req-layout-toolbar req-p4-bar2",
       div(class = "req-toolbar-filters",
         textInput(ns("search"), NULL, placeholder = "Search all request details"),
         requisition_queue_input(ns("queue"))),
-      div(class = "req-toolbar-bottom",
-        div(class = "req-primary-actions",
-          actionButton(ns("add"), "New request", class = "btn-primary"),
-          actionButton(ns("copy_request"),"Order again",class="btn-light",title="Start a new request using the item, supplier and cost of the selected request (or your latest one)"),
-          if (isTRUE(can_manage)) actionButton(ns("capture_open"), "Sync with ERP", class = "btn-primary-soft"),
-          NULL),
-        div(class = "req-secondary-actions",
-          uiOutput(ns("column_chooser")),
-          downloadButton(ns("export"), "Export CSV", class = "btn-secondary-soft"),
-          actionButton(ns("refresh"), "Refresh", class = "btn-light"), uiOutput(ns("bulk_delete_ui"), inline = TRUE)))),
+      div(class = "req-p4-actions",
+        actionButton(ns("add"), "+ New request", class = "btn-primary"),
+        actionButton(ns("copy_request"),"Order again",class="btn-light",title="Start a new request using the item, supplier and cost of the selected request (or your latest one)"),
+        if (isTRUE(can_manage)) actionButton(ns("capture_open"), "Sync with ERP", class = "btn-primary-soft"),
+        div(class = "dropdown req-more-dd", tags$button(type = "button", class = "btn btn-light dropdown-toggle", `data-bs-toggle` = "dropdown", `data-bs-auto-close` = "outside", `aria-expanded` = "false", "More"),
+          div(class = "dropdown-menu dropdown-menu-end req-more-menu",
+            uiOutput(ns("column_chooser")),
+            downloadLink(ns("export"), "Export CSV", class = "dropdown-item"),
+            actionLink(ns("refresh"), "Refresh", class = "dropdown-item"), uiOutput(ns("bulk_delete_ui"), inline = TRUE))))),
     div(class = "full-table-panel req-main-table", DTOutput(ns("table"))), uiOutput(ns("drawer")))
 }
 
@@ -728,6 +727,56 @@ requisitions_module_server <- function(id, store) {
       if (!requisition_is_admin(store) || !has_permission(store, "Manage Inventory")) return(NULL)
       p <- requisition_stock_pending(df_all()); if (!nrow(p)) return(NULL)
       unlinked <- sum(!vapply(seq_len(nrow(p)), function(i) requisition_stock_linked(p[i, , drop = FALSE]), logical(1)))
+      actionButton(ns("stock_banner_open"), paste0(nrow(p), " to stock \u2192"), class = "req-stock-badge", title = paste0(nrow(p), if (nrow(p) == 1L) " received order is" else " received orders are", " not in inventory yet", if (unlinked) paste0(" (", unlinked, " not linked to an inventory item). Click to link and add to inventory.") else ". Click to add to inventory."))
+    })
+    # Layer 1: status chips that filter the table; the highlighted chip follows the Status filter.
+    p4_groups <- list(requested = c("Requested", "Needs Info", "Open", "Pending"),
+      progress = c("Approved", "PO(s) Created", "PO(s) Dispatched", "Partially Dispatched", "Partially Received", "PO(s) Partially Completed"))
+    output$p4_chips <- renderUI({
+      st <- as.character(df_all()$Status); sel <- sort(setdiff(as.character(input$queue %||% character()), "All requests"))
+      same <- function(x) identical(sel, sort(x))
+      chip <- function(key, txt, n, on) tags$button(type = "button", class = paste("req-chip", if (on) "is-on"), onclick = sprintf("Shiny.setInputValue('%s','%s',{priority:'event'})", ns("p4_chip"), key), txt, if (!is.null(n)) span(class = "req-chip-n", n))
+      adm <- requisition_is_admin(store)
+      div(class = "req-chips",
+        if (!adm) chip("mine", "My requests", NULL, same("My requests")),
+        if (adm) chip("active", "Active", sum(st %in% c(p4_groups$requested, p4_groups$progress)), same(c(p4_groups$requested, p4_groups$progress))),
+        chip("requested", "Requested", sum(st %in% p4_groups$requested), same(p4_groups$requested)),
+        chip("progress", "In progress", sum(st %in% p4_groups$progress), same(p4_groups$progress)),
+        chip("all", if (adm) "All" else "All requests", NULL, !length(sel)))
+    })
+    observeEvent(input$p4_chip, {
+      v <- switch(as.character(input$p4_chip), mine = "My requests", requested = p4_groups$requested, progress = p4_groups$progress, active = c(p4_groups$requested, p4_groups$progress), character())
+      updateSelectizeInput(session, "queue", choices = requisition_queue_choices(), selected = v, server = FALSE)
+    }, ignoreInit = TRUE)
+    # Default view: members start on "My requests", admins on Active (Requested + In progress). A Dashboard shortcut wins.
+    p4_default_done <- reactiveVal(FALSE)
+    observe({
+      req(store$page_ready("requisitions")); if (isolate(p4_default_done())) return(); p4_default_done(TRUE)
+      if (!is.null(isolate(store$task_request_target))) return()
+      v <- if (requisition_is_admin(store)) c(p4_groups$requested, p4_groups$progress) else "My requests"
+      updateSelectizeInput(session, "queue", choices = requisition_queue_choices(), selected = v, server = FALSE)
+    })
+    output$p4_budgets <- renderUI({
+      if (!requisition_is_admin(store) || !has_permission(store, "View Funding Projects")) return(NULL)
+      sm <- tryCatch(funding_budget_summary(funding_get_projects(store), df_all(), Sys.Date()), error = function(e) NULL)
+      act <- if (!is.null(sm) && nrow(sm)) sm[sm$Status == "Active", , drop = FALSE] else NULL
+      if (is.null(act) || !nrow(act)) return(NULL)
+      div(class = "req-budgets", lapply(seq_len(nrow(act)), function(i) { pct <- suppressWarnings(as.numeric(act$Utilization[i])); if (is.na(pct)) pct <- 0
+        span(class = paste("req-budget", if (pct >= 1) "is-over" else if (pct >= .8) "is-high"), title = paste(act$Period[i], "- fulfilled + pending, canceled excluded"),
+          paste0(act[["Project ID"]][i], ": ", currency_text(act[["Used / committed"]][i]), " / ", currency_text(act[["Cycle Limit"]][i]), " (", as.integer(round(100 * pct)), "%)")) }))
+    })
+    output$metrics <- renderUI({
+      status <- as.character(df_all()$Status)
+      tagList(metric_card("Requested / pending",sum(status %in% c("Requested","Needs Info","Open","Pending")),"Requested in the Hub or awaiting ERP action","amber"),
+        metric_card("In progress",sum(status %in% c("Approved","PO(s) Created","PO(s) Dispatched","Partially Dispatched","Partially Received","PO(s) Partially Completed")),"Approved, dispatched or partially fulfilled","blue"),
+        requisition_project_usage_card(store,df_all(),ns))
+    })
+    # Received orders that are not in inventory yet: a light banner above the table (admins with inventory rights only).
+    output$stock_banner <- renderUI({
+      status_refresh()
+      if (!requisition_is_admin(store) || !has_permission(store, "Manage Inventory")) return(NULL)
+      p <- requisition_stock_pending(df_all()); if (!nrow(p)) return(NULL)
+      unlinked <- sum(!vapply(seq_len(nrow(p)), function(i) requisition_stock_linked(p[i, , drop = FALSE]), logical(1)))
       div(class = "req-stock-banner", style = "display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:8px 0;padding:8px 14px;border:1px solid #f0d7a3;border-radius:10px;background:#fff8e6;font-size:13px",
         span(strong(nrow(p)), if (nrow(p) == 1L) " received order is" else " received orders are", " not in inventory yet",
              if (unlinked) paste0(" (", unlinked, " not linked to an inventory item).") else "."),
@@ -765,9 +814,14 @@ requisitions_module_server <- function(id, store) {
           callback = DT::JS(paste0(as.character(funding_inline_callback(df, display, store, ns)),requisition_priority_callback(df,display,store,ns),task_status_callback(display),requisition_inline_admin_callback(df,display,store,ns),requisition_status_flag_callback(df,display))),
           options = list(order=list(),paging = FALSE, lengthChange = FALSE, info = TRUE, scrollX = TRUE,
             columnDefs = c(requisition_column_rules(display,input$visible_columns),list(
-              list(targets=which(names(display)=="Item Description")-1L,width="250px"),
+              list(targets=which(names(display)=="Item Description")-1L,width="200px",className="req-desc"),
+              list(targets=which(names(display)=="Project")-1L,width="80px"),list(targets=which(names(display)=="Total Price")-1L,width="86px"),
+              list(targets=which(names(display)=="Status")-1L,width="140px"),list(targets=which(names(display)=="Priority")-1L,width="92px"),
+              list(targets=which(names(display)=="ERP Requisition")-1L,width="140px"),list(targets=which(names(display)=="Quantity")-1L,width="62px"),
+              list(targets=which(names(display)=="Requester")-1L,width="110px"),
               list(targets=which(names(display) %in% c("Record ID","Project","Total Price","ERP Requisition","Request Date","Order Date","Needed By","Expected Delivery","Received Date","Quantity","Requester","Order operator"))-1L,className="req-nowrap"))),
-            scrollY = "clamp(240px, calc(100vh - 525px), 800px)", scrollCollapse = TRUE, autoWidth = TRUE, dom = "ti"))
+            scrollY = "clamp(240px, calc(100vh - 300px), 900px)", scrollCollapse = TRUE, autoWidth = FALSE, dom = "ti",
+            drawCallback = DT::JS("function(){ $(this.api().table().body()).find('td.req-desc').each(function(){ this.title = this.textContent; }); }")))
       }, error = function(e) {
         if (inherits(e, "shiny.silent.error")) return(invisible(NULL))
         root <- tryCatch(store$backup_root, error = function(ignore) "backups")

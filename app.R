@@ -36,6 +36,7 @@ source_site("R/cell_pdx_split.R")
 source_site("R/namelib.R")
 source_site("R/module_ln2.R")
 source_site("R/phase3.R")
+source_site("R/phase4.R")
 source_site("R/module_protocols.R")
 source_site("R/module_upgrade.R")
 source_site("R/stay_signed_in.R")
@@ -265,6 +266,7 @@ ui <- fluidPage(
     base_font = font_collection("Inter", "Segoe UI", "Arial", "sans-serif")
   ),
   tags$head(
+    tags$link(rel = "stylesheet", href = paste0("00-design-tokens.css?v=", tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0"))),
     tags$link(rel='stylesheet', href='computers-ui.css?v=1.3.0'),
     tags$script(src='computers-ui.js?v=1.3.0', defer=NA),
     tags$script(src = 'remember-account.js?v=2', defer = NA),
@@ -298,6 +300,8 @@ ui <- fluidPage(
     tags$script(src="live-sync.js?v=1"),
     tags$link(rel = "stylesheet", href = paste0("phase3.css?v=", tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0"))),
     tags$script(src = "phase3.js?v=1", defer = NA),
+    tags$link(rel = "stylesheet", href = paste0("phase4.css?v=", tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0"))),
+    tags$script(src = paste0("phase4.js?v=", tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0")), defer = NA),
     tags$script(HTML("Shiny.addCustomMessageHandler('gulab.clickWhenReady',function(id){var n=0,h=setInterval(function(){var b=document.getElementById(id);if(b||++n>50){clearInterval(h);if(b)b.click();}},100);});")),
     tags$script(src="list-focus.js?v=2",defer=NA),
     tags$script(HTML(
@@ -439,6 +443,7 @@ ui <- fluidPage(
 server <- function(input, output, session) {
   tryCatch(gulab_apply_list_overrides(), error = function(e) NULL)
   store <- create_data_store(DATA_ROOT, DATA_FILES, BACKUP_ROOT)
+  store$slots_rev <- 0L   # bumped by the LN2 module after every slot change so every other page recalculates
   observe({
     invalidateLater(15000, session)
     st <- tryCatch(store$signatures, error = function(e) NULL); if (is.null(st)) return()
@@ -1035,37 +1040,37 @@ server <- function(input, output, session) {
     funding_budget_summary(funding_get_projects(store),get_sheet(store,"Requisitions"),Sys.Date())
   })
   output$dashboard_ui <- renderUI({
-    if(!identical(overview_status(),"ready"))return(section_card("Preparing your overview",if(identical(overview_status(),"error"))"Could not load data. Use Refresh summaries."else"Reading inventory and requests…"))
-    tagList(
-      if(has_permission(store,"View Inventory"))div(class="dash-find", div(class="dash-find-in", textInput("dash_find",NULL,placeholder="Find anything: item, ID, catalog #, location, box, tank position...",width="100%")), tags$button(type="button",class="btn btn-primary",onclick="Shiny.setInputValue('dash_find_enter',document.getElementById('dash_find').value,{priority:'event'})","Find"), actionButton("dash_find_loc","Browse locations",icon=icon("location-dot"),class="btn-light"), tags$script(HTML("$(document).off('keydown.dfind').on('keydown.dfind','#dash_find',function(e){if(e.key==='Enter'){Shiny.setInputValue('dash_find_enter',e.target.value,{priority:'event'});}});"))),
-      div(class="dash-board",
-        div(class="dash-board-left", div(class="dash-wrap", dash_cards_ui()),
-          if(has_permission(store,"View Requisitions"))section_card(if(has_permission(store,"Manage Requisitions"))"Request progress"else"My request progress","Status of your requests.",uiOutput("task_funnel"))),
+    if(!identical(overview_status(),"ready"))return(div(class="p4-card p4-loading",if(identical(overview_status(),"error"))"Could not load data. Use Refresh."else"Reading inventory and requests…"))
+    admin <- p4_is_admin(store)
+    find_bar <- if(has_permission(store,"View Inventory"))div(class="dash-find p4-findbar", div(class="dash-find-in", textInput("dash_find",NULL,placeholder="Find anything: item, ID, catalog #, location, box, tank position...",width="100%")), tags$button(type="button",class="btn btn-primary",onclick="Shiny.setInputValue('dash_find_enter',document.getElementById('dash_find').value,{priority:'event'})","Find"), actionButton("dash_find_loc","Browse locations",icon=icon("location-dot"),class="btn-light"), actionButton("overview_refresh","Refresh",icon=icon("rotate"),class="btn-light",title="Recalculate the summaries now (they also update by themselves after every change)"), tags$script(HTML("$(document).off('keydown.dfind').on('keydown.dfind','#dash_find',function(e){if(e.key==='Enter'){Shiny.setInputValue('dash_find_enter',e.target.value,{priority:'event'});}});")))
+    if(!admin) return(tagList(find_bar,
+      div(class="dash-board p4-dash",
+        div(class="dash-board-left", uiOutput("p4_my_requests_card")),
+        div(class="dash-board-right", uiOutput("p4_my_boxes_card"),
+          if(has_permission(store,"View Requisitions"))div(class="p4-card dash-list-card",uiOutput("dashboard_requisitions_panel"))))))
+    tagList(find_bar,
+      div(class="dash-board p4-dash",
+        div(class="dash-board-left", dash_cards_ui()),
         div(class="dash-board-right",
-          if(has_permission(store,"View Funding Projects"))section_card("Current project budgets","Current budget cycle: fulfilled + pending, cancelled excluded",uiOutput("task_budget_bars")),
-          if(has_permission(store,"View Requisitions")||has_permission(store,"View Inventory"))div(class="section-card dash-list-card",uiOutput("dashboard_requisitions_panel")))),
-      if(has_permission(store,"View Inventory"))section_card("Inventory coverage","Operational alerts and missing data are shown separately. Missing dates do not mean no expiry risk.",DTOutput("dashboard_categories"),
-        if(has_permission(store,"Manage Inventory"))tags$details(tags$summary("Storage location ranking"),p(class="task-note","Number of registered records at each location; this does not measure physical capacity."),DTOutput("task_locations"))),
-      if(has_permission(store,"Manage Requisitions"))tags$details(class="req-form-section",tags$summary("Delivery lead times by supplier"),p(class="task-note","Measured only when both Order Date and actual Received Date are recorded. No estimate is substituted for a receipt date."),DTOutput("task_delivery")),
-      if(has_permission(store,"Manage Data & Backup"))tags$details(class="req-form-section",tags$summary("Changes in the last 7 days"),DTOutput("task_audit")))
+          if(has_permission(store,"View Funding Projects"))div(class="p4-card",div(class="p4-card-h","Current project budgets"),uiOutput("task_budget_bars")),
+          if(has_permission(store,"View Requisitions")||has_permission(store,"View Inventory"))div(class="p4-card dash-list-card",uiOutput("dashboard_requisitions_panel")))),
+      if(has_permission(store,"View Inventory"))tags$details(class="req-form-section p4-more",tags$summary("Inventory coverage"),DTOutput("dashboard_categories"),
+        if(has_permission(store,"Manage Inventory"))tags$details(tags$summary("Storage location ranking"),DTOutput("task_locations"))),
+      if(has_permission(store,"Manage Requisitions"))tags$details(class="req-form-section p4-more",tags$summary("Delivery lead times by supplier"),DTOutput("task_delivery")),
+      if(has_permission(store,"Manage Data & Backup"))tags$details(class="req-form-section p4-more",tags$summary("Changes in the last 7 days"),DTOutput("task_audit")))
   })
-  dash_card_ui <- function(key, id, tone, control = NULL) {
-    div(class = paste("dash-card", tone), uiOutput(paste0("task_card_", key)),
-        div(class = "dash-card-foot", if (!is.null(control)) control else span(),
-            actionButton(id, if (identical(id, "task_near_budget")) "Open list \u2192" else "Show in list \u2192", class = "dash-card-link")))
+  # Admin: one compact Action Items card (label + count badge per row, the whole row is the button).
+  p4_action_row <- function(id, key, label, tone) {
+    tags$button(type = "button", id = id, class = "btn action-button p4-action-row",
+      span(class = "p4-action-label", label), uiOutput(paste0("p4_badge_", key), inline = TRUE, class = paste("p4-badge", tone)))
   }
   dash_cards_ui <- function() {
-    div(class = "task-actions",
-      if (has_permission(store, "View Requisitions")) dash_card_ui("open", "task_open_requests", "amber"),
-      if (has_permission(store, "View Requisitions")) dash_card_ui("follow", "task_followup", "blue",
-        div(class = "dash-inline", span("ordered \u2265"),
-            numericInput("task_order_days", NULL, value = isolate(task_days()), min = 1, max = 365, step = 1), span("days ago"))),
-      if (has_permission(store, "View Inventory")) dash_card_ui("expiry", "task_expiry", "red",
-        div(class = "dash-inline", span("within"),
-            selectInput("task_expiry_days", NULL, c("30 days" = "30", "90 days" = "90"),
-                        selected = as.character(isolate(task_expiry_days())), selectize = FALSE))),
-      if (has_permission(store, "Manage Inventory")) dash_card_ui("missing", "task_missing_locations", "teal"),
-      if (has_permission(store, "View Funding Projects")) dash_card_ui("budget", "task_near_budget", "amber"))
+    div(class = "p4-card p4-actions", div(class = "p4-card-h", "Action Items"),
+      if (has_permission(store, "View Requisitions")) p4_action_row("task_open_requests", "open", "Open requests", "amber"),
+      if (has_permission(store, "View Requisitions")) p4_action_row("task_followup", "follow", "Delivery follow-up", "blue"),
+      if (has_permission(store, "View Inventory")) p4_action_row("task_expiry", "expiry", "Due / expiry", "red"),
+      if (has_permission(store, "Manage Inventory")) p4_action_row("task_missing_locations", "missing", "Missing locations", "gray"),
+      if (has_permission(store, "View Funding Projects")) p4_action_row("task_near_budget", "budget", "Budgets ≥80%", "amber"))
   }
   task_card_values <- reactive({
     dat <- dashboard_data(); defs <- active_asset_definitions(store, asset_definitions)
@@ -1089,21 +1094,17 @@ server <- function(input, output, session) {
   })
   for (dash_key in c("open", "follow", "expiry", "missing", "budget")) local({
     k <- dash_key
-    output[[paste0("task_card_", k)]] <- renderUI({
-      v <- task_card_values()[[k]]
-      tagList(div(class = "dash-card-top", span(class = "dash-card-title", v$title), span(class = "dash-count", format(v$n, big.mark = ","))),
-              span(class = "dash-detail", v$detail))
-    })
+    output[[paste0("p4_badge_", k)]] <- renderUI({ n <- task_card_values()[[k]]$n; span(class = if (n > 0) "p4-n is-on" else "p4-n", format(n, big.mark = ",")) })
   })
-
   output$task_budget_bars <- renderUI({
     data<-task_budget();data<-data[data$Status=="Active",,drop=FALSE]
     if(!nrow(data))return(p(class="task-note","No active funding projects."))
-    tagList(lapply(seq_len(nrow(data)),function(i){row<-data[i,,drop=FALSE]
-      div(class="task-budget-row",div(class="task-budget-head",strong(row[["Project ID"]]),span(class="task-note",row$Period)),
-        HTML(funding_progress_html(row[["Used / committed"]],row[["Cycle Limit"]],row$Utilization)),
-        div(class="task-budget-meta",span(paste("Fulfilled",currency_text(row$Fulfilled))),span(paste("Pending",currency_text(row$Pending))),span(paste(row[["Counted Lines"]],"lines"))))}),
-      div(class="task-budget-actions",actionButton("task_all_budgets","View projects and periods",class="btn-primary-soft")))
+    tagList(lapply(seq_len(nrow(data)),function(i){row<-data[i,,drop=FALSE]; pct<-suppressWarnings(as.numeric(row$Utilization)); if(is.na(pct))pct<-0
+      div(class="p4-budget-row",title=paste("Fulfilled",currency_text(row$Fulfilled),"| Pending",currency_text(row$Pending),"|",row[["Counted Lines"]],"lines"),
+        strong(row[["Project ID"]]),
+        div(class="p4-bar",div(class=paste("p4-bar-fill",if(pct>=1)"is-over" else if(pct>=.8)"is-high"),style=sprintf("width:%d%%",as.integer(min(100,round(100*pct)))))),
+        span(class="p4-budget-n",paste0(currency_text(row[["Used / committed"]])," / ",currency_text(row[["Cycle Limit"]])," (",as.integer(round(100*pct)),"%)")))}),
+      div(class="p4-card-foot",actionButton("task_all_budgets","All projects \u2192",class="dash-card-link")))
   })
   output$task_funnel <- renderUI({
     req(has_permission(store,"View Requisitions"));df<-task_requests();status<-task_values(df,c("^Status$"))
@@ -1112,11 +1113,48 @@ server <- function(input, output, session) {
     tagList(lapply(seq_along(stages),function(i)div(class="task-funnel-row",span(class="task-funnel-label",names(stages)[i]),div(class="task-funnel-track",div(class=paste("task-funnel-fill",c("pending","progress","progress","complete")[i]),style=paste0("width:",100*stages[i]/max(1,stages),"%"))),strong(stages[i]))),
       if(unknown>0)div(class="task-coverage",p(class="task-note",paste0(unknown," unfulfilled requests have no expected delivery date yet."))))
   })
+  # Member view: my active requests (count + link) and my LN2 boxes (name, occupancy, one-click jump).
+  output$p4_my_requests_card <- renderUI({
+    dashboard_data(); n <- 0L
+    if (has_permission(store, "View Requisitions")) { l <- requisition_cost_ledger(task_requests()); n <- sum(!l$Cancelled & !l$Fulfilled) }
+    tags$button(type = "button", id = "dashboard_open_requisitions", class = "btn action-button p4-card p4-myreq", span(class = "p4-card-h", "My active requests"), span(class = if (n > 0) "p4-bignum" else "p4-bignum is-zero", n), span(class = "p4-link", "Open my requests →"))
+  })
+  p4_my_boxes <- reactive({
+    dashboard_data(); store$slots_rev
+    me <- tryCatch(stock_user(store), error = function(e) ""); keys <- ln2_owner_keys(store, me); out <- list()
+    sl_all <- ln2_slots_read(); bx_all <- ln2_boxes_read()
+    for (tk in names(ln2_tanks)) {
+      sl <- sl_all[sl_all$Tank == tk, , drop = FALSE]; if (!nrow(sl)) next
+      own <- ln2_box_owners(sl, bx_all[bx_all$Tank == tk, , drop = FALSE]); mine <- names(own)[ln2_is_mine(own, keys)]
+      for (k in mine) { rb <- strsplit(k, "|", fixed = TRUE)[[1]]; n <- sum(sl$Rack == rb[1] & sl$Box == rb[2])
+        out[[length(out) + 1L]] <- list(tank = tk, rack = rb[1], box = rb[2], n = n, pct = as.integer(round(100 * n / 81))) }
+    }
+    out
+  })
+  output$p4_my_boxes_card <- renderUI({
+    bx <- p4_my_boxes()
+    rows <- if (!length(bx)) div(class = "dash-empty", strong("No LN2 box is registered to you yet"), span("Boxes you fill in the tanks appear here with a one-click shortcut.")) else
+      lapply(bx, function(b) tags$button(type = "button", class = "btn p4-boxrow", onclick = sprintf("Shiny.setInputValue('p4_open_box',{tank:'%s',rack:'%s',box:'%s',t:Date.now()},{priority:'event'})", b$tank, b$rack, b$box),
+        span(class = "p4-box-name", paste0("Tank ", sub("^.*-", "", b$tank), " · Rack ", b$rack, " · Box ", b$box)),
+        div(class = "p4-bar", div(class = paste("p4-bar-fill", if (b$pct >= 90L) "is-high"), style = sprintf("width:%d%%", b$pct))), span(class = "p4-budget-n", paste0(b$n, "/81 · ", b$pct, "%")), span(class = "p4-link", "Open")))
+    div(class = "p4-card", div(class = "p4-card-h", "My LN2 Boxes"), div(class = "p4-boxlist", rows))
+  })
+  observeEvent(input$p4_reorder, {
+    if (!has_permission(store, "View Requisitions")) return(showNotification("You do not have access to Requisitions.", type = "warning"))
+    go_to_page("requisitions"); session$sendCustomMessage("gulab.p4.reorder", list(name = as.character(input$p4_reorder$name %||% "")))
+  }, ignoreInit = TRUE)
+  observeEvent(input$p4_open_box, { o <- input$p4_open_box; store$layout_focus <- list(tank = as.character(o$tank), rack = as.character(o$rack), box = as.character(o$box), t = as.numeric(Sys.time()), item_id = ""); go_to_page(paste0("ln2_", sub("^.*-", "", as.character(o$tank)))) }, ignoreInit = TRUE)
+  # Single source of truth: every write marks the overview dirty; while the Dashboard is open it is recalculated at once (no manual Refresh).
+  observeEvent(overview_dirty(), {
+    if (isTRUE(overview_dirty()) && identical(overview_status(), "ready") && identical(active_page(), "dashboard") && isTRUE(current_access()$authorized)) {
+      overview_data(isolate(calculate_overview())); overview_dirty(FALSE)
+    }
+  }, ignoreInit = TRUE)
   dash_view <- reactiveVal("all")
   dash_view_title <- function(v) {
     admin <- has_permission(store, "Manage Requisitions")
     switch(v, open = if (admin) "Open / pending requests" else "My unfulfilled requests", follow = "Delivery follow-up",
-           expiry = "Due / expiry", missing = "Missing locations", if (admin) "Requisitions still waiting" else "My open requests")
+           expiry = "Due / expiry", missing = "Missing locations", if (admin) "Requisitions still waiting" else "My Requisitions")
   }
   dash_view_data <- reactive({
     v <- dash_view()
@@ -1473,9 +1511,7 @@ observeEvent(input$task_missing_locations, dash_view("missing"))
     }
 
     if (identical(page, "dashboard")) {
-      return(tagList(page_header("Dashboard", "Inventory and purchasing overview",
-        actionButton("overview_refresh", "Refresh summaries", class = "btn-primary-soft")),
-        uiOutput("dashboard_ui")))
+      return(uiOutput("dashboard_ui"))
     }
     if (identical(page, "funding_projects")) {
       return(funding_projects_module_ui("funding_projects", has_permission(store,"Manage Funding Projects")))
@@ -1517,9 +1553,7 @@ observeEvent(input$task_missing_locations, dash_view("missing"))
       ))
     }
 
-    tagList(page_header("Dashboard", "Inventory and purchasing overview",
-      actionButton("overview_refresh", "Refresh summaries", class = "btn-primary-soft")),
-      uiOutput("dashboard_ui"))
+    uiOutput("dashboard_ui")
   })
   observeEvent(input[["settings-open_requisitions"]], {
     if(has_permission(store,"Manage Requisitions")) go_to_page("requisitions")
