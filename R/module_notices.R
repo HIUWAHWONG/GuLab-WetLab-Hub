@@ -43,16 +43,16 @@ notice_ago <- function(t) {
 
 notice_tasks <- function(store) {
   out <- list(); add <- function(title, text, page) out[[length(out) + 1L]] <<- list(title = title, text = text, page = page)
-  if (has_permission(store, "Manage Requisitions")) {
+  if (policy_allows(store, "purchase.manage")) {
     n <- tryCatch({ d <- get_sheet(store, "Requisitions"); if (is.null(d) || !"Status" %in% names(d)) 0L else sum(trimws(as.character(d$Status)) == "Requested", na.rm = TRUE) }, error = function(e) 0L)
     if (n > 0L) add(paste0(n, " purchase request", if (n > 1L) "s" else "", " to order"), "Requested in the Hub, waiting to be ordered in ERP", "requisitions")
   }
-  if (has_permission(store, "Manage Inventory")) {
+  if (policy_allows(store, "inventory.edit")) {
     od <- tryCatch(cell_line_overdue(store), error = function(e) list(str = 0L, myco = 0L))
     if (od$str > 0L) add(paste0(od$str, " cell line", if (od$str > 1L) "s" else "", " due for STR"), paste0("Last STR test is more than ", cell_line_str_months, " months old"), "inventory")
     if (od$myco > 0L) add(paste0(od$myco, " cell line", if (od$myco > 1L) "s" else "", " due for mycoplasma test"), paste0("Last test is more than ", cell_line_myco_months, " months old"), "inventory")
   }
-  canr <- has_permission(store, "Manage Inventory"); cana <- has_permission(store, "Manage Users")
+  canr <- policy_allows(store, "inventory.edit"); cana <- policy_allows(store, "users.manage")
   if ((canr || cana) && exists("protocols_root", mode = "function")) {
     root <- protocols_root()
     ids <- if (dir.exists(root)) list.dirs(root, recursive = FALSE, full.names = FALSE) else character()
@@ -88,7 +88,7 @@ notice_updates <- function(store, seen) {
   me <- tryCatch(as.character(audit_actor(store)), error = function(e) "")
   since <- format(Sys.time() - NOTICE_DAYS * 86400, "%Y-%m-%d %H:%M:%S")
   rows <- rows[as.character(rows$Time) >= since & as.character(rows$User) != me, , drop = FALSE]
-  vp <- has_permission(store, "View Inventory"); vr <- has_permission(store, "View Requisitions")
+  vp <- policy_allows(store, "inventory.view"); vr <- policy_allows(store, "purchase.view")
   out <- list()
   for (i in seq_len(nrow(rows))) {
     r <- rows[i, ]; a <- as.character(r$Action); m <- as.character(r$Module); id <- as.character(r[["Item ID"]]); who <- as.character(r$User)

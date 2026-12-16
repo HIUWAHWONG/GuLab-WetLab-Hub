@@ -13,8 +13,8 @@ fails <- function(expr, pattern = "") tryCatch({ force(expr); FALSE }, error = f
 
 source("R/site_config.R", local = FALSE, encoding = "UTF-8")
 for (f in c("data_store.R", "ui_helpers.R", "auth.R", "module_computers_import.R", "module_computers.R", "module_asset.R", "module_inventory.R", "module_count.R",
-            "requisition_phase2.R", "module_stock_link.R", "module_requisitions.R", "module_funding_projects.R", "module_erp_flow.R", "ln2_slots.R", "cell_line_qc.R", "ln2_cell_link.R", "module_ln2.R",
-            "module_equipment_directory.R", "alarmform.R", "phase3.R", "phase4.R", "boot_guard.R", "module_upgrade.R"))
+            "requisition_phase2.R", "module_stock_link.R", "order_service.R","comp_table.R","module_requisitions.R", "module_funding_projects.R", "module_erp_flow.R", "ln2_slots.R", "cell_line_qc.R", "ln2_cell_link.R", "module_ln2.R",
+            "module_equipment_directory.R", "alarmform.R", "auth_policy.R","spatial_service.R","comp_grid.R","phase3.R", "phase4.R", "boot_guard.R", "module_upgrade.R"))
   tryCatch(source_site(file.path("R", f)), error = function(e) stop("could not load ", f, ": ", conditionMessage(e)))
 tree <- parse("app.R")
 for (name in c("DATA_FILES", "asset_definitions")) {

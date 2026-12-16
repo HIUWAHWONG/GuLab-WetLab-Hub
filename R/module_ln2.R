@@ -1,352 +1,6 @@
-# LN2 tank pages (LN2 TANKS > Tank 1 / Tank 2) - GuLab 1.3.1
-# Every take-out / put-in is written to the stock ledger (data/workflow/Usage.xlsx) and, for items that
-# exist in the inventory, to the item's Stock Quantity. Quantity = number of vials / tubes / boxes.
-# How much was used from one tube goes into the note.
-ln2_tanks <- c(`LN2-TANK-1` = "Liquid Nitrogen Tank 1", `LN2-TANK-2` = "Liquid Nitrogen Tank 2")
-ln2_types <- c(out = "Tank Take Out", `in` = "Tank Put In", check = "Tank Check", move = "Tank Move", void = "Tank Void")
-
-# ---- Startup: Locations list gets LN2-TANK-1 / LN2-TANK-2 (the old single LN2-TANK is retired) -------------
-ln2_initialize_locations <- function(data_root, backup_root) {
-  path <- file.path(data_root, "system", "Locations.xlsx")
-  if (!file.exists(path)) return(invisible(FALSE))
-  lock <- file.path(data_root, "system", "LN2_Locations.lock")
-  if (!dir.create(lock, showWarnings = FALSE)) return(invisible(FALSE))
-  on.exit(unlink(lock, recursive = TRUE), add = TRUE)
-  loc <- strip_internal_columns(read_first_sheet(path))
-  code <- trimws(as.character(loc[["Location Code"]])); code[is.na(code)] <- ""
-  nm_now <- trimws(as.character(loc[["Location Name"]])); nm_now[is.na(nm_now)] <- ""
-  short <- vapply(names(ln2_tanks), function(cd) { i <- match(cd, code); !is.na(i) && identical(nm_now[i], sub("^Liquid Nitrogen", "LN2", ln2_tanks[[cd]])) }, logical(1))
-  if (all(names(ln2_tanks) %in% code) && !"LN2-TANK" %in% code) {
-    if (!any(short)) return(invisible(FALSE))
-    for (cd in names(ln2_tanks)[short]) loc[["Location Name"]][match(cd, code)] <- ln2_tanks[[cd]]
-    write_module_file(loc, path, "Locations"); return(invisible(TRUE))
-  }
-  key_col <- "Location Key"
-  next_key <- function() {
-    n <- suppressWarnings(as.integer(sub("^.*-", "", as.character(loc[[key_col]]))))
-    sprintf("GULAB-LOC-%08d", if (any(!is.na(n))) max(n, na.rm = TRUE) + 1L else 1L)
-  }
-  mk <- function(cd, nm, desc) {
-    r <- loc[1, , drop = FALSE]; r[1, ] <- NA_character_
-    r[["Location Code"]] <- cd; r[["Location Name"]] <- nm; r[["Description"]] <- desc
-    if (key_col %in% names(r)) r[[key_col]] <- next_key(); r
-  }
-  desc <- function(n) paste0("Liquid nitrogen storage tank ", n, " (cryogenic cell and sample storage)")
-  dir.create(file.path(backup_root, "ln2_locations"), recursive = TRUE, showWarnings = FALSE)
-  file.copy(path, file.path(backup_root, "ln2_locations", paste0(format(Sys.time(), "%Y%m%d_%H%M%S"), "_Locations.xlsx")), overwrite = TRUE)
-  old <- which(code == "LN2-TANK")
-  if (length(old)) {
-    loc[["Location Code"]][old[1]] <- "LN2-TANK-1"; loc[["Location Name"]][old[1]] <- ln2_tanks[["LN2-TANK-1"]]; loc[["Description"]][old[1]] <- desc(1)
-    code[old[1]] <- "LN2-TANK-1"
-    if (length(old) > 1L) { loc <- loc[-old[-1], , drop = FALSE]; code <- code[-old[-1]] }
-  }
-  if (!"LN2-TANK-1" %in% code) loc <- rbind(loc, mk("LN2-TANK-1", ln2_tanks[["LN2-TANK-1"]], desc(1)))
-  if (!"LN2-TANK-2" %in% code) loc <- rbind(loc, mk("LN2-TANK-2", ln2_tanks[["LN2-TANK-2"]], desc(2)))
-  write_module_file(loc, path, "Locations")
-  # keep the drop-down vocabulary (ControlTable) in step with the list
-  ct_path <- file.path(data_root, "system", "ControlTable.xlsx")
-  if (file.exists(ct_path)) tryCatch({
-    ct <- strip_internal_columns(read_first_sheet(ct_path))
-    if ("Location Code" %in% names(ct)) {
-      v <- sort(unique(trimws(as.character(loc[["Location Code"]])))); v <- v[nzchar(v) & !is.na(v)]
-      ct[["Location Code"]] <- ""; ct[["Location Code"]][seq_along(v)] <- v
-      write_module_file(ct, ct_path, "ControlTable")
-    }
-  }, error = function(e) NULL)
-  invisible(TRUE)
-}
-
-# ---- Data helpers ----------------------------------------------------------------------------------------
-ln2_ledger <- function(store, tank) {
-  led <- stock_ledger_normalize(get_sheet(store, "Usage"))
-  led <- led[led[["Entry Type"]] %in% unname(ln2_types) & trimws(led[["Source ID"]]) == tank, , drop = FALSE]
-  led[order(paste(led[["Usage Date"]], led[["Entry Time"]], led[["Usage ID"]]), decreasing = TRUE), , drop = FALSE]
-}
-
-# Slot position written in a log entry ("Rack B, Box 1, Slot 12" or "Rack B, Box 1, Slots 3, 4") -> list(rack, box, slot of the first slot)
-ln2_pos_slot <- function(pos) {
-  pos <- as.character(pos %||% ""); g <- function(re) { m <- regmatches(pos, regexec(re, pos)); if (length(m[[1]]) > 1L) trimws(m[[1]][2]) else "" }
-  list(rack = g("Rack ([^,]+)"), box = g("Box ([^,]+)"), slot = { sn <- ln2_slot_num(g("Slots? ([A-Ia-i]?[0-9]+)")); if (is.na(sn)) "" else as.character(sn) })
-}
-ln2_status <- function(led) {
-  # status of every take-out: Out now / Returned / Voided / (blank for not expected back)
-  st <- rep("", nrow(led))
-  voided <- trimws(led[["Source Qty"]][led[["Entry Type"]] == ln2_types[["void"]]])
-  is_out <- led[["Entry Type"]] == ln2_types[["out"]]
-  st[is_out & toupper(trimws(led[["Will Return"]])) == "Y" & !nzchar(trimws(led[["Return ID"]]))] <- "Out now"
-  st[is_out & nzchar(trimws(led[["Return ID"]]))] <- "Returned"
-  st[led[["Usage ID"]] %in% voided] <- "Voided"
-  st
-}
-
-ln2_items <- function(store, definitions, tank) {
-  d <- inventory_all_records(store$sheets, definitions, "")
-  if (!nrow(d)) return(d)
-  d[inventory_location_code_matches(d[["Location Code"]], tank), , drop = FALSE]
-}
-
-ln2_user_name <- function(store, ids) {
-  dir <- tryCatch(inventory_user_directory(get_sheet(store, "User_Access")), error = function(e) NULL)
-  ids <- as.character(ids); ids[is.na(ids)] <- ""
-  if (is.null(dir) || !nrow(dir)) return(ids)
-  nm <- dir$name[match(tolower(ids), dir$id)]; ifelse(is.na(nm), ids, nm)
-}
-
-# Change the stock of one inventory item by delta (never below 0). Returns list(old,new,clamped).
-ln2_adjust_stock <- function(store, definitions, key, item_id, delta, tank = NULL, position = "") {
-  def <- definitions[[key]]; df <- get_sheet(store, def$sheet)
-  idc <- find_col(df, c("^Item ID$")); sc <- inventory_stock_column(df)
-  if (is.null(idc) || is.null(sc)) stop("This item has no stock quantity to update.")
-  i <- which(trimws(as.character(df[[idc]])) == item_id)
-  if (length(i) != 1L) stop("Inventory item not found. Refresh and try again.")
-  old <- stock_num(df[[sc]][i]); if (is.na(old)) old <- 0
-  new <- old + delta; clamped <- FALSE
-  if (new < 0) { new <- 0; clamped <- TRUE }
-  df[[sc]][i] <- stock_fmt(new)
-  if (!is.null(tank)) {
-    lc <- inventory_primary_location_column(df)
-    if (!is.null(lc) && !isTRUE(inventory_location_code_matches(df[[lc]][i], tank))) df[[lc]][i] <- tank
-    if (nzchar(position) && "Location Detail" %in% names(df)) df[["Location Detail"]][i] <- position
-  }
-  set_sheet(store, def$sheet, df)
-  list(old = old, new = new, clamped = clamped)
-}
 
 
-# ---- Position (rack + box + slot), tank setup and care log -------------------------------------------------
-ln2_pos_compose <- function(rack = "", box = "", slot = "") {
-  rack <- trimws(rack %||% ""); box <- trimws(box %||% ""); slot <- trimws(slot %||% "")
-  paste(c(if (nzchar(rack)) paste("Rack", rack), if (nzchar(box)) paste("Box", box), if (nzchar(slot)) paste("Slot", ln2_slot_show(slot))), collapse = ", ")
-}
-ln2_pos_parse <- function(txt) {
-  txt <- as.character(txt); txt[is.na(txt)] <- ""
-  grab <- function(words) { pat <- paste0("(?i)\\b(?:", words, ")\\s*[#:.-]?\\s*([A-Za-z0-9]+)")
-    ifelse(grepl(pat, txt, perl = TRUE), sub(paste0("(?is).*", pat, ".*"), "\\1", txt, perl = TRUE), "") }
-  rack <- grab("rack"); box <- grab("box|level|layer|shelf"); slot <- grab("slot")
-  extra <- gsub("(?i)\\b(?:rack|box|level|layer|shelf|slot)\\s*[#:.-]?\\s*[A-Za-z0-9]+", "", txt, perl = TRUE)
-  extra <- trimws(gsub("^[\\s,;/|-]+|[\\s,;/|-]+$", "", gsub("\\s*[,;|]\\s*[,;|]*\\s*", ", ", extra), perl = TRUE))
-  data.frame(rack = rack, box = box, slot = slot, extra = extra, stringsAsFactors = FALSE)
-}
-ln2_dir <- function() file.path(DATA_ROOT, "tanks")
-ln2_cfg <- function(tank) {
-  f <- file.path(ln2_dir(), "tank_config.json")
-  all <- if (file.exists(f)) tryCatch(jsonlite::fromJSON(f, simplifyVector = FALSE), error = function(e) list()) else list()
-  base <- if (identical(tank, "LN2-TANK-2")) list(racks = 12L, style = "numbers", layout = "quad", group = 3L, check_days = 7L) else list(racks = 7L, style = "letters", layout = "cols", cols = c(2L, 3L, 2L), group = 0L, check_days = 7L)
-  base$ident <- ln2_ident_seeds[[tank]]
-  cf <- utils::modifyList(base, all[[tank]] %||% list())
-  b <- suppressWarnings(as.integer(unlist(cf$boxes)))
-  cf$boxes <- if (!length(b) || anyNA(b)) ln2_default_boxes(tank, cf$racks) else c(b, rep(b[length(b)], max(0L, cf$racks - length(b))))[seq_len(cf$racks)]
-  cf
-}
-ln2_cfg_save <- function(tank, cfg) {
-  f <- file.path(ln2_dir(), "tank_config.json"); dir.create(ln2_dir(), recursive = TRUE, showWarnings = FALSE)
-  all <- if (file.exists(f)) tryCatch(jsonlite::fromJSON(f, simplifyVector = FALSE), error = function(e) list()) else list()
-  all[[tank]] <- cfg; writeLines(jsonlite::toJSON(all, auto_unbox = TRUE, pretty = TRUE), f, useBytes = TRUE)
-}
-ln2_rack_labels <- function(n, style = "letters") { n <- as.integer(n); if (is.na(n) || n < 1L) n <- 6L; if (identical(style, "letters") && n <= 26L) LETTERS[seq_len(n)] else as.character(seq_len(n)) }
-# Top-view picture of a tank: square racks laid out as they stand in the tank. Each rack is clickable.
-# layout "cols": columns of racks (cfg$cols, e.g. c(2,3,2)); layout "quad": a cross splits the tank into 4 areas of `group` racks each.
-ln2_rack_rects <- function(n, layout = "cols", cols = NULL, group = 3L) {
-  rects <- list()
-  if (identical(layout, "quad") && n == 12L && group == 3L) {
-    w <- 36; base <- list(c(16, 58), c(56, 18), c(56, 58))      # 3 racks fill one quarter of the tank
-    for (q in 1:4) for (j in 1:3) {
-      x <- base[[j]][1]; y <- base[[j]][2]
-      if (q %in% c(2L, 3L)) x <- 200 - x - w
-      if (q %in% c(3L, 4L)) y <- 200 - y - w
-      rects[[(q - 1L) * 3L + j]] <- c(x = x, y = y, w = w, h = w)
-    }
-    return(rects)
-  }
-  if (is.null(cols) || sum(cols) != n) { k <- ceiling(sqrt(n)); cols <- rep(k, ceiling(n / k)); cols[length(cols)] <- n - sum(cols[-length(cols)]) }
-  sz <- min(50, 156 / max(cols), 156 / length(cols)); gap <- 3; nc <- length(cols); i <- 0L
-  tw <- nc * sz + (nc - 1) * gap; x0 <- 100 - tw / 2
-  for (c in seq_len(nc)) { th <- cols[c] * sz + (cols[c] - 1) * gap; y0 <- 100 - th / 2
-    for (r in seq_len(cols[c])) { i <- i + 1L; rects[[i]] <- c(x = x0 + (c - 1) * (sz + gap), y = y0 + (r - 1) * (sz + gap), w = sz, h = sz) } }
-  rects
-}
-# Rack colours: racks in the same column (cols layout) or quarter (quad layout) of the tank share a colour,
-# so the tank picture, the Rack label and the box chips all point to the same place.
-ln2_hues <- c(222, 152, 28, 286, 188)
-ln2_rack_groups <- function(n, layout = "cols", cols = NULL, group = 3L) {
-  if (identical(layout, "quad") && n == 12L && group == 3L) return(rep(1:4, each = 3L))
-  if (is.null(cols) || sum(cols) != n) { k <- ceiling(sqrt(n)); cols <- rep(k, ceiling(n / k)); cols[length(cols)] <- n - sum(cols[-length(cols)]) }
-  rep(seq_along(cols), cols)
-}
-ln2_rack_hue <- function(rack, racks, layout = "cols", cols = NULL, group = 3L) {
-  i <- match(rack, racks); if (is.na(i)) return(222)
-  g <- ln2_rack_groups(length(racks), layout, cols, group); ln2_hues[(g[i] - 1L) %% length(ln2_hues) + 1L]
-}
-ln2_tank_svg <- function(racks, counts, selected, input_id, compact = FALSE, layout = "cols", cols = NULL, group = 3L) {
-  n <- length(racks); rects <- ln2_rack_rects(n, layout, cols, group)
-  secs <- lapply(seq_len(n), function(i) {
-    r <- rects[[i]]; k <- counts[racks[i]]; k <- if (is.na(k)) 0L else as.integer(k); on <- identical(selected, racks[i])
-    tags$g(class = paste("ln2-sector", if (on) "is-on" else if (k == 0L) "is-empty" else ""), style = paste0("--rk-h:", ln2_rack_hue(racks[i], racks, layout, cols, group)), onclick = sprintf("Shiny.setInputValue('%s','%s',{priority:'event'})", input_id, if (on) "all" else racks[i]),
-      tags$title(paste0("Rack ", racks[i], ": ", k, " vial", if (k == 1L) "" else "s")),
-      tags$rect(x = r[["x"]], y = r[["y"]], width = r[["w"]], height = r[["h"]], rx = 3),
-      tags$text(x = r[["x"]] + r[["w"]] / 2, y = r[["y"]] + r[["h"]] / 2 + if (compact) 6 else 1, class = "ln2-sec-l", `text-anchor` = "middle", racks[i]),
-      if (!compact) tags$text(x = r[["x"]] + r[["w"]] / 2, y = r[["y"]] + r[["h"]] / 2 + 14, class = "ln2-sec-n", `text-anchor` = "middle", k))
-  })
-  tags$svg(viewBox = "0 0 200 200", class = "ln2-svg", role = "img", `aria-label` = "Tank racks, top view",
-    tags$circle(cx = 100, cy = 100, r = 96, class = "ln2-wall"),
-    if (identical(layout, "quad")) tagList(tags$line(x1 = 4, y1 = 100, x2 = 196, y2 = 100, class = "ln2-cross"), tags$line(x1 = 100, y1 = 4, x2 = 100, y2 = 196, class = "ln2-cross")),
-    secs)
-}
-# ---- Tank identity (COH registration) and photos ----------------------------------------------------------
-ln2_ident_fields <- list(
-  list(k = "coh_name", l = "COH name"), list(k = "brand", l = "Brand"), list(k = "model", l = "Model"), list(k = "serial", l = "Serial no."),
-  list(k = "coh_asset", l = "COH asset tag"), list(k = "building", l = "Building"), list(k = "room", l = "Room"), list(k = "position", l = "Position in room"),
-  list(k = "department", l = "Department"), list(k = "pi", l = "Lab PI"), list(k = "emergency_power", l = "Emergency power"), list(k = "setpoint", l = "Temp. setpoint (C)"), list(k = "level_alarm", l = "Level alarms"),
-  list(k = "monitor", l = "Monitor"), list(k = "monitor_node", l = "Monitor node"), list(k = "monitor_tag", l = "Monitor COH tag"), list(k = "sensor", l = "Wireless sensor"),
-  list(k = "pm_due", l = "Preventive maintenance due"), list(k = "form_by", l = "Alarm form prepared by"), list(k = "form_ext", l = "COH extension"), list(k = "form_date", l = "Form date"))
-ln2_ident_seeds <- site_cfg("ln2_ident_seeds", list())
-ln2_photo_dir <- function() file.path(ln2_dir(), "photos")
-ln2_photo_cols <- c("Tank", "File", "Caption", "Date", "By")
-ln2_photo_read <- function() {
-  f <- file.path(ln2_dir(), "photos.csv")
-  d <- if (file.exists(f)) tryCatch(utils::read.csv(f, stringsAsFactors = FALSE, colClasses = "character", fileEncoding = "UTF-8"), error = function(e) NULL) else NULL
-  if (is.null(d)) d <- as.data.frame(setNames(replicate(5, character(), simplify = FALSE), ln2_photo_cols))
-  for (k in setdiff(ln2_photo_cols, names(d))) d[[k]] <- rep("", nrow(d))
-  d <- d[, ln2_photo_cols, drop = FALSE]
-  changed <- FALSE   # a tank with no photo yet gets the photos shipped with the app
-  for (tk in names(ln2_tanks)) {
-    sd <- file.path(APP_ROOT, "docs", "tank_seed", tk)
-    if (!any(d$Tank == tk) && file.exists(file.path(sd, "photos.csv"))) {
-      dir.create(file.path(ln2_photo_dir(), tk), recursive = TRUE, showWarnings = FALSE)
-      file.copy(list.files(sd, pattern = "\\.jpg$", full.names = TRUE), file.path(ln2_photo_dir(), tk), overwrite = FALSE)
-      sp <- utils::read.csv(file.path(sd, "photos.csv"), stringsAsFactors = FALSE, colClasses = "character", fileEncoding = "UTF-8")
-      for (k in setdiff(ln2_photo_cols, names(sp))) sp[[k]] <- ""
-      d <- rbind(d, sp[, ln2_photo_cols, drop = FALSE]); changed <- TRUE
-    }
-  }
-  if (changed) { dir.create(ln2_dir(), recursive = TRUE, showWarnings = FALSE); utils::write.csv(d, f, row.names = FALSE, fileEncoding = "UTF-8") }
-  d
-}
-ln2_photo_write <- function(d) utils::write.csv(d, file.path(ln2_dir(), "photos.csv"), row.names = FALSE, fileEncoding = "UTF-8")
-ln2_care_cols <- c("ID", "Tank", "Kind", "Type", "Severity", "Title", "Note", "Date", "By", "Status", "Resolved By", "Resolved Date", "Resolution", "Next Due")
-ln2_maint_types <- c("Level check", "Refill", "Inspection", "Cleaning / defrost", "Alarm / sensor test", "Service / repair", "Rack change", "Other")
-ln2_care_path <- function() file.path(ln2_dir(), "care_log.csv")
-ln2_care_read <- function() {
-  f <- ln2_care_path()
-  d <- if (file.exists(f) && file.info(f)$size > 0) tryCatch(utils::read.csv(f, colClasses = "character", check.names = FALSE, fileEncoding = "UTF-8", na.strings = character()), error = function(e) NULL) else NULL
-  if (is.null(d)) d <- as.data.frame(setNames(replicate(length(ln2_care_cols), character(), simplify = FALSE), ln2_care_cols), check.names = FALSE)
-  for (k in setdiff(ln2_care_cols, names(d))) d[[k]] <- rep("", nrow(d))
-  d[, ln2_care_cols, drop = FALSE]
-}
-ln2_care_locked <- function(fn) {
-  dir.create(ln2_dir(), recursive = TRUE, showWarnings = FALSE); lock <- paste0(ln2_care_path(), ".lock"); got <- FALSE
-  for (i in 1:50) { if (dir.create(lock, showWarnings = FALSE)) { got <- TRUE; break }; Sys.sleep(0.1) }
-  if (!got) stop("The tank log is busy. Try again in a moment.")
-  on.exit(unlink(lock, recursive = TRUE), add = TRUE); fn()
-}
-ln2_care_write <- function(d) { f <- ln2_care_path(); tmp <- paste0(f, ".tmp"); utils::write.csv(d, tmp, row.names = FALSE, fileEncoding = "UTF-8"); file.copy(tmp, f, overwrite = TRUE); unlink(tmp) }
-ln2_care_add <- function(row) ln2_care_locked(function() {
-  d <- ln2_care_read(); n <- max(c(suppressWarnings(as.integer(sub("^TC-", "", d$ID))), 0L), na.rm = TRUE)
-  new <- as.list(setNames(rep("", length(ln2_care_cols)), ln2_care_cols)); for (k in intersect(names(row), ln2_care_cols)) new[[k]] <- as.character(row[[k]])
-  new$ID <- sprintf("TC-%04d", n + 1L); ln2_care_write(rbind(d, as.data.frame(new, check.names = FALSE, stringsAsFactors = FALSE))); new$ID })
-ln2_care_update <- function(id, fields) ln2_care_locked(function() {
-  d <- ln2_care_read(); i <- which(d$ID == id); if (!length(i)) stop("Record not found.")
-  for (k in intersect(names(fields), ln2_care_cols)) d[[k]][i[1]] <- as.character(fields[[k]]); ln2_care_write(d) })
-ln2_last_check <- function(d, tank) {
-  x <- d[d$Tank == tank & d$Kind == "Maintenance" & d$Type %in% c("Level check", "Refill"), , drop = FALSE]
-  dt <- suppressWarnings(as.Date(x$Date)); dt <- dt[!is.na(dt)]; if (length(dt)) max(dt) else as.Date(NA)
-}
-ln2_page_of <- function(tank) paste0("ln2_", sub("^.*-", "", tank))
-# Reminders for the notification bell (managers)
-ln2_care_tasks <- function() {
-  out <- list(); d <- ln2_care_read()
-  for (tank in names(ln2_tanks)) {
-    lab <- ln2_tanks[[tank]]; pg <- ln2_page_of(tank)
-    op <- d[d$Tank == tank & d$Kind == "Alert" & d$Status == "Open", , drop = FALSE]
-    if (nrow(op)) out[[length(out) + 1L]] <- list(title = paste0(lab, ": ", nrow(op), " open alert", if (nrow(op) > 1L) "s" else ""), text = op$Title[nrow(op)], page = pg)
-    last <- ln2_last_check(d, tank); cf <- ln2_cfg(tank)
-    if (!is.na(last) && cf$check_days > 0L && Sys.Date() > last + cf$check_days) out[[length(out) + 1L]] <- list(title = paste0(lab, ": level check overdue"), text = paste("Last check", format(last)), page = pg)
-    due <- d[d$Tank == tank & d$Kind == "Maintenance" & nzchar(d[["Next Due"]]), , drop = FALSE]
-    if (nrow(due)) { due <- due[!duplicated(due$Type, fromLast = TRUE), , drop = FALSE]
-      for (i in seq_len(nrow(due))) { nd <- suppressWarnings(as.Date(due[["Next Due"]][i])); if (!is.na(nd) && nd <= Sys.Date() + 3L)
-        out[[length(out) + 1L]] <- list(title = paste0(lab, ": ", tolower(due$Type[i]), if (nd < Sys.Date()) " overdue" else " due soon"), text = paste("Due", format(nd)), page = pg) } }
-  }
-  out
-}
 
-# ---- UI ----------------------------------------------------------------------------------------------------
-ln2_ui <- function(id, tank, label) {
-  ns <- NS(id)
-  div(class = "gulab-ln2-page",
-    tags$head(tags$link(rel = "stylesheet", href = paste0("ln2.css?v=", tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0"))), tags$script(src = paste0("ln2-tip.js?v=", tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0")), defer = NA)),
-    uiOutput(ns("alerts")),
-    # Phase 4: two compact rows (<= 110 px): row 1 = owner switch + rack pills + status/Quick guide; row 2 = boxes (wrapping) + tabs + vial search.
-    div(class = "ln2-p4-nav",
-      uiOutput(ns("p4_row1")),
-      div(class = "ln2-p4-row2",
-        uiOutput(ns("p4_boxes"), class = "ln2-p4-boxes"),
-        div(class = "ln2-p4-row2r", uiOutput(ns("p4_tabs"), inline = TRUE),
-          conditionalPanel("input.tab != 'items' && input.tab != 'care'", ns = ns, div(class = "asset-find-filter ln2-search p4-vsearch", textInput(ns("vsearch"), NULL, placeholder = "Find a vial...", width = "100%")))))),
-    tabsetPanel(id = ns("tab"), type = "tabs", selected = "map",
-      tabPanel("Box map", value = "map",
-        div(class = "ln2-map-grid",
-          div(class = "ln2-map-main",
-            div(class = "ln2-toolbar",
-              uiOutput(ns("map_title"), inline = TRUE),
-              div(class = "ln2-map-actions", uiOutput(ns("map_actions")))),
-            uiOutput(ns("map_guide")), uiOutput(ns("boxgrid"))),
-          div(class = "ln2-map-side",
-            conditionalPanel("input.vsearch", ns = ns,
-              div(class = "ln2-sub", "Found", span(class = "ln2-hint", "click a row to jump to that slot")),
-              div(class = "full-table-panel ln2-panel", DTOutput(ns("vfound")))),
-            uiOutput(ns("out_now_m")),
-            div(class = "ln2-sub ln2-sub-log", "Recent activity", span(class = "ln2-hint", "click a position to find the slot; double-click to void or edit"), div(class = "ln2-logfilter", uiOutput(ns("log_who_m"), inline = TRUE))),
-            div(class = "full-table-panel ln2-panel ln2-log", DTOutput(ns("log_m")))))),
-      tabPanel("List", value = "items",
-        div(class = "ln2-grid ln2-grid-main",
-          div(class = "ln2-left",
-            div(class = "ln2-itemsbar", uiOutput(ns("rackbar")), div(class = "asset-find-filter ln2-search", textInput(ns("search"), NULL, placeholder = paste0("Search ", label, " (name, rack, box...)"), width = "100%")),
-              actionButton(ns("loc_open"), "Locations", icon = icon("location-dot"), class = "btn-light ln2-loc-btn", title = "Browse the tank by rack and box"),
-              actionLink(ns("other"), "Item not listed?", class = "ln2-guide")),
-            div(class = "full-table-panel ln2-panel", DTOutput(ns("items")))),
-          div(class = "ln2-right",
-            uiOutput(ns("out_now")),
-            div(class = "ln2-sub ln2-sub-log", "Recent activity", span(class = "ln2-hint", "click a position to find the slot; double-click to void or edit"), div(class = "ln2-logfilter", uiOutput(ns("log_who"), inline = TRUE))),
-            div(class = "full-table-panel ln2-panel ln2-log", DTOutput(ns("log")))))),
-      tabPanel("Tank care", value = "care",
-        div(class = "ln2-care-actions",
-          actionButton(ns("c_level"), "Log level / refill", class = "btn-light"),
-          actionButton(ns("c_report"), "Report a problem", class = "btn-light"),
-          uiOutput(ns("c_admin"), inline = TRUE)),
-        uiOutput(ns("care_id")),
-        uiOutput(ns("care_tiles")),
-        div(class = "ln2-sub", "Alerts", span(class = "ln2-hint", "admins: double-click an open alert to resolve it")),
-        div(class = "full-table-panel ln2-panel", DTOutput(ns("alerts_tbl"))),
-        div(class = "ln2-sub", "Maintenance and checks"),
-        div(class = "full-table-panel ln2-panel", DTOutput(ns("maint_tbl"))))))
-}
-
-ln2_procedure_ui <- function(label) {
-  tagList(
-    tags$ol(class = "ln2-sop",
-      tags$li(tags$b("Find it: "), "click a rack at the top, then a box; or type in the search box and click a row in ", tags$b("Found"), " to jump straight to that slot."),
-      tags$li(tags$b("Take out: "), "click the filled slot on the Box map (a tick appears; the message beside the search box shows its number), then press ", tags$b("Take out"), ". Add a note if you like. Do it right away so the count stays true."),
-      tags$li(tags$b("Bringing it back? "), "tick the box. It waits in ", tags$b("Out now"), " until you tap ", tags$b("Put back"), "."),
-      tags$li(tags$b("Put in: "), "click an empty slot, then press ", tags$b("Put in"), " and fill in the material, passage and amount."),
-      tags$li(tags$b("Details: "), "double-click a slot to see or edit that vial."),
-      tags$li(tags$b("Slipped? "), "tap ", tags$b("Undo"), " in the message that appears, or double-click the entry in Activity."),
-      tags$li(tags$b("Something wrong with the tank? "), "Tank care > ", tags$b("Report a problem"), ". An admin will pick it up.")),
-    div(class = "ln2-note", "Safety: cryo gloves and face shield, never alone, keep the lid closed. Full procedure: Protocols > GL-PRO-003."))
-}
-
-ln2_guide_card_ui <- function() {
-  step <- function(n, svg, title, sub) div(class = "ln2-gstep", div(class = "ln2-gico", HTML(svg)), div(class = "ln2-gtxt", tags$b(paste0(n, "  ", title)), span(sub)))
-  arrow <- div(class = "ln2-garrow", HTML('<svg viewBox="0 0 30 20" width="30" height="20"><path d="M3 10h20M17 4l7 6-7 6" fill="none" stroke="#9aa6d8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'))
-  tank <- '<svg viewBox="0 0 64 64" width="64" height="64"><circle cx="32" cy="32" r="29" fill="#f6f8fc" stroke="#27358f" stroke-width="2"/><g fill="#e8edff" stroke="#27358f"><rect x="14" y="20" width="11" height="11" rx="2"/><rect x="14" y="34" width="11" height="11" rx="2" fill="#27358f"/><rect x="27" y="12" width="11" height="11" rx="2"/><rect x="27" y="26" width="11" height="11" rx="2"/><rect x="27" y="40" width="11" height="11" rx="2"/><rect x="40" y="20" width="11" height="11" rx="2"/><rect x="40" y="34" width="11" height="11" rx="2"/></g></svg>'
-  boxes <- paste0('<svg viewBox="0 0 64 64" width="64" height="64"><g font-family="Inter,Arial,sans-serif" text-anchor="middle">', paste(unlist(lapply(0:2, function(r) lapply(0:2, function(c) { k <- r * 3 + c + 1; on <- k == 5; x <- 4 + c * 19; y <- 6 + r * 19
-    sprintf('<rect x="%d" y="%d" width="17" height="17" rx="4" fill="%s" stroke="#27358f" stroke-width="1.2"/><text x="%.1f" y="%d" font-size="8" font-weight="700" fill="%s">%d</text><rect x="%d" y="%d" width="%d" height="2" rx="1" fill="%s"/>', x, y, if (on) "#27358f" else "#eef2ff", x + 8.5, y + 10, if (on) "#fff" else "#27358f", k, x + 3, y + 13, if (on) 11 else 4 + (k * 5) %% 9, if (on) "#ffb86b" else "#27358f") }))), collapse = ""), '</g></svg>')
-  grid <- paste0('<svg viewBox="0 0 64 64" width="64" height="64"><g stroke="#27358f" fill="#fff">', paste(unlist(lapply(0:4, function(r) lapply(0:4, function(c) sprintf('<rect x="%d" y="%d" width="10" height="10" fill="%s"/>', 7 + c * 11, 7 + r * 11, if (r == 2 && c == 2) "#ffb86b" else "#fff")))), collapse = ""), '</g></svg>')
-  btns <- '<svg viewBox="0 0 64 64" width="64" height="64"><rect x="6" y="14" width="52" height="16" rx="8" fill="#fff4e0" stroke="#d97706"/><text x="32" y="26" text-anchor="middle" font-size="9" font-weight="700" fill="#b45309">Take out</text><rect x="6" y="36" width="52" height="16" rx="8" fill="#e8f7ee" stroke="#16a34a"/><text x="32" y="48" text-anchor="middle" font-size="9" font-weight="700" fill="#15803d">Put in</text></svg>'
-  div(class = "ln2-guide-card", div(class = "ln2-guide-h", "How to find and log a vial"),
-    div(class = "ln2-gsteps", step("1", tank, "Pick a rack", "the rack buttons at the top"), arrow, step("2", boxes, "Pick a box", "the Box buttons under the racks"), arrow, step("3", grid, "Click a slot", "to select it (double-click for details)"), arrow, step("4", btns, "Take out / Put in", "buttons beside the search box, above the map")),
-    div(class = "ln2-guide-or", "Or type in the search box to find a vial anywhere in the tank."))
-
-}
 
 # ---- Server ------------------------------------------------------------------------------------------------
 ln2_server <- function(id, store, definitions, tank, label, active = function() TRUE) {
@@ -355,7 +9,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
     tick <- reactiveVal(0L); void_id <- reactiveVal(""); rack_f <- reactiveVal("all"); box_f <- reactiveVal("all"); dlg <- reactiveVal(""); pre_sel <- reactiveVal(NULL); sel_slot <- reactiveVal(NULL); slot_ops <- reactiveVal(NULL); edit_id <- reactiveVal(NULL)
     last_entry <- reactiveVal(NULL); last_pos <- reactiveVal(list(rack = "", box = "")); resolve_id <- reactiveVal("")
     me <- function() tryCatch(stock_user(store), error = function(e) "")
-    can_manage <- function() has_permission(store, "Manage Inventory")
+    can_manage <- function() policy_allows(store, "inventory.edit")
     is_super <- function() identical(tryCatch(as.character(store$access_profile()$role), error = function(e) ""), "Super_Admin")
     defs <- function() active_asset_definitions(store, definitions)
     today <- function() format(Sys.Date(), "%Y-%m-%d")
@@ -681,7 +335,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
     }
     toast <- function(msg, undo_id = NULL, type = "message") {
       if (!is.null(undo_id)) last_entry(list(id = tail(undo_id, 1), ids = undo_id, t = Sys.time()))
-      showNotification(tagList(msg, if (!is.null(undo_id)) actionLink(ns("undo_last"), "Undo", style = "margin-left:10px;font-weight:700")), type = type, id = ns("toast"), duration = if (is.null(undo_id)) 5 else 9)
+      showNotification(tagList(msg, if (!is.null(undo_id)) actionLink(ns("undo_last"), "Undo", style = "margin-left:10px;font-weight:700")), type = type, id = ns("toast"), duration = 5)
     }
     person_name <- function() ln2_user_name(store, actor_id())
     # Put vials into free slots / take vials out of slots. Validates first, then writes. Returns the slot rows added or removed.
@@ -789,7 +443,10 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       s0 <- s0[order(as.integer(s0$Slot)), , drop = FALSE]
       open_label(lapply(seq_len(nrow(s0)), function(i) label_lines(s0$Material[i], s0$Passage[i], s0$Date[i], label_position_text(tank, s0$Rack[i], s0$Box[i], s0$Slot[i]), s0$Person[i])))
     }, ignoreInit = TRUE)
-    observeEvent(input$act_take, open_act("take"), ignoreInit = TRUE)
+    observeEvent(input$act_take, {   # v1.5.0: no confirmation dialog - take out now, the toast offers Undo for 5 seconds
+      rf <- rack_f(); bf <- box_f(); ks <- as.character(unlist(input$slot_sel)); req(length(ks) > 0L); ks <- ks[order(as.integer(ks))]
+      sel_slot(list(rack = rf, box = bf, slot = ks[1], slots = ks, filled = TRUE)); do_take()
+    }, ignoreInit = TRUE)
     observeEvent(input$act_put, open_act("put"), ignoreInit = TRUE)
     output$boxgrid <- renderUI({
       rf <- rack_f(); bf <- box_f(); if (rf %in% c("all", "__none") || bf == "all") return(NULL)
@@ -1020,7 +677,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       safe_append_audit_log(store, "LN2 put in", "LN2", record_id = if (nzchar(it$id)) it$id else it$name, details = paste0(tank, " ", pos))
       pre_sel(NULL); removeModal(); tick(tick() + 1L); toast(paste0("Logged: ", it$name, " x", n, " in ", pos), new_id)
     }, error = function(e) showNotification(conditionMessage(e), type = "error")))
-    observeEvent(input$sl_take, tryCatch({
+    do_take <- function() tryCatch({   # v1.5.0: shared by the zero-confirm "Take out" button and the legacy confirm dialog
       ss <- sel_slot(); req(!is.null(ss)); ks <- as.character(ss$slots %||% ss$slot); removed <- slots_take(paste(ss$rack, ss$box, ks, sep = "|"))
       grp <- ifelse(nzchar(removed[["Item ID"]]), removed[["Item ID"]], paste0("name:", removed$Material)); ids <- character(); lastname <- ""
       for (g in unique(grp)) {
@@ -1034,7 +691,8 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       slot_ops(list(id = tail(ids, 1), ids = ids, added = NULL, removed = removed))
       sync_items(removed[["Item ID"]], verified = TRUE)
       pre_sel(NULL); removeModal(); tick(tick() + 1L); toast(if (length(ids) == 1L && nrow(removed) == 1L) paste0("Logged: ", lastname, " taken out of ", ln2_slot_label(removed$Rack, removed$Box, removed$Slot)) else paste0("Logged: ", nrow(removed), " vials taken out"), ids)
-    }, error = function(e) showNotification(conditionMessage(e), type = "error")))
+    }, error = function(e) showNotification(conditionMessage(e), type = "error"))
+    observeEvent(input$sl_take, do_take())
     observeEvent(input$sl_rack, { r <- input$sl_rack %||% ""; if (nzchar(r)) updateSelectizeInput(session, "sl_box", choices = box_choices(r), selected = if ((input$sl_box %||% "") %in% box_choices(r)) input$sl_box else box_choices(r)[1]) }, ignoreInit = TRUE)
     observeEvent(input$sl_save, tryCatch({
       ss <- sel_slot(); req(!is.null(ss)); m <- trimws(input$sl_material %||% ""); if (!nzchar(m)) stop("Enter the material name.")
@@ -1305,19 +963,3 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
   })
 }
 
-# When something is put in, open take-outs of the same item (oldest first) that it covers are closed.
-ln2_close_returns <- function(store, tank, it, qty, return_id) {
-  led <- stock_ledger_normalize(get_sheet(store, "Usage"))
-  if (!".row_id" %in% names(led)) led$.row_id <- seq_len(nrow(led))
-  key <- if (nzchar(it$id)) it$id else it$name
-  same <- if (nzchar(it$id)) trimws(led[["Item ID"]]) == it$id else tolower(trimws(led[["Item Name"]])) == tolower(it$name)
-  st <- ln2_status(led)
-  cand <- which(same & st == "Out now" & trimws(led[["Source ID"]]) == tank)
-  if (!length(cand)) return(invisible(0L))
-  cand <- cand[order(paste(led[["Usage Date"]][cand], led[["Entry Time"]][cand]))]
-  left <- qty; n <- 0L
-  for (i in cand) { need <- abs(stock_num(led[["Quantity"]][i])); if (is.na(need) || need > left + 1e-9) next
-    led[["Return ID"]][i] <- return_id; led[["Return Date"]][i] <- format(Sys.Date(), "%Y-%m-%d"); left <- left - need; n <- n + 1L }
-  if (n) set_sheet(store, "Usage", led)
-  invisible(n)
-}

@@ -96,7 +96,7 @@ physical_count_module_server <- function(id, store, definitions) {
 
     # ---- Phase 3: weekly smart micro-count -----------------------------------------------------------------------
     micro_tick <- reactiveVal(0L)
-    micro_can <- function() has_permission(store, "Perform Physical Count") || has_permission(store, "Manage Inventory")
+    micro_can <- function() policy_allows(store, "inventory.count") || policy_allows(store, "inventory.edit")
     micro_rows <- reactive({
       req(store$page_ready("physical_count")); micro_tick(); ensure_all_data_loaded(store)
       micro_count_candidates(store, active_asset_definitions(store, definitions, physical_count_only = TRUE), n = 8L)
@@ -117,9 +117,20 @@ physical_count_module_server <- function(id, store, definitions) {
             tags$button(type = "button", class = "btn btn-sm btn-light", title = "Old sample of unclear origin: grey it out and stop asking", onclick = send("mc_legacy", i), "Legacy")))
       }))
     })
-    micro_act <- function(fn, msg) tryCatch({ if (!micro_can()) stop("You do not have permission to count."); fn(); micro_tick(micro_tick() + 1L); showNotification(msg, type = "message", duration = 4) }, error = function(e) showNotification(conditionMessage(e), type = "error"))
-    observeEvent(input$mc_ok, { x <- input$mc_ok; micro_act(function() { inventory_count_confirm(store, x$sheet, x$id, NULL, stock_user(store)); safe_append_audit_log(store, "Micro-count OK", x$sheet, x$id) }, "\u2713 Verified.") })
-    observeEvent(input$mc_fix, { x <- input$mc_fix; micro_act(function() { r <- inventory_count_confirm(store, x$sheet, x$id, x$qty, stock_user(store), "micro-count correction"); safe_append_audit_log(store, "Micro-count correction", x$sheet, x$id, field = "Stock Quantity", old_value = stock_fmt(r$old), new_value = stock_fmt(r$new)) }, "Quantity corrected and verified.") })
+    micro_undo <- reactiveVal(NULL)
+    # v1.5.0: no confirmation dialog; a 5 second toast offers Undo (restores the quantity / verified date cells that were touched).
+    micro_act <- function(fn, msg, snap = NULL) tryCatch({
+      if (!micro_can()) stop("You do not have permission to count.")
+      micro_undo(snap); fn(); micro_tick(micro_tick() + 1L)
+      showNotification(tagList(msg, if (!is.null(snap)) actionLink(session$ns("mc_undo"), "Undo", style = "margin-left:10px;font-weight:700")), type = "message", duration = 5, id = session$ns("mc_toast"))
+    }, error = function(e) showNotification(conditionMessage(e), type = "error"))
+    observeEvent(input$mc_undo, tryCatch({
+      q <- micro_undo(); if (is.null(q)) stop("Nothing to undo."); if (as.numeric(difftime(Sys.time(), q$t, units = "secs")) > 12) stop("Too late to undo.")
+      inventory_verify_restore(store, q$sheet, q$id, q); micro_undo(NULL); safe_append_audit_log(store, "Micro-count undone", q$sheet, q$id)
+      removeNotification(session$ns("mc_toast")); micro_tick(micro_tick() + 1L); showNotification("Undone.", type = "message", duration = 3)
+    }, error = function(e) showNotification(conditionMessage(e), type = "error")))
+    observeEvent(input$mc_ok, { x <- input$mc_ok; snap <- tryCatch(inventory_verify_snapshot(store, x$sheet, x$id), error = function(e) NULL); micro_act(function() { inventory_count_confirm(store, x$sheet, x$id, NULL, stock_user(store)); safe_append_audit_log(store, "Micro-count OK", x$sheet, x$id) }, "\u2713 Verified.", snap) })
+    observeEvent(input$mc_fix, { x <- input$mc_fix; snap <- tryCatch(inventory_verify_snapshot(store, x$sheet, x$id), error = function(e) NULL); micro_act(function() { r <- inventory_count_confirm(store, x$sheet, x$id, x$qty, stock_user(store), "micro-count correction"); safe_append_audit_log(store, "Micro-count correction", x$sheet, x$id, field = "Stock Quantity", old_value = stock_fmt(r$old), new_value = stock_fmt(r$new)) }, "Quantity corrected and verified.", snap) })
     observeEvent(input$mc_legacy, { x <- input$mc_legacy; micro_act(function() { inventory_set_legacy(store, x$sheet, x$id, TRUE); safe_append_audit_log(store, "Marked Legacy / Unverified", x$sheet, x$id) }, "Marked Legacy / Unverified. It will not be asked again.") })
 
     output$category_selector <- renderUI({
@@ -156,7 +167,7 @@ physical_count_module_server <- function(id, store, definitions) {
     output$download_template <- downloadHandler(
       filename = function() paste0("Physical_Count_", input$category, "_", Sys.Date(), ".xlsx"),
       content = function(file) {
-        req(has_permission(store, "Perform Physical Count"))
+        req(policy_allows(store, "inventory.count"))
         df <- strip_internal_columns(category_df())
         stock <- count_stock_col(df)
         df$`Current Quantity` <- if (!is.null(stock)) as.character(df[[stock]]) else ""
@@ -174,7 +185,7 @@ physical_count_module_server <- function(id, store, definitions) {
     output$download_blank <- downloadHandler(
       filename = function() paste0("Blank_Inventory_Template_", input$category, ".xlsx"),
       content = function(file) {
-        req(has_permission(store, "Perform Physical Count"))
+        req(policy_allows(store, "inventory.count"))
         df <- strip_internal_columns(category_df())
         blank <- df[0, , drop = FALSE]
         blank$`Counted Quantity` <- character()
@@ -277,7 +288,7 @@ physical_count_module_server <- function(id, store, definitions) {
     }, server = FALSE)
 
     observeEvent(input$apply, {
-      if (!has_permission(store, "Perform Physical Count")) return(showNotification("You do not have permission to apply physical counts.", type = "error"))
+      if (!policy_allows(store, "inventory.count")) return(showNotification("You do not have permission to apply physical counts.", type = "error"))
       x <- validated()
       req(!is.null(x), identical(x$category, input$category), any(!is.na(x$indices)))
       showModal(modalDialog(

@@ -80,7 +80,7 @@ pc_directory_stage_file <- function(d,path){
   invisible(path)
 }
 pc_directory_write <- function(store,d,ids,action,signature){
-  if(!has_permission(store,'Manage Inventory'))stop('You have view-only computer access.')
+  if(!policy_allows(store, "inventory.edit"))stop('You have view-only computer access.')
   path<-module_disk_path(store,'INV_PC');lock<-paste0(path,'.saving')
   if(!dir.create(lock,showWarnings=FALSE))stop('Another computer save is in progress. Refresh and retry.')
   on.exit(unlink(lock,recursive=TRUE),add=TRUE);assert_module_current(store,'INV_PC')
@@ -121,7 +121,7 @@ pc_directory_callback <- function(d,columns,store,ns,selected=character()){
   original<-stats::setNames(lapply(seq_len(nrow(d)),function(i)as.list(d[i,,drop=FALSE])),as.character(d[['Item ID']]))
   configs<-lapply(intersect(c('Form Factor','Class','Assigned User','Location','PC Status','Operating System'),columns),function(column){v<-pc_directory_choices(store,column);list(column=column,index=match(column,columns)-1L,options=lapply(seq_along(v),function(i)list(value=unname(v[i]),label=names(v)[i])))})
   json<-function(x)jsonlite::toJSON(x,auto_unbox=TRUE)
-  htmlwidgets::JS(paste0('var pcOriginals=',json(original),',pcConfigs=',json(configs),',pcColumns=',jsonlite::toJSON(columns,auto_unbox=FALSE),',pcIdIndex=',id_index,',pcChosen=new Set(',jsonlite::toJSON(selected,auto_unbox=FALSE),'),pcTableId=',json(ns('table')),',pcCanEdit=',if(has_permission(store,'Manage Inventory'))'true'else'false',';',
+  htmlwidgets::JS(paste0('var pcOriginals=',json(original),',pcConfigs=',json(configs),',pcColumns=',jsonlite::toJSON(columns,auto_unbox=FALSE),',pcIdIndex=',id_index,',pcChosen=new Set(',jsonlite::toJSON(selected,auto_unbox=FALSE),'),pcTableId=',json(ns('table')),',pcCanEdit=',if(policy_allows(store, "inventory.edit"))'true'else'false',';',
     'function pcDirectoryDraw(){table.rows({page:"current"}).every(function(){var ri=this.index(),row=this.data(),id=String(row[pcIdIndex]);$(table.cell(ri,0).node()).empty().append($("<input>").attr({type:"checkbox","aria-label":"Select "+id}).addClass("pc-directory-select").prop("checked",pcChosen.has(id)).data("id",id));});}',
     'window.gulabPCSelections=window.gulabPCSelections||{};window.gulabPCSelections[pcTableId]=function(ids){pcChosen=new Set(Array.isArray(ids)?ids:[ids]);pcDirectoryDraw();};if(!window.gulabPCSelectionHandler){Shiny.addCustomMessageHandler("gulab.pcDirectorySelect",function(m){var f=window.gulabPCSelections[m.id];if(f)f(m.ids);});window.gulabPCSelectionHandler=true;}',
     'table.off(".pcDirectory");table.on("draw.pcDirectory",pcDirectoryDraw);table.on("click.pcDirectory mousedown.pcDirectory dblclick.pcDirectory","input.pc-directory-select",function(e){e.stopPropagation();});table.on("change.pcDirectory","input.pc-directory-select",function(){var id=String($(this).data("id"));if(this.checked)pcChosen.add(id);else pcChosen.delete(id);Shiny.setInputValue(',json(ns('pc_selected')),',{ids:Array.from(pcChosen),nonce:Date.now()},{priority:"event"});});',
@@ -130,7 +130,7 @@ pc_directory_callback <- function(d,columns,store,ns,selected=character()){
 }
 pc_directory_server <- function(id,store,definition,active=function()TRUE){shiny::moduleServer(id,function(input,output,session){
   ns<-session$ns;selected<-shiny::reactiveVal(character());refresh<-shiny::reactiveVal(0L);editing<-shiny::reactiveVal(NULL);deleting<-shiny::reactiveVal(NULL)
-  authorized<-function(){if(!has_permission(store,'Manage Inventory'))stop('You have view-only computer access.')}
+  authorized<-function(){if(!policy_allows(store, "inventory.edit"))stop('You have view-only computer access.')}
   fail<-function(e)shiny::showNotification(pc_bulk_error_message(e),type='error',duration=9)
   source<-shiny::reactive({shiny::req(isTRUE(active()));refresh();pc_directory_data(store)})
   filtered<-shiny::reactive({d<-source();q<-trimws(input$search %||% '');if(nzchar(q))d<-d[inventory_search_mask(d,q),,drop=FALSE];location<-input$location_filter %||% '__ALL__';status<-input$pc_status_filter %||% '__ALL__';if(location!='__ALL__')d<-d[as.character(d$Location)==location,,drop=FALSE];if(status!='__ALL__')d<-d[as.character(d[['PC Status']])==status,,drop=FALSE];d})

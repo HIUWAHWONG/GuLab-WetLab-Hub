@@ -560,7 +560,7 @@ inventory_unit_normalize <- function(store,value,old_value="") {
   code
 }
 inventory_unit_callback <- function(source,display,store,ns) {
-  if(!has_permission(store,"Manage Inventory"))return(htmlwidgets::JS(""))
+  if(!policy_allows(store, "inventory.edit"))return(htmlwidgets::JS(""))
   unit<-inventory_unit_column(display);id_col<-find_col(display,c("^Item ID$"))
   if(is.null(unit)||is.null(id_col))return(htmlwidgets::JS(""))
   index<-match(unit,names(display))-1L;id_index<-match(id_col,names(display))-1L

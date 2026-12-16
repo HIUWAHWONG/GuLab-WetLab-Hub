@@ -98,7 +98,7 @@ namelib_ui <- function(id) {
 namelib_server <- function(id, store) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns; tick <- reactiveVal(0L)
-    can <- function() has_permission(store, "Manage Workspace")
+    can <- function() policy_allows(store, "workspace.manage")
     lib <- reactive({ tick(); nl_library() })
     pend <- reactive({ tick(); p <- nl_pending(); p[p$Status == "Pending", , drop = FALSE] })
     output$lib <- renderDT({

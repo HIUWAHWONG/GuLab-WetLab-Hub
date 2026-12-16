@@ -6,7 +6,7 @@ work <- file.path(tempdir(), "phase4_data"); unlink(work, recursive = TRUE); dir
 Sys.setenv(GULAB_DATA_ROOT = work, GULAB_APP_ROOT = getwd()); APP_ROOT <- getwd(); DATA_ROOT <- work
 passed <- 0L
 check <- function(name, expr) { ok <- tryCatch(isTRUE(expr), error = function(e) { message("  error: ", conditionMessage(e)); FALSE }); if (!ok) stop("FAILED: ", name, call. = FALSE); passed <<- passed + 1L; message("PASS: ", name) }
-e <- globalenv(); for (n in c("data_store.R", "ui_helpers.R", "phase3.R", "phase4.R")) sys.source(file.path("R", n), e)
+e <- globalenv(); for (n in c("site_config.R", "data_store.R", "ui_helpers.R", "auth_policy.R","spatial_service.R","comp_grid.R","phase3.R", "phase4.R")) sys.source(file.path("R", n), e)
 
 # ---- role split ---------------------------------------------------------------------------------------------------------
 mk <- function(role, perms = list()) list(authorized = TRUE, role = role, permissions = perms)
@@ -43,11 +43,13 @@ check("antibody row: merged location + key specs + -1 allowed", { a <- r[r$Categ
 check("cell line rows are never -1-able", !any(r$.can_take[r$Category == "Cell Lines"]))
 
 # ---- design tokens / wiring -------------------------------------------------------------------------------------------------------------
-tok <- readLines("www/00-design-tokens.css", warn = FALSE); tt <- paste(tok, collapse = "\n")
+tok <- readLines("www/gulab-core.css", warn = FALSE, encoding = "UTF-8"); tt <- paste(tok, collapse = "\n")
 check("design tokens define the agreed palette, 34px/6px/13px controls and 38px rows", all(vapply(c("#F8FAFC", "#FFFFFF", "#E2E8F0", "#0F172A", "#64748B", "#2563EB", "#1D4ED8", "--gl-ctl-h: 34px", "--gl-radius: 6px", "--gl-font: 13px", "--gl-row-h: 38px"), grepl, TRUE, x = tt, fixed = TRUE)))
 check("soft status colours: red / amber / green", all(vapply(c("--gl-red-bg", "--gl-amber-bg", "--gl-green-bg"), grepl, TRUE, x = tt, fixed = TRUE)))
 app <- paste(readLines("app.R", warn = FALSE, encoding = "UTF-8"), collapse = "\n")
-check("the token sheet is the first stylesheet; phase4.css is last", regexpr("00-design-tokens.css", app, fixed = TRUE) < regexpr("computers-ui.css", app, fixed = TRUE) && regexpr("phase4.css", app, fixed = TRUE) > regexpr("phase3.css", app, fixed = TRUE))
+core_txt <- tt
+check("one stylesheet (gulab-core.css): tokens first, phase4 section after phase3, v1.5.0 minimalist layer last; no old css files left", { p <- function(x) regexpr(x, core_txt, fixed = TRUE)[1]
+  p("00-design-tokens.css (merged)") < p("computers-ui.css (merged)") && p("phase4.css (merged)") > p("phase3.css (merged)") && p("===== v1.5.0 minimalist layer") > p("phase4.css (merged)") && !length(setdiff(list.files("www", pattern = "[.]css$"), "gulab-core.css")) && grepl("gulab-core.css", app, fixed = TRUE) })
 check("single reactive bus: overview is recalculated on every write while the Dashboard is open, and LN2 bumps slots_rev", grepl("observeEvent(overview_dirty()", app, fixed = TRUE) && grepl("slots_rev", paste(readLines("R/module_ln2.R", warn = FALSE, encoding = "UTF-8"), collapse = "\n"), fixed = TRUE))
 check("no module draws its own big page title any more", !grepl("page_header\\(\"Dashboard\"", app))
 message("\nAll ", passed, " Phase 4 checks passed.")

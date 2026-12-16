@@ -1,6 +1,6 @@
 equipment_directory_ui <- function(id, store) {
     ns <- shiny::NS(id)
-    manage <- has_permission(store, "Manage Inventory")
+    manage <- policy_allows(store, "inventory.edit")
     shiny::div(class = "gulab-lab-equipment-page", page_header("Lab Equipment", "Lab assets and shared equipment resources"), shiny::tabsetPanel(id = ns("view"), shiny::tabPanel("Lab equipment", value = "lab", asset_module_ui(ns("lab"), list(title = "Lab equipment", sheet = "INV_Equipment", subtitle = "Equipment identity, responsibility and maintenance"), manage, can_add = inventory_can_add(store))), shiny::tabPanel("Freezer layouts", value = "layout", freezer_layout_ui(ns("layout"))), shiny::tabPanel("Shared and core equipment", value = "shared", shiny::div(class = "shared-directory-actions operational-actions", if (manage) 
         shiny::actionButton(ns("shared_edit"), "Edit", class = "btn-primary-soft", disabled = TRUE), shiny::actionButton(ns("shared_refresh"), "Refresh", class = "btn-light"), shiny::downloadButton(ns("export"), "Export CSV", class = "btn-secondary-soft"), shiny::span(class = "task-note", "Locally maintained directory. Select a row to edit.")), shiny::div(class = "asset-toolbar shared-directory-filters", shiny::selectInput(ns("source_type"), "Directory", c(`All resources` = "all", `Core facilities` = "Core", 
         `Shared equipment` = "Shared"), width = "100%"), shiny::uiOutput(ns("group_filter")), shiny::textInput(ns("search"), "Search", placeholder = "Equipment, manufacturer, location or usage", width = "100%")), shiny::div(class = "full-table-panel", DT::DTOutput(ns("table"))))))
@@ -55,7 +55,7 @@ equipment_directory_server <- function(id, store, active = function() TRUE) {
         shiny::observe({
             key <- selected()
             d <- directory()
-            session$sendCustomMessage("gulab.pcControls", list(controls = list(list(id = ns("shared_edit"), enabled = has_permission(store, "Manage Inventory") && !is.null(key) && sum(as.character(d[["Directory ID"]]) == key) == 1L, label = "Edit"))))
+            session$sendCustomMessage("gulab.pcControls", list(controls = list(list(id = ns("shared_edit"), enabled = policy_allows(store, "inventory.edit") && !is.null(key) && sum(as.character(d[["Directory ID"]]) == key) == 1L, label = "Edit"))))
         })
         shiny::observeEvent(input$shared_refresh, {
             tryCatch({
@@ -66,7 +66,7 @@ equipment_directory_server <- function(id, store, active = function() TRUE) {
         })
         shiny::observeEvent(input$shared_edit, {
             tryCatch({
-                if (!has_permission(store, "Manage Inventory")) 
+                if (!policy_allows(store, "inventory.edit")) 
                   stop("You have view-only equipment access.")
                 d <- directory()
                 i <- which(as.character(d[["Directory ID"]]) == selected())
@@ -79,7 +79,7 @@ equipment_directory_server <- function(id, store, active = function() TRUE) {
         })
         shiny::observeEvent(input$shared_save, {
             tryCatch({
-                if (!has_permission(store, "Manage Inventory")) 
+                if (!policy_allows(store, "inventory.edit")) 
                   stop("You have view-only equipment access.")
                 state <- editing()
                 if (is.null(state)) 
@@ -249,7 +249,7 @@ equipment_initialize_data <- function(data_root,app_root,backup_root) {
 
 # GuLab locally maintained shared equipment 1.3.0
 shared_equipment_write <- function(store, d, record_id, signature, copy_file = file.copy) {
-    if (!has_permission(store, "Manage Inventory")) 
+    if (!policy_allows(store, "inventory.edit")) 
         stop("You have view-only equipment access.")
     path <- module_disk_path(store, "REF_Shared_Equipment")
     lock <- paste0(path, ".saving")

@@ -171,7 +171,7 @@ asset_module_server <- function(id, store, definition, active = function() TRUE)
             if (!is.null(unit_col)) 
                 display[[unit_col]] <- inventory_unit_code(display[[unit_col]])
             display <- inventory_decorate_display(display, definition$sheet)
-            can_edit <- has_permission(store, "Manage Inventory")
+            can_edit <- policy_allows(store, "inventory.edit")
             locked <- c(inventory_inline_locked_columns(names(display)), inventory_unit_column(display), html_cols_phase3)
             editable <- FALSE
             if (isTRUE(can_edit)) {
@@ -201,7 +201,7 @@ asset_module_server <- function(id, store, definition, active = function() TRUE)
         open_label <- label_dialog_server(input, output, session, store)
         observeEvent(input$quick_take, {
             tryCatch({
-                if (!(has_permission(store, "View Inventory") || has_permission(store, "Manage Inventory"))) stop("You do not have access to inventory.")
+                if (!(policy_allows(store, "inventory.view") || policy_allows(store, "inventory.edit"))) stop("You do not have access to inventory.")
                 id <- as.character(input$quick_take$id %||% ""); if (!nzchar(id)) stop("Item not found.")
                 if (definition$sheet %in% cell_line_sheets) stop("Cell lines and PDXs are counted from the tank layout. Use View in Layout and Take out.")
                 res <- inventory_quick_take(store, definition$sheet, id, stock_user(store))
@@ -242,7 +242,7 @@ asset_module_server <- function(id, store, definition, active = function() TRUE)
             df <- filtered_df()
             if (length(idx) && idx <= nrow(df)) {
                 selected_id(df$.row_id[idx])
-                if (!has_permission(store, "Manage Inventory")) 
+                if (!policy_allows(store, "inventory.edit")) 
                   drawer_open(TRUE)
             }
         })
@@ -252,7 +252,7 @@ asset_module_server <- function(id, store, definition, active = function() TRUE)
             drawer_open(TRUE)
         })
         observeEvent(input$choice_change, {
-            if (!has_permission(store, "Manage Inventory")) 
+            if (!policy_allows(store, "inventory.edit")) 
                 return(showNotification("You have view-only inventory access.", type = "error"))
             event <- input$choice_change
             tryCatch({
@@ -288,7 +288,7 @@ asset_module_server <- function(id, store, definition, active = function() TRUE)
             })
         })
         observeEvent(input$unit_change, {
-            if (!has_permission(store, "Manage Inventory")) 
+            if (!policy_allows(store, "inventory.edit")) 
                 return(showNotification("You have view-only inventory access.", type = "error"))
             event <- input$unit_change
             tryCatch({
@@ -320,7 +320,7 @@ asset_module_server <- function(id, store, definition, active = function() TRUE)
             })
         })
         observeEvent(input$table_cell_edit, {
-            if (!has_permission(store, "Manage Inventory")) {
+            if (!policy_allows(store, "inventory.edit")) {
                 table_refresh(table_refresh() + 1)
                 return(showNotification("You have view-only inventory access.", type = "error"))
             }
@@ -402,12 +402,12 @@ asset_module_server <- function(id, store, definition, active = function() TRUE)
         output$drawer <- renderUI({
             if (!isTRUE(drawer_open()) || is.null(selected_record())) 
                 return(NULL)
-            div(class = "drawer-backdrop", div(class = "record-drawer", div(class = "drawer-header", div(span(class = "drawer-eyebrow", definition$title), h2("Record Details")), actionButton(ns("close_drawer"), "×", class = "drawer-close", title = "Close")), if (has_permission(store, "Manage Inventory")) 
+            div(class = "drawer-backdrop", div(class = "record-drawer", div(class = "drawer-header", div(span(class = "drawer-eyebrow", definition$title), h2("Record Details")), actionButton(ns("close_drawer"), "×", class = "drawer-close", title = "Close")), if (policy_allows(store, "inventory.edit")) 
                 div(class = "drawer-actions", actionButton(ns("edit"), "Edit", class = "btn-primary-soft"), if (inventory_can_add(store)) actionButton(ns("duplicate"), "Duplicate", class = "btn-secondary-soft"), if (identical(definition$sheet, "INV_Equipment")) actionButton(ns("af_open_d"), "Alarm form", class = "btn-secondary-soft"), actionButton(ns("archive"), "Archive / Delete", class = "btn-danger-soft")), div(class = "drawer-body", div(class = "drawer-tools", actionButton(ns("print_label"), "\U0001F5A8\uFE0F Print Label", class = "btn-light"), if (definition$sheet %in% cell_line_sheets) actionButton(ns("view_layout_d"), "\U0001F4CD View in Layout", class = "btn-light"), tags$a(class = "btn btn-light xook-link", href = "https://xook.uk", target = "_blank", rel = "noopener noreferrer", title = "Open the xook.uk lab calculators", "\u29C9 Calculators")), if (identical(definition$sheet, "INV_Equipment")) { k <- af_find_key(selected_record()); z <- af_all()[[k]]; div(class = "af-drawer-line", span(class = "af-k", "Alarm system"), if (!is.null(z) && !isFALSE(z$alarmed)) span(class = "af-v", paste("Yes -", af_status(af_get(k)))) else span(class = "af-v is-none", "No")) }, if (identical(definition$sheet, cell_line_sheet)) cell_line_stock_ui(selected_record()), record_detail_ui(prioritize_inventory_columns(selected_record()), paste(definition$title, "details")))))
         })
         observeEvent(input$close_drawer, drawer_open(FALSE))
         show_editor <- function(mode = c("add", "edit", "duplicate")) {
-            if (!has_permission(store, "Manage Inventory")) 
+            if (!policy_allows(store, "inventory.edit")) 
                 return(showNotification("You have view-only inventory access.", type = "error"))
             mode <- match.arg(mode)
             if (mode %in% c("add", "duplicate") && !inventory_can_add(store)) 
@@ -449,7 +449,7 @@ asset_module_server <- function(id, store, definition, active = function() TRUE)
             row_form_ui(ns, df[, setdiff(names(df), c("Category", if (identical(definition$sheet, "INV_Equipment")) c("Stock Quantity", "Unit", "Expiration Date", "Received Date") else character())), drop = FALSE], values, locked_columns = "Item ID", locked_last = inventory_is_cell_pdx_table(df), core_count = 6L, select_choices = phase3_form_choices(field_choices_for_columns(store, names(df), include_location_codes = TRUE)))
         })
         observeEvent(input$save_record, {
-            if (!has_permission(store, "Manage Inventory")) 
+            if (!policy_allows(store, "inventory.edit")) 
                 return(showNotification("You do not have permission to change inventory.", type = "error"))
             if (edit_mode() %in% c("add", "duplicate") && !inventory_can_add(store)) 
                 return(showNotification(inventory_add_denied_msg, type = "error", duration = 8))
@@ -550,7 +550,7 @@ asset_module_server <- function(id, store, definition, active = function() TRUE)
             })
         })
         observeEvent(input$archive, {
-            if (!has_permission(store, "Manage Inventory")) 
+            if (!policy_allows(store, "inventory.edit")) 
                 return(showNotification("You do not have permission to change inventory.", type = "error"))
             current <- selected_record()
             if (is.null(current) || nrow(current) == 0) {
@@ -560,7 +560,7 @@ asset_module_server <- function(id, store, definition, active = function() TRUE)
             showModal(modalDialog(title = "Archive or delete record", p("This removes the selected row from the active inventory file. The day's first change backup protects the previous file."), footer = tagList(modalButton("Cancel"), actionButton(ns("confirm_delete"), "Delete record", class = "btn-danger"))))
         })
         observeEvent(input$confirm_delete, {
-            if (!has_permission(store, "Manage Inventory")) 
+            if (!policy_allows(store, "inventory.edit")) 
                 return(showNotification("You do not have permission to change inventory.", type = "error"))
             full_df <- get_sheet(store, definition$sheet)
             rid <- selected_id()
@@ -595,7 +595,7 @@ asset_module_server <- function(id, store, definition, active = function() TRUE)
 # Double-click a cell in any column whose values come from a Settings list (status, category, location, supplier, user ...):
 # managers and administrators get a dropdown instead of a free-text box. Everyone else is unchanged.
 gulab_choice_callback <- function(display, source, store, ns) {
-  if (!has_permission(store, "Manage Inventory")) return("")
+  if (!policy_allows(store, "inventory.edit")) return("")
   id_col <- find_col(display, c("^Item ID$")); if (is.null(id_col)) return("")
   skip <- c(inventory_inline_locked_columns(names(display)), inventory_unit_column(display))
   cols <- setdiff(names(display), skip)

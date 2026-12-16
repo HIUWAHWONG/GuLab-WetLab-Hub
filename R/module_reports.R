@@ -61,7 +61,7 @@ reports_module_server <- function(id, store, definitions) {
     })
 
     output$open_req <- renderDT({
-      req(store$page_ready("reports"),has_permission(store,"View Requisitions"))
+      req(store$page_ready("reports"),policy_allows(store, "purchase.view"))
       datatable(
         requisition_display(ensure_requisition_columns(open_requisitions(get_sheet(store, "Requisitions"))), store),
         rownames = FALSE,
@@ -71,7 +71,7 @@ reports_module_server <- function(id, store, definitions) {
     })
 
     funding_summary_data <- reactive({
-      req(store$page_ready("reports"),has_permission(store,"View Funding Projects"))
+      req(store$page_ready("reports"),policy_allows(store, "funding.view"))
       funding_source_summary(get_sheet(store, "Requisitions"))
     })
 

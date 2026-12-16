@@ -7,44 +7,8 @@ requisition_priorities <- c("Low","Medium","High")
 requisition_statuses <- c("Requested","Needs Info","Open","Pending","Approved","PO(s) Created","PO(s) Dispatched","Partially Dispatched","Partially Received","Received","PO(s) Partially Completed","PO(s) Completed","Canceled","Denied","Merged")
 # ERP is the source of truth: a status the app does not know yet is added to the list (and remembered), never rejected.
 requisition_statuses_base <- requisition_statuses
-gulab_erp_extra_file <- function() file.path(if (exists("DATA_ROOT")) DATA_ROOT else "data", "system", "erp_extra_statuses.txt")
-gulab_load_erp_statuses <- function() {
-  f <- gulab_erp_extra_file()
-  extra <- if (file.exists(f)) trimws(readLines(f, warn = FALSE, encoding = "UTF-8")) else character()
-  extra <- extra[nzchar(extra)]
-  requisition_statuses <<- unique(c(requisition_statuses_base, extra))
-  invisible(requisition_statuses)
-}
-gulab_register_erp_status <- function(status) {
-  status <- trimws(as.character(status)[1L])
-  if (is.na(status) || !nzchar(status)) return(invisible(FALSE))
-  gulab_load_erp_statuses()
-  if (status %in% requisition_statuses) return(invisible(FALSE))
-  f <- gulab_erp_extra_file()
-  try({ dir.create(dirname(f), recursive = TRUE, showWarnings = FALSE); cat(status, "\n", file = f, sep = "", append = TRUE) }, silent = TRUE)
-  requisition_statuses <<- unique(c(requisition_statuses, status))
-  invisible(TRUE)
-}
 gulab_load_erp_statuses()
 
-# v1.4.20: "Open" is an ERP status. A request made in the Hub and not yet in ERP is now "Requested".
-# One-time rename: Open rows with no ERP requisition number were Hub requests.
-requisition_status_migrate <- function(data_root, backup_root) {
-  path <- file.path(data_root, "workflow", "Requisitions.xlsx")
-  if (!file.exists(path)) return(invisible(0L))
-  df <- tryCatch(read_first_sheet(path), error = function(e) NULL)
-  if (is.null(df) || !is.data.frame(df) || !"Status" %in% names(df)) return(invisible(0L))
-  txt <- function(n) if (n %in% names(df)) { v <- trimws(as.character(df[[n]])); v[is.na(v)] <- ""; v } else rep("", nrow(df))
-  hit <- which(txt("Status") == "Open" & !nzchar(txt("ERP Requisition ID")) & !nzchar(txt("ERP Requisition")))
-  if (!length(hit)) return(invisible(0L))
-  stamp <- format(Sys.time(), "%Y%m%d_%H%M%S")
-  dir.create(file.path(backup_root, "status_requested", stamp), recursive = TRUE, showWarnings = FALSE)
-  file.copy(path, file.path(backup_root, "status_requested", stamp, basename(path)), overwrite = TRUE)
-  df <- strip_internal_columns(df)
-  df[["Status"]][hit] <- "Requested"
-  write_module_file(df, path, "Requisitions")
-  invisible(length(hit))
-}
 requisition_channels <- c("Buyer to determine", "COH Item Master", "Preferred Hosted Catalog",
   "Web Catalog / Punchout", "Special Request")
 requisition_channel_choices <- stats::setNames(requisition_channels, c("Not sure - buyer to decide",
@@ -68,232 +32,9 @@ requisition_tracking_columns <- c("Linked Orders","Lead Time Days","Lead Time Ba
   "Original Item Description", "Original Supplier Item", "Original Quantity", "Original Requester", "Original Request Date",
   "Split From ID", "Merged Group", "Stocked Flag", "Stock Table", "Stock Item ID")
 
-requisition_text <- function(x, default = "") {
-  if (is.null(x) || !length(x) || is.na(x[1])) return(default)
-  trimws(as.character(x[1]))
-}
-requisition_value <- function(row, name) {
-  if (is.null(row) || !is.data.frame(row) || !nrow(row) || !name %in% names(row)) return("")
-  requisition_text(row[[name]])
-}
-requisition_legacy_reference_columns <- function(columns) {
-  key <- tolower(gsub("[^[:alnum:]]", "", columns))
-  columns[key %in% c("po", "ponumber", "ponumbers", "pono", "poid", "purchaseorder", "purchaseorderid",
-    "purchaseordernumber", "purchaseordernumbers", "poreference", "poline", "polinenumber", "polineid", "erpreference")]
-}
-requisition_archive_po <- function(df, stamp = format(Sys.time(), "%Y-%m-%d %H:%M:%S")) {
-  if (!is.data.frame(df)) stop("Requisitions data must be a data frame.")
-  columns <- requisition_legacy_reference_columns(names(df))
-  if (!length(columns)) return(df)
-  if (!"Status History" %in% names(df)) df[["Status History"]] <- rep("", nrow(df))
-  for (i in seq_len(nrow(df))) {
-    entries <- vapply(columns, function(nm) {
-      raw <- as.character(df[[nm]][i])
-      if (is.na(raw) || !nzchar(trimws(raw))) "" else paste0(nm, ": ", raw)
-    }, character(1))
-    entries <- entries[nzchar(entries)]
-    if (!length(entries)) next
-    # Archive the complete mixed ERP Reference rather than guessing which ID
-    # is a PO or an ERP requisition. Preserve original text and leading zeros.
-    entry <- paste(c(paste(stamp, "System", "Archived legacy purchase references", sep = " | "), entries), collapse = "\n")
-    old <- as.character(df[["Status History"]][i])
-    df[["Status History"]][i] <- if (is.na(old) || !nzchar(old)) entry else paste0(old, "\n", entry)
-  }
-  df[, !names(df) %in% columns, drop = FALSE]
-}
-requisition_num <- function(x) suppressWarnings(as.numeric(gsub("[^0-9.-]", "", requisition_text(x))))
-requisition_date <- function(x) {
-  value <- requisition_text(x)
-  if(!nzchar(value)) return("")
-  if(exists("funding_parse_dates",mode="function")) {
-    parsed <- funding_parse_dates(value)[1L]
-    if(!is.na(parsed)) return(as.character(parsed))
-  } else for(fmt in c("%Y-%m-%d","%m/%d/%Y","%Y%m%d")) {
-    parsed <- suppressWarnings(as.Date(value,format=fmt))
-    if(!is.na(parsed)) return(as.character(parsed))
-  }
-  stop("Choose a valid date, for example 2026-10-29.")
-}
-ensure_requisition_columns <- function(df) {
-  if (!is.data.frame(df)) stop("Requisitions data must be a data frame.")
-  df <- requisition_archive_po(df)
-  if (!"Funding Source" %in% names(df) && "FundingSource" %in% names(df)) df[["Funding Source"]] <- df[["FundingSource"]]
-  base <- c("Record ID", "Requisition Name / Internal P_ID", "Request Date", "Order Date", "Received Date",
-    "Status", "Batch", "Requester", "Requisition Originator", "Request Type", "Item Link", "Priority",
-    "Header Comments", "Funding Source", "Item Description", "Supplier / Vendor", "Supplier Location",
-    "Supplier Item #", "Manufacturer", "Manufacturer Item #", "UNSPSC Category", "Quantity",
-    "Unit of Measure (UOM)", "Price Per UOM", "Notes")
-  for (nm in unique(c(base, requisition_tracking_columns))) if (!nm %in% names(df)) df[[nm]] <- rep("", nrow(df))
-  if (!".row_id" %in% names(df)) df$.row_id <- seq_len(nrow(df))
-  df <- requisition_snapshot_backfill(df)
-  df
-}
-requisition_is_admin <- function(store) has_permission(store, "Manage Requisitions")
-requisition_can_delete <- function(store) has_permission(store, "Manage Requisitions") && has_permission(store, "Manage Users")  # gulab_req_delete: Super Admin only
-requisition_actor <- function(store) normalize_login_name(store$access_profile()$username)
-requisition_is_owner <- function(row, store) {
-  if (is.null(row)) return(FALSE)
-  actor <- requisition_actor(store)
-  nzchar(actor) && actor %in% normalize_login_name(c(requisition_value(row, "Requester"), requisition_value(row, "Created By")))
-}
-requisition_people_directory <- function(store) {
-  known <- site_cfg("known_users",data.frame(id=character(),label=character(),stringsAsFactors=FALSE))
-  empty <- known
-  if (is.null(store)) return(empty)
-  users <- tryCatch(get_sheet(store, "User_Access"), error = function(e) NULL)
-  if (!is.null(users) && all(c("User ID", "User Name") %in% names(users))) {
-    id <- as.character(users[["User ID"]]); name <- as.character(users[["User Name"]])
-    id[is.na(id)] <- ""; name[is.na(name)] <- ""
-    id <- normalize_login_name(id); name <- trimws(name)
-    labels <- ifelse(nzchar(name) & tolower(name) != id, paste0(name, " (", id, ")"), id)
-    keep <- nzchar(id) & !duplicated(id)
-    empty <- data.frame(id = id[keep], label = labels[keep], stringsAsFactors = FALSE)
-  }
-  profile <- store$access_profile()
-  actor <- normalize_login_name(profile$username)
-  if (nzchar(actor) && !actor %in% empty$id) {
-    name <- requisition_text(profile$display_name, actor)
-    empty <- rbind(empty, data.frame(id = actor,
-      label = if (tolower(name) == actor) actor else paste0(name, " (", actor, ")")))
-  }
-  missing <- !known$id %in% empty$id
-  empty <- rbind(empty,known[missing,,drop=FALSE])
-  empty
-}
-requisition_person_labels <- function(values, store = NULL) {
-  values <- as.character(values); values[is.na(values)] <- ""
-  people <- requisition_people_directory(store)
-  index <- match(normalize_login_name(values), people$id)
-  known <- !is.na(index) & nzchar(trimws(values))
-  values[known] <- people$label[index[known]]
-  values
-}
-requisition_person_input <- function(id, label, value = "", store = NULL, optional = FALSE) {
-  people <- requisition_people_directory(store)
-  value <- requisition_text(value)
-  index <- match(normalize_login_name(value), people$id)
-  if (nzchar(value) && !is.na(index)) {
-    # Keep existing account spelling in the stored value until explicitly changed.
-    people$id[index] <- value
-  } else if (nzchar(value)) people <- rbind(people, data.frame(id = value, label = value))
-  choices <- stats::setNames(people$id, people$label)
-  choices <- c(stats::setNames("", if (optional) "Not yet recorded" else "Select end user"), choices)
-  selectizeInput(id, label, choices = choices, selected = value, width = "100%",
-    options = list(create = TRUE, persist = FALSE, placeholder = "Select a person or enter a COH login"))
-}
 
 requisition_queue_views <- c("My requests","Orders handled by me","Project needs review","Legacy records","Unfulfilled requisitions","My unfulfilled requisitions","Delivery follow-up","Missing expected delivery")
-# One status per line, several can be ticked together (empty = all requests).
-requisition_queue_choices <- function() list(Status = as.list(requisition_statuses), View = as.list(requisition_queue_views))
-requisition_queue_input <- function(id, selected = NULL) selectizeInput(id, NULL, choices = requisition_queue_choices(), selected = selected, multiple = TRUE, width = "100%",
-  options = list(placeholder = "All requests", plugins = list("remove_button"), closeAfterSelect = FALSE))
-# ---- Request <-> order links -------------------------------------------------------------
-requisition_link_split <- function(x) {
-  x <- unlist(strsplit(paste(as.character(x), collapse = ";"), "[;,\n]+"))
-  x <- trimws(x); unique(x[nzchar(x)])
-}
-requisition_order_key <- function(df) {
-  id <- trimws(as.character(df[["ERP Requisition ID"]])); id[is.na(id)] <- ""
-  bu <- trimws(as.character(df[["ERP Business Unit"]])); bu[is.na(bu)] <- ""
-  ifelse(nzchar(id), paste0(ifelse(nzchar(bu), paste0(bu, "/"), ""), id), "")
-}
-# Orders a request can be merged into: one entry per ERP requisition, described by project, items and status.
-requisition_order_choices <- function(df, exclude_record = "") {
-  if (!nrow(df)) return(character())
-  key <- requisition_order_key(df)
-  keep <- nzchar(key) & as.character(df[["Record ID"]]) != exclude_record & !as.character(df$Status) %in% c("Requested", "Merged")
-  if (!any(keep)) return(character())
-  d <- df[keep, , drop = FALSE]; k <- key[keep]
-  proj <- requisition_project_info(d)$Project
-  out <- vapply(unique(k), function(one) {
-    i <- which(k == one)
-    items <- unique(trimws(as.character(d[["Item Description"]][i]))); items <- items[nzchar(items)]
-    p <- unique(proj[i]); p <- p[nzchar(p)]
-    txt <- paste0(one, if (length(p)) paste0(" | Project ", paste(p, collapse = ", ")) else "", " | ", as.character(d$Status[i[1]]),
-      " | ", length(i), if (length(i) == 1L) " line" else " lines",
-      if (length(items)) paste0(": ", substr(paste(items, collapse = "; "), 1, 70)) else "")
-    txt
-  }, character(1))
-  stats::setNames(names(out), unname(out))[order(names(out), decreasing = TRUE)]
-}
-requisition_linked_requests <- function(df, row) {
-  key <- requisition_order_key(row)[1]
-  if (!nzchar(key) || !"Linked Orders" %in% names(df)) return(df[0, , drop = FALSE])
-  hit <- vapply(as.character(df[["Linked Orders"]]), function(x) key %in% requisition_link_split(x), logical(1))
-  df[hit & !is.na(hit), , drop = FALSE]
-}
-# Tooltip text for the "!" flag on the Status cell (reason for Canceled / Denied, target orders for Merged).
-requisition_status_tips <- function(df) {
-  if (!nrow(df)) return(list())
-  st <- as.character(df$Status); st[is.na(st)] <- ""
-  note <- as.character(df[["Status Note"]]); note[is.na(note)] <- ""
-  lk <- if ("Linked Orders" %in% names(df)) as.character(df[["Linked Orders"]]) else rep("", nrow(df)); lk[is.na(lk)] <- ""
-  tip <- ifelse(st %in% c("Canceled", "Denied"), paste0(st, ": ", ifelse(nzchar(trimws(note)), trimws(note), "no reason recorded")),
-    ifelse(st == "Needs Info", paste0("Needs Info: ", ifelse(nzchar(trimws(note)), trimws(note), "the buyer asked for more information")),
-    ifelse(st == "Merged", paste0("Merged into ", ifelse(nzchar(lk), lk, "(no order linked)"), ifelse(nzchar(trimws(note)), paste0(" - ", trimws(note)), "")), "")))
-  id <- as.character(df[["Record ID"]])
-  keep <- nzchar(tip) & nzchar(id)
-  as.list(stats::setNames(tip[keep], id[keep]))
-}
-requisition_status_flag_callback <- function(df, display) {
-  sc <- match("Status", names(display)); ic <- match("Record ID", names(display))
-  if (is.na(sc) || is.na(ic)) return("")
-  tips <- requisition_status_tips(df)
-  json <- if (length(tips)) as.character(jsonlite::toJSON(tips, auto_unbox = TRUE)) else "{}"
-  st <- as.character(df$Status); st[is.na(st)] <- ""; id <- as.character(df[["Record ID"]])
-  amber <- id[st == "Needs Info" & nzchar(id)]
-  amber_json <- if (length(amber)) as.character(jsonlite::toJSON(as.list(stats::setNames(rep(TRUE, length(amber)), amber)), auto_unbox = TRUE)) else "{}"
-  paste0("if(window.gulabStatusFlags){window.gulabStatusFlags(table,", json, ",", sc - 1L, ",", ic - 1L, ",", amber_json, ");}")
-}
-requisition_person_name <- function(values, store = NULL) {
-  lab <- requisition_person_labels(values, store)
-  trimws(sub("\\s*\\([^()]*\\)\\s*$", "", lab))
-}
-# Ship to: a drop-down of people (by name) that still accepts typed text; defaults to the person filling in the request.
-requisition_shipto_input <- function(id, label, value = "", store = NULL, requester = "") {
-  value <- requisition_text(value)
-  if (!nzchar(value)) value <- requisition_person_name(requester, store)
-  if (!nzchar(value)) value <- "@@ship_to@@"
-  people <- tryCatch(requisition_people_directory(store), error = function(e) NULL)
-  names_all <- if (is.null(people) || !nrow(people)) character() else unique(requisition_person_name(people$id, store))
-  names_all <- sort(names_all[nzchar(names_all)])
-  if (nzchar(value) && !value %in% names_all) names_all <- c(value, names_all)
-  selectizeInput(id, label, choices = c(stats::setNames("", "Select a person or type a name"), stats::setNames(names_all, names_all)),
-    selected = value, width = "100%", options = list(create = TRUE, persist = FALSE, placeholder = "Select a person or type a name"))
-}
 
-requisition_can_edit <- function(row, store) {
-  requisition_is_owner(row, store) && requisition_value(row, "Status") %in% c("Requested", "Needs Info", "Open", "Pending")
-}
-requisition_date_input <- function(id, label, value = "") {
-  value <- tryCatch(requisition_date(value), error=function(e) "")
-  control <- shiny::dateInput(id,label,value=if(nzchar(value)) as.Date(value) else NULL,
-    format="yyyy-mm-dd",language="en",autoclose=TRUE,width="100%")
-  # Explicit empty initial value keeps unknown receipt/delivery dates blank.
-  if(!nzchar(value)) for(i in seq_along(control$children)) {
-    child <- control$children[[i]]
-    if(inherits(child,"shiny.tag") && identical(child$name,"input")) control$children[[i]]$attribs[["data-initial-date"]] <- ""
-  }
-  for(i in seq_along(control$children)) {
-    child <- control$children[[i]]
-    if(inherits(child,"shiny.tag") && identical(child$name,"input")) control$children[[i]]$attribs$placeholder <- "YYYY-MM-DD"
-  }
-  control
-}
-requisition_form_panel <- function(content) div(style = "max-height:68vh;overflow-y:auto;padding-right:6px", content)
-requisition_choices <- function(choices, current, legacy = FALSE) {
-  if (legacy && !nzchar(current)) return(c("Not specified (legacy)" = "", choices))
-  if (nzchar(current) && !current %in% choices) return(c(choices, setNames(current, paste0("Legacy: ", current))))
-  choices
-}
-requisition_project_default <- function(row) {
-  if (exists("funding_request_project", mode = "function")) return(funding_request_project(row))
-  project <- requisition_value(row, "Project")
-  if (nzchar(project)) return(project)
-  legacy <- requisition_value(row, "Funding Source")
-  if (!nzchar(legacy)) legacy <- requisition_value(row, "FundingSource")
-  if (grepl("^[0-9]{7}$", legacy)) legacy else ""
-}
 requisition_option_defaults <- list(
   "Request Category" = c("Special Item Request", "Inventory", "Service Request"),
   "Supplier / Vendor" = c("1 PLUS CARES INC (0000026880)", "1000 BULBS.COM (0000012261)", "10056807 MANITOBA INC OA WEB WIZARDS (0000007921)", "10X GENOMICS INC (0000017369)", "1105 MEDIA INC (0000028856)", "125 EMS HOTEL LLC (0000025001)", "19TH HOLE GOLF PRODUCTIONS (0000026254)", "1CLICK CHEMISTRY INC (0000022630)", "1ST RESPONSE SAFETY & COMPLIANCE LLC (0000028125)", "2010 OFFICE FURNITURE INC (0000027905)", "22 MILES INC (0000020670)", "24 CARROTS LLC (0000000005)", "24 HOUR FITNESS USA LLC (0000023614)", "270 ARTS INC (0000000008)", "2-90 SIGN SYSTEMS (0000000002)", "2BIND GMBH (0000029540)", "340B HEALTH (0000008698)", "3500 KELVIN LC (0000029388)", "3BRAIN US LLC (0000029727)", "3D IMAGING DRUG DESIGN & DEVELOPMENT LLC (0000000012)", "3DR LABS LLC (0000021937)", "3M CORPORATION (0000000015)"),
@@ -304,70 +45,7 @@ requisition_option_defaults <- list(
   "Supplier" = c("Acros Organics", "Bio-Rad Laboratories, Inc.", "Boston BioProducts", "Cardinal Health, Inc.", "Fisher Scientific", "Invitrogen", "PharmCo Laboratories", "Roche Diagnostics", "Sigma-Aldrich Corporation", "The Clorox Company", "Thermo Fisher Scientific")
 )
 
-requisition_option_values <- function(store, field) {
-  aliases <- list(
-    `Request Category` = c("Request Type", "Requests_Type"),
-    `Supplier / Vendor` = c("Enterprise Supplier/Vendor", "Supplier_Vendor"),
-    `Supplier Location` = c("Supplier Location"),
-    `UNSPSC Category` = c("UNSPSC Category", "UNSPSC_Category_Name"),
-    UOM = c("UOM"), `Physical State` = c("Physical State"),
-    Supplier = c("Preferred Lab Supplier", "Supplier"))
-  control <- if (is.null(store)) NULL else tryCatch(get_sheet(store, "ControlTable"), error = function(e) NULL)
-  column <- if (is.null(control)) character() else intersect(aliases[[field]], names(control))
-  values <- if (length(column)) control[[column[1L]]] else requisition_option_defaults[[field]]
-  values <- trimws(as.character(values)); unique(values[!is.na(values) & nzchar(values)])
-}
-requisition_option_labels <- function(values, field) {
-  values <- as.character(values); values[is.na(values)] <- ""
-  if (field == "UOM") return(sub("\\s+-\\s+.*$", "", values, perl = TRUE))
-  if (field != "UNSPSC Category") return(values)
-  # Separate the description from its code without cutting hyphens within names.
-  exceptions <- c(
-    "CONTRACT SERVICES - PRINT - CONTRACT SVC-PRINT" = "CONTRACT SERVICES - PRINT",
-    "ASSIST PROGRAM - EAP - ASSIST PROG - EAP" = "ASSIST PROGRAM - EAP",
-    "INSURANCE - GROUP LIFE - INS- GROUP LIFE" = "INSURANCE - GROUP LIFE",
-    "CONTRACT SERVICES - OTHER - CONTRACT SVC-OTHER" = "CONTRACT SERVICES - OTHER",
-    "PROFESSIONAL SERVICES - OTHER - PROF SVCS - OTHER" = "PROFESSIONAL SERVICES - OTHER")
-  labels <- sub("\\s+-\\s+.*$", "", values, perl = TRUE)
-  index <- match(values, names(exceptions)); known <- !is.na(index)
-  labels[known] <- unname(exceptions[index[known]])
-  labels
-}
-requisition_dropdown_choices <- function(values, current = "", field = "", blank = TRUE) {
-  values <- unique(as.character(values)); values <- values[!is.na(values) & nzchar(values)]
-  labels <- requisition_option_labels(values, field)
-  current <- requisition_text(current)
-  if (nzchar(current) && !current %in% values) {
-    match_label <- which(tolower(labels) == tolower(requisition_option_labels(current, field)))
-    if (length(match_label) == 1L) values[match_label] <- current else {
-      values <- c(values, current); labels <- c(labels, requisition_option_labels(current, field))
-    }
-  }
-  duplicated_label <- duplicated(labels) | duplicated(labels, fromLast = TRUE)
-  labels[duplicated_label] <- paste0(labels[duplicated_label], " (", values[duplicated_label], ")")
-  choices <- stats::setNames(values, labels)
-  if (blank) choices <- c("Not specified" = "", choices)
-  choices
-}
-requisition_option_input <- function(id, label, field, current = "", store = NULL, create = TRUE) {
-  selectizeInput(id, label, choices = requisition_dropdown_choices(requisition_option_values(store, field), current, field),
-    selected = requisition_text(current), width = "100%", options = list(create = create, persist = FALSE))
-}
-requisition_request_category <- function(row) {
-  current <- requisition_value(row, "Request Category")
-  if (nzchar(current)) return(current)
-  legacy <- requisition_value(row, "Request Type")
-  if (legacy %in% c("Special Item Request", "Inventory", "Service Request")) return(legacy)
-  if (requisition_value(row, "Item Type") == "Service") return("Service Request")
-  if (requisition_value(row, "Purchase Channel") == "Special Request") return("Special Item Request")
-  "Buyer to determine"
-}
 
-requisition_category_guide <- function() {
-  tags$details(style = "margin:8px 0 12px", tags$summary("Purchase categories: what should I choose?"),
-    tags$dl(lapply(names(requisition_channel_help), function(category) tagList(
-      tags$dt(category), tags$dd(requisition_channel_help[[category]])))))
-}
 
 requisition_request_form <- function(ns, prefix = "request", row = NULL, recipient = "", requester = "", store = NULL) {
   id <- function(key) ns(paste0(prefix, "_", key))
@@ -442,204 +120,13 @@ requisition_request_form <- function(ns, prefix = "request", row = NULL, recipie
       p(class = "text-muted", "Standard covers most purchases. Amount Only is for services with invoices over time. Bill Only is for supplier-provided items already consumed and requires appropriate ERP access.")))
 }
 
-requisition_collect_request <- function(input, prefix = "request", previous = NULL) {
-  get <- function(key) input[[paste0(prefix, "_", key)]]
-  text <- function(key) requisition_text(get(key))
-  # Phase 2: a brand-new request needs only an item description or a product link; everything else may stay blank.
-  minimal <- is.null(previous) && identical(prefix, "request")
-  item_text <- text("item")
-  if (minimal && !nzchar(item_text)) item_text <- requisition_item_from_link(text("link"))
-  kind <- text("kind"); type <- text("type"); channel <- text("channel")
-  if (minimal) {  # hidden / unopened inputs fall back to the standard defaults
-    if (!kind %in% c("Goods", "Service")) kind <- "Goods"
-    if (!type %in% requisition_types) type <- "Standard"
-    if (!channel %in% requisition_channels) channel <- "Buyer to determine"
-  }
-  category <- text("category")
-  if (!nzchar(category)) category <- if (!is.null(previous)) requisition_request_category(previous) else
-    if (kind == "Service") "Service Request" else if (channel == "Special Request") "Special Item Request" else "Buyer to determine"
-  if (!category %in% c("Buyer to determine", "Special Item Request", "Inventory", "Service Request") &&
-      (is.null(previous) || category != requisition_request_category(previous))) stop("Select a supported request type.")
-  special <- category %in% c("Special Item Request", "Service Request")
-  if (category == "Service Request") kind <- "Service"
-  if (category %in% c("Special Item Request", "Inventory")) kind <- "Goods"
-  if (special) channel <- "Special Request"
-  if (category == "Inventory") channel <- "COH Item Master"
-  existing <- function(nm) if (is.null(previous)) "" else requisition_value(previous, nm)
-  retained <- function(key, nm) if (is.null(get(key))) existing(nm) else text(key)
-  vendor <- if (special) retained("vendor", "Supplier / Vendor") else
-    if (is.null(get("suggested_vendor"))) retained("vendor", "Supplier / Vendor") else text("suggested_vendor")
-  requester <- text("requester")
-  if (!nzchar(requester) && !minimal) stop("Select the person who will use the item or service.")
-  valid_kind <- kind %in% c("Goods", "Service") || (!is.null(previous) && identical(kind, requisition_value(previous, "Item Type")))
-  valid_type <- type %in% requisition_types || (!is.null(previous) && identical(type, requisition_value(previous, "Request Type")))
-  valid_channel <- channel %in% requisition_channels || (!is.null(previous) && identical(channel, requisition_value(previous, "Purchase Channel")))
-  if (minimal && !nzchar(item_text)) stop("Enter an item description or paste a product link.")
-  if (!nzchar(item_text) || !valid_kind || !valid_type || !valid_channel) stop("Enter an item description and select a valid item type, purchase channel and requisition type.")
-  if (type == "Amount Only" && kind != "Service") stop("Amount Only is for services. Select Service as the item type.")
-  if (type == "Bill Only" && kind != "Goods") stop("Bill Only is for goods already supplied and consumed.")
-  qty <- if (kind == "Service") 1 else requisition_num(get("quantity"))
-  unit <- if (kind == "Service") "EA" else text("unit")
-  keep_unknown_quantity <- !is.null(previous) && !nzchar(text("quantity")) && !nzchar(existing("Quantity"))
-  keep_unknown_unit <- !is.null(previous) && !nzchar(unit) && !nzchar(existing("Unit of Measure (UOM)"))
-  if (minimal && kind == "Goods" && (is.na(qty) || !is.finite(qty) || qty <= 0)) qty <- NA_real_  # optional for a first request; the buyer can complete it
-  if (kind == "Goods" && !minimal && ((!keep_unknown_quantity && (is.na(qty) || !is.finite(qty) || qty <= 0)) || (!keep_unknown_unit && !nzchar(unit)))) stop("Enter a positive quantity and the order unit (EA, box, case, pack, etc.).")
-  price <- requisition_num(get("price"))
-  if (nzchar(text("price")) && (is.na(price) || !is.finite(price) || price < 0)) stop("Total price must be a nonnegative number or blank.")
-  priority <- text("priority"); if (minimal && !nzchar(priority)) priority <- "Medium"
-  if (!priority %in% requisition_priorities &&
-      (is.null(previous) || priority != requisition_value(previous, "Priority"))) stop("Select a valid priority.")
-  project <- text("project")
-  if (nzchar(project) && !grepl("^[0-9]{7}$", project) &&
-      (is.null(previous) || project != requisition_value(previous, "Project")))
-    stop("Enter the 7-digit Project number, for example 2014364, or leave it blank if unknown.")
-  fields <- list("Request Category" = category,
-    "Supplier" = if (special) retained("supplier", "Supplier") else existing("Supplier"),
-    "Supplier Location" = if (special) retained("supplier_location", "Supplier Location") else existing("Supplier Location"),
-    "UNSPSC Category" = if (special) retained("category_name", "UNSPSC Category") else existing("UNSPSC Category"),
-    "Physical State" = if (kind == "Goods") retained("physical_state", "Physical State") else existing("Physical State"),
-    "Requester" = requester, "Requisition Originator" = if(is.null(get("operator"))) existing("Requisition Originator") else text("operator"),
-    "Request Date" = requisition_date(if(is.null(get("request_date"))) existing("Request Date") else get("request_date")), "Item Description" = item_text, "Item Type" = kind, "Request Type" = type,
-    "Purchase Channel" = channel, "Quantity" = if (is.na(qty)) "" else as.character(qty),
-    "Unit of Measure (UOM)" = unit, "Total Price" = if (is.na(price)) "" else as.character(round(price, 2)),
-    "Price Per UOM" = if (is.na(price)) "" else as.character(round(price, 2) / if (is.finite(qty) && qty > 0) qty else 1),
-    "Package / Specification" = text("spec"), "Supplier / Vendor" = vendor,
-    "Supplier Item #" = text("catalog"), "Item Link" = text("link"),
-    "Priority" = priority, "Deliver To" = text("recipient"), "Ship To" = if (is.null(get("ship"))) { if (nzchar(existing("Ship To"))) existing("Ship To") else "@@ship_to@@" } else text("ship"), "Delivery Location" = text("delivery"),
-    "Project" = project, "Quote / Document Link" = text("document"),
-    "Header Comments" = text("purpose"), "Notes" = text("notes"),
-    "Item Master ID" = text("master"), "Manufacturer" = text("manufacturer"),
-    "Manufacturer Item #" = text("manufacturer_item"), "Requisition Name / Internal P_ID" = text("name"))
-  fields
-}
 
 requisition_progress_fields <- c(originator="Requisition Originator",erp="ERP Requisition ID",erp_line="ERP Line",
   supplier_order="Supplier Order Number",po="Purchase Order(s)",contract="Contract ID",serial="Serial Number",gl="GL Business Unit",
   account="Account",fund="Fund",department="Department",operating="Operating Unit",pc="PC Business Unit",activity="Activity")
 
-requisition_collect_progress <- function(input, row) {
-  fields <- lapply(names(requisition_progress_fields), function(key) { value <- input[[paste0("review_", key)]]; if(is.null(value)) requisition_value(row,requisition_progress_fields[[key]]) else requisition_text(value) })
-  names(fields) <- unname(requisition_progress_fields)
-  status <- requisition_text(input$review_status)
-  if (!status %in% requisition_statuses && status != requisition_value(row, "Status")) stop("Select a supported tracking status.")
-  note <- requisition_text(input$review_note)
-  if (status %in% requisition_reason_statuses &&
-      status != requisition_value(row, "Status") && !nzchar(note)) stop(requisition_reason_message(status))
-  fields$Status <- status
-  fields[["Status Note"]] <- note
-  fields[["Expected Delivery"]] <- requisition_date(input$review_expected)
-  if(!is.null(input$review_lead)) {
-    lead <- requisition_text(input$review_lead)
-    if(nzchar(lead)) requisition_estimate_delivery("2026-01-01",lead,requisition_text(input$review_lead_basis))
-    fields[["Lead Time Days"]] <- lead
-    fields[["Lead Time Basis"]] <- if(nzchar(lead)) requisition_text(input$review_lead_basis) else ""
-  }
-  fields[["Order Date"]] <- requisition_date(input$review_order_date)
-  fields[["Received Date"]] <- requisition_date(input$review_received_date)
-  received <- requisition_num(input$review_received)
-  if (nzchar(requisition_text(input$review_received)) &&
-      (is.na(received) || !is.finite(received) || received < 0)) stop("Quantity received must be a nonnegative number or blank.")
-  fields[["Quantity Received"]] <- if (is.na(received)) "" else as.character(received)
-  fields
-}
 
-requisition_validate_progress <- function(row,previous) {
-  val <- function(nm) requisition_value(row,nm)
-  status <- val("Status");qty <- requisition_num(val("Quantity"));received <- requisition_num(val("Quantity Received"))
-  if(!is.na(received) && (!is.finite(received)||received<0)) stop("Received quantity must be nonnegative or blank.")
-  if(!is.na(qty)&&!is.na(received)&&received>qty) stop("Received quantity cannot exceed the requested quantity.")
-  if(identical(status,requisition_value(previous,"Status"))) return(invisible(TRUE))
-  if(!status %in% requisition_statuses) stop("Select an ERP status.")
-  if(!nzchar(val("Record ID"))) stop("This record has no internal Record ID.")
-  if(status %in% c("Pending","Approved","PO(s) Created","PO(s) Dispatched","Partially Dispatched","Partially Received","Received","PO(s) Partially Completed","PO(s) Completed") && !nzchar(val("Requisition Originator"))) stop("Record the order operator before advancing its status.")
-  if(status=="Partially Received" && !is.na(received) && (received<=0 || (!is.na(qty)&&received>=qty))) stop("A specified partial receipt must be greater than zero and less than the order quantity.")
-  if(status=="Received" && !is.na(received) && (received<=0 || (!is.na(qty)&&received!=qty))) stop("A specified full receipt must equal the order quantity.")
-  if(val("Request Type")=="Bill Only" && status %in% c("Pending","Approved","PO(s) Created","PO(s) Dispatched","Partially Dispatched","Partially Received","Received","PO(s) Partially Completed","PO(s) Completed") && !nzchar(val("Serial Number"))) stop("For Bill Only, record the serial number or enter N/A.")
-  invisible(TRUE)
-}
-requisition_set_fields <- function(row, fields) {
-  for (nm in names(fields)) {
-    # The Original * snapshot is written once, at submission, and is never replaced afterwards.
-    if (nm %in% requisition_snapshot_columns && nm %in% names(row) && nzchar(requisition_text(row[[nm]]))) next
-    row[[nm]] <- fields[[nm]]
-  }
-  row
-}
-requisition_add_history <- function(row, actor, message) {
-  stamp <- format(Sys.time(), "%Y-%m-%d %H:%M:%S")
-  old <- requisition_value(row, "Status History")
-  entry <- paste(stamp, actor, requisition_value(row, "Status"), gsub("[\r\n]+", " ", message), sep = " | ")
-  row[["Status History"]] <- paste(c(old, entry)[nzchar(c(old, entry))], collapse = "\n")
-  row[["Status Updated At"]] <- stamp
-  row
-}
-# Two-page "copy" icon shown beside a filled-in value; www/req-extras.js does the copying.
-gulab_copy_button <- function(value, label = "") tags$button(type = "button", class = "copy-btn", `data-copy` = value, title = paste("Copy", label), `aria-label` = paste("Copy", label),
-  HTML('<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><rect x="5.5" y="5.5" width="8" height="9" rx="1.3"/><path d="M10.5 3.5V3a1.3 1.3 0 0 0-1.3-1.3H3.8A1.3 1.3 0 0 0 2.5 3v8.2a1.3 1.3 0 0 0 1.3 1.3H4"/></svg>'))
-requisition_detail_fields <- function(row, fields, store = NULL) {
-  fields <- intersect(fields, names(row))
-  items <- lapply(fields, function(nm) {
-    value <- requisition_value(row, nm)
-    label <- switch(nm, "Purchase Channel" = "Purchase category", "Requester" = "Requester / end user",
-      "Requisition Originator" = "Entered By (ERP) / order operator", "Created By" = "Created in tracker by",
-      "Request Category" = "Request type", "Request Type" = "ERP requisition type", "Total Price" = "Total price (USD)", "Price Per UOM" = "Unit price (derived)",
-      "Original Item Description" = "Original item description", "Original Supplier Item" = "Original supplier item #", "Original Quantity" = "Original quantity",
-      "Original Requester" = "Original requester", "Original Request Date" = "Original request date", "Split From ID" = "Split from request",
-      "Merged Group" = "Merged group (same ERP order)", "Stock Table" = "Inventory table", "Stock Item ID" = "Inventory item", "Stocked Flag" = "Added to inventory", nm)
-    if (nm %in% c("Requester", "Requisition Originator", "Created By", "Original Requester")) value <- requisition_person_labels(value, store)
-    if (nm == "Total Price") value <- if (nzchar(requisition_value(row, "Total Price")) || nzchar(requisition_value(row, "Price Per UOM"))) currency_text(requisition_amounts(row)[1L]) else ""
-    if (nm == "Request Category") value <- requisition_request_category(row)
-    if (nm == "Unit of Measure (UOM)") value <- requisition_option_labels(value, "UOM")
-    if (nm == "UNSPSC Category") value <- requisition_option_labels(value, "UNSPSC Category")
-    if (!nzchar(value)) return(NULL)
-    dii_wide <- nm %in% c("Item Description", "Notes", "Header Comments", "Status Note", "Quote / Document Link", "Item Link", "ERP Requisition Name", "Package / Specification", "Delivery Location", "Requisition Name / Internal P_ID") || nchar(value) > 28
-    tags$span(class = paste("detail-inline-item", if (dii_wide) "wide"), tags$b(paste0(label, ":")), " ", tags$span(tags$span(style = "white-space:pre-wrap", value), gulab_copy_button(value, label)))
-  })
-  items <- Filter(Negate(is.null), items)
-  if (length(items)) div(class = "detail-inline", items)
-}
-requisition_display <- function(df, store = NULL) {
-  df <- requisition_fill_order_dates(df)
-  fields <- c("Record ID", "Request Date", "Item Description", "Project", "Total Price", "Quantity", "Requester", "Requisition Originator", "Status", "Priority",
-    "Order Date", "Expected Delivery", "Received Date", "Request Category", "Purchase Channel", "Unit of Measure (UOM)", "Supplier / Vendor", "Ship To", "ERP Requisition ID", "Linked Orders", "Quantity Received", "Purchase Order(s)")
-  display <- df[, intersect(fields, names(df)), drop = FALSE]
-  display[] <- lapply(display, function(x) { x <- as.character(x); x[is.na(x)] <- ""; x })
-  names(display)[names(display) == "Purchase Order(s)"] <- "PO Number"
-  display[["Request Category"]] <- vapply(seq_len(nrow(df)), function(i) requisition_request_category(df[i, , drop = FALSE]), character(1))
-  if ("Unit of Measure (UOM)" %in% names(display)) display[["Unit of Measure (UOM)"]] <- requisition_option_labels(display[["Unit of Measure (UOM)"]], "UOM")
-  project_info <- requisition_project_info(df)
-  display[["Project"]] <- project_info$Project
-  display[["Total Price"]] <- currency_text(requisition_amounts(df))
-  display[["Total Price"]][!nzchar(replace(as.character(df[["Total Price"]]), is.na(df[["Total Price"]]), "")) & !nzchar(replace(as.character(df[["Price Per UOM"]]), is.na(df[["Price Per UOM"]]), ""))] <- ""
-  if ("Purchase Channel" %in% names(display)) {
-    display[["Purchase Channel"]][!nzchar(display[["Purchase Channel"]])] <- "Unspecified (legacy)"
-    names(display)[names(display) == "Purchase Channel"] <- "Purchase category"
-  }
-  for (nm in intersect(c("Requester", "Requisition Originator"), names(display)))
-    display[[nm]] <- requisition_person_labels(display[[nm]], store)
-  names(display)[names(display) == "Requisition Originator"] <- "Order operator"
-  names(display)[names(display) == "Request Category"] <- "Request type"
-  erp_id <- as.character(df[["ERP Requisition ID"]]);erp_id[is.na(erp_id)] <- ""
-  erp_unit <- as.character(df[["ERP Business Unit"]]);erp_unit[is.na(erp_unit)] <- ""
-  display[["ERP Requisition"]] <- ifelse(nzchar(trimws(erp_id)),paste0(ifelse(nzchar(trimws(erp_unit)),paste0(erp_unit,"/"),""),erp_id),"")
-  priority <- c("Record ID","Item Description","Project","Total Price","Status","Priority","ERP Requisition","PO Number","Request Date","Order Date","Quantity","Requester","Order operator")
-  display <- display[,c(intersect(priority,names(display)),setdiff(names(display),priority)),drop=FALSE]
-  for(nm in intersect(c("Request Date","Order Date","Needed By","Expected Delivery","Received Date"),names(display))) {
-    dates <- funding_parse_dates(display[[nm]]);good <- !is.na(dates)
-    display[[nm]][good] <- as.character(dates[good])
-  }
-  names(display) <- make.unique(names(display))
-  display
-}
 
-requisition_default_columns <- function(columns) intersect(columns,c("Item Description","Project","Total Price","Status","Priority","ERP Requisition","PO Number","Quantity","Requester"))
-requisition_column_rules <- function(display,selected=NULL) {
-  columns<-names(display);visible<-if(is.null(selected))requisition_default_columns(columns)else unique(c("Item Description",as.character(selected)))
-  visible<-intersect(visible,columns);hidden<-which(!columns %in% visible)-1L;shown<-which(columns %in% visible)-1L
-  out<-list();po_col<-which(columns=="PO Number")-1L;if(length(po_col))out<-c(out,list(list(targets=po_col,width="104px")));if(length(hidden))out<-c(out,list(list(targets=hidden,visible=FALSE)))
-  if(length(shown))out<-c(out,list(list(targets=shown,visible=TRUE)))
-  out
-}
 
 requisitions_module_ui <- function(id, can_manage = TRUE) {
   ns <- NS(id)
@@ -724,7 +211,7 @@ requisitions_module_server <- function(id, store) {
     # Received orders that are not in inventory yet: a light banner above the table (admins with inventory rights only).
     output$stock_banner <- renderUI({
       status_refresh()
-      if (!requisition_is_admin(store) || !has_permission(store, "Manage Inventory")) return(NULL)
+      if (!requisition_is_admin(store) || !policy_allows(store, "inventory.edit")) return(NULL)
       p <- requisition_stock_pending(df_all()); if (!nrow(p)) return(NULL)
       unlinked <- sum(!vapply(seq_len(nrow(p)), function(i) requisition_stock_linked(p[i, , drop = FALSE]), logical(1)))
       actionButton(ns("stock_banner_open"), paste0(nrow(p), " to stock \u2192"), class = "req-stock-badge", title = paste0(nrow(p), if (nrow(p) == 1L) " received order is" else " received orders are", " not in inventory yet", if (unlinked) paste0(" (", unlinked, " not linked to an inventory item). Click to link and add to inventory.") else ". Click to add to inventory."))
@@ -757,7 +244,7 @@ requisitions_module_server <- function(id, store) {
       updateSelectizeInput(session, "queue", choices = requisition_queue_choices(), selected = v, server = FALSE)
     })
     output$p4_budgets <- renderUI({
-      if (!requisition_is_admin(store) || !has_permission(store, "View Funding Projects")) return(NULL)
+      if (!requisition_is_admin(store) || !policy_allows(store, "funding.view")) return(NULL)
       sm <- tryCatch(funding_budget_summary(funding_get_projects(store), df_all(), Sys.Date()), error = function(e) NULL)
       act <- if (!is.null(sm) && nrow(sm)) sm[sm$Status == "Active", , drop = FALSE] else NULL
       if (is.null(act) || !nrow(act)) return(NULL)
@@ -774,7 +261,7 @@ requisitions_module_server <- function(id, store) {
     # Received orders that are not in inventory yet: a light banner above the table (admins with inventory rights only).
     output$stock_banner <- renderUI({
       status_refresh()
-      if (!requisition_is_admin(store) || !has_permission(store, "Manage Inventory")) return(NULL)
+      if (!requisition_is_admin(store) || !policy_allows(store, "inventory.edit")) return(NULL)
       p <- requisition_stock_pending(df_all()); if (!nrow(p)) return(NULL)
       unlinked <- sum(!vapply(seq_len(nrow(p)), function(i) requisition_stock_linked(p[i, , drop = FALSE]), logical(1)))
       div(class = "req-stock-banner", style = "display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:8px 0;padding:8px 14px;border:1px solid #f0d7a3;border-radius:10px;background:#fff8e6;font-size:13px",
@@ -836,7 +323,7 @@ requisitions_module_server <- function(id, store) {
     }, server = FALSE)
     observeEvent(input$project_inline_change, {
       event <- input$project_inline_change
-      if (!has_permission(store, "View Requisitions") || is.null(event$record_id)) return()
+      if (!policy_allows(store, "purchase.view") || is.null(event$record_id)) return()
       tryCatch({
         assert_module_current(store, "Requisitions")
         df <- df_all(); index <- which(as.character(df[["Record ID"]]) == as.character(event$record_id))
@@ -1089,7 +576,7 @@ requisitions_module_server <- function(id, store) {
             actionButton(ns("cancel_req_open"), "Cancel request", class = "btn-light"),
           if (requisition_is_admin(store) && !requisition_value(row, "Status") %in% c("Canceled", "Denied", "Received", "PO(s) Completed") && !nzchar(requisition_value(row, "ERP Requisition ID")))
             actionButton(ns("merge_req_open"), if (identical(requisition_value(row, "Status"), "Merged")) "Edit linked orders" else "Mark handled / merge", class = "btn-primary-soft"),
-          if (requisition_is_admin(store) && has_permission(store, "Manage Inventory") &&
+          if (requisition_is_admin(store) && policy_allows(store, "inventory.edit") &&
               requisition_value(row, "Status") %in% c("Partially Received", "Received", "PO(s) Completed", "PO(s) Partially Completed"))
             actionButton(ns("stock_open"), "Add to inventory", class = "btn-primary-soft"),
           if (requisition_can_delete(store)) actionButton(ns("delete_request"), "Delete request", class = "btn-danger-soft")),
@@ -1263,7 +750,7 @@ requisitions_module_server <- function(id, store) {
         requester = requisition_actor(store), store = store))
     })
     observeEvent(input$copy_request,{
-      if(!has_permission(store,"View Requisitions"))return()
+      if(!policy_allows(store, "purchase.view"))return()
       row<-selected();df<-df_all()
       if(is.null(row)) {
         actor<-requisition_actor(store);mine<-normalize_login_name(df$Requester)==actor|normalize_login_name(df[["Created By"]])==actor;mine[is.na(mine)]<-FALSE
@@ -1275,14 +762,14 @@ requisitions_module_server <- function(id, store) {
         footer=tagList(modalButton("Cancel"),actionButton(ns("submit_request"),"Submit new request",class="btn-primary"))))
     })
     observeEvent(input$add, {
-      if (!has_permission(store, "View Requisitions")) return()
+      if (!policy_allows(store, "purchase.view")) return()
       funding_get_projects(store, fresh = TRUE)
       showModal(modalDialog(title = "New lab request", size = "l", requisition_form_panel(
         requisition_request_form(ns, recipient = requisition_text(store$access_profile()$display_name), requester = requisition_actor(store), store = store)),
         footer = tagList(modalButton("Cancel"), actionButton(ns("submit_request"), "Submit request", class = "btn-primary"))))
     })
     observeEvent(input$submit_request, {
-      if (!has_permission(store, "View Requisitions")) return()
+      if (!policy_allows(store, "purchase.view")) return()
       tryCatch({
         fields <- requisition_collect_request(input)
         assert_module_current(store, "Requisitions")
@@ -1453,306 +940,13 @@ requisitions_module_server <- function(id, store) {
   })
 }
 
-requisition_review_form <- function(ns, row, store, fid = "review_files") {
-  val <- function(name) requisition_value(row, name)
-  dates <- function(key, label, column) requisition_date_input(ns(paste0("review_",key)),label,val(column))
-  tagList(
-    div(class="req-editor-title", strong(val("Record ID")), span(val("Item Description"))),
-    div(class="record-form-grid req-main-grid",
-      textInput(ns("review_item"),"Item / service",val("Item Description")),
-      funding_project_input(ns("review_project"),requisition_project_default(row),store),
-      requisition_person_input(ns("review_requester"),"Requester / end user",val("Requester"),store),
-      requisition_person_input(ns("review_originator"),"Order operator",val("Requisition Originator"),store,optional=TRUE),
-      numericInput(ns("review_quantity"),"Quantity",requisition_num(val("Quantity")),min=.001),
-      numericInput(ns("review_total"),"Total price (USD)",
-        if(nzchar(val("Total Price")) || nzchar(val("Price Per UOM"))) requisition_amounts(row)[1L] else NA_real_,min=0,step=.01),
-      selectInput(ns("review_status"),"Status",requisition_choices(requisition_statuses,val("Status"),TRUE),selected=val("Status")),
-      textInput(ns("review_erp"),"ERP requisition ID",val("ERP Requisition ID"))),
-    h4(class="req-section-heading","Purchase order and files folder"),
-    div(class="record-form-grid",
-      conditionalPanel(condition=sprintf("%s || ['PO(s) Created','PO(s) Dispatched','Partially Dispatched','Partially Received','Received','PO(s) Partially Completed','PO(s) Completed'].indexOf(input['%s'])>=0",tolower(as.character(nzchar(val("Purchase Order(s)")))),ns("review_status")),
-        textInput(ns("review_po"),"Purchase order number(s) (once the PO is created)",val("Purchase Order(s)"),placeholder="e.g. 3000340223")),
-      req_folder_ui(row)),
-    h4(class="req-section-heading","Dates and delivery"),
-    div(class="record-form-grid req-date-grid",
-      dates("request_date","Request date","Request Date"),
-      dates("order_date","Order date","Order Date"),
-      dates("expected","Expected delivery","Expected Delivery"),
-      numericInput(ns("review_lead"),"Lead Time Days",requisition_num(val("Lead Time Days")),min=0,max=3650,step=1),
-      selectInput(ns("review_lead_basis"),"Lead time basis",requisition_lead_bases,selected=if(nzchar(val("Lead Time Basis")))val("Lead Time Basis")else "Calendar days"),
-      actionButton(ns("review_apply_lead"),"Fill Expected Delivery",class="btn-secondary-soft"),
-      dates("received_date","Received date","Received Date"),
-      numericInput(ns("review_received"),"Quantity received",requisition_num(val("Quantity Received")),min=0),
-      requisition_shipto_input(ns("review_ship"),"Ship to",val("Ship To"),store,val("Requester")),
-      requisition_option_input(ns("review_unit"),"Unit / UOM","UOM",val("Unit of Measure (UOM)"),store)),
-    textAreaInput(ns("review_note"),"Progress note",val("Status Note"),rows=2,width="100%"),
-    if(has_permission(store,"Manage Inventory")) div(class="record-form-grid req-stock-link",
-      selectInput(ns("review_stock_table"),"Inventory table that receives this order (stock-in when Received)",
-        requisition_stock_table_choices(store,if(exists("asset_definitions"))get("asset_definitions")else list()),selected=val("Stock Table")),
-      selectizeInput(ns("review_stock_item"),"Inventory item",requisition_stock_item_choices(store,val("Stock Table")),selected=val("Stock Item ID"),options=list(placeholder="Choose an item"))),
-    if(requisition_split_allowed(row)) div(class="req-split-hint",actionButton(ns("review_split"),"Split Request (into several)",class="btn-secondary-soft",
-      title="Close this editor and split the request into two or more independent requests"),
-      tags$small(class="text-muted"," Use this to buy part of it first or to charge parts to different grants. Unsaved edits in this window are not kept.")),
-    tags$details(tags$summary("Sourcing and request details"),
-      div(class="record-form-grid",
-        requisition_option_input(ns("review_vendor"),"Supplier / Vendor","Supplier / Vendor",val("Supplier / Vendor"),store),
-        textInput(ns("review_supplier_location"),"Supplier location",val("Supplier Location")),
-        textInput(ns("review_catalog"),"Supplier item number",val("Supplier Item #")),
-        textInput(ns("review_link"),"Item link",val("Item Link")),
-        selectInput(ns("review_category"),"Request type",requisition_dropdown_choices(c("Buyer to determine","Special Item Request","Inventory","Service Request"),val("Request Category")),selected=val("Request Category")),
-        selectInput(ns("review_channel"),"Purchase category",requisition_dropdown_choices(requisition_channels,val("Purchase Channel")),selected=val("Purchase Channel")),
-        requisition_option_input(ns("review_category_name"),"UNSPSC category","UNSPSC Category",val("UNSPSC Category"),store),
-        textInput(ns("review_spec"),"Package / specifications",val("Package / Specification")),
-        textInput(ns("review_document"),"Quote / document",val("Quote / Document Link")),
-        selectInput(ns("review_priority"),"Priority",requisition_choices(requisition_priorities,val("Priority"),TRUE),selected=val("Priority")),
-        textAreaInput(ns("review_purpose"),"Header comments",val("Header Comments"),rows=2),
-        textAreaInput(ns("review_notes"),"Notes",val("Notes"),rows=2))),
-    tags$details(tags$summary("Additional ERP and accounting fields"),
-      div(class="record-form-grid",
-        textInput(ns("review_supplier_order"),"Supplier order number",val("Supplier Order Number")),
-        dates("approval_date","Approval date","Approval Date"),
-        lapply(setdiff(names(requisition_progress_fields),c("originator","erp","supplier_order","po","erp_status","erp_receipt")),function(key)
-          textInput(ns(paste0("review_",key)),requisition_progress_fields[[key]],val(requisition_progress_fields[[key]]))))))
-}
-requisition_collect_main <- function(input, row) {
-  get <- function(key) input[[paste0("review_",key)]]
-  value <- function(key, column) if(is.null(get(key))) requisition_value(row,column) else requisition_text(get(key))
-  required <- c("item","requester","project","quantity","total","status")
-  if(any(vapply(required,function(key) is.null(get(key)),logical(1)))) stop("The editor is still loading. Retry Save update.")
-  fields <- list(`Item Description`=value("item","Item Description"),Requester=value("requester","Requester"),Project=value("project","Project"))
-  if(!nzchar(fields[["Item Description"]]) || !nzchar(fields$Requester)) stop("Enter an item and select its requester.")
-  qty <- requisition_num(get("quantity")); total <- requisition_num(get("total"))
-  if(!is.finite(qty) || qty<=0) stop("Enter a positive quantity.")
-  if(nzchar(requisition_text(get("total"))) && (!is.finite(total) || total<0)) stop("Total price must be nonnegative or blank.")
-  fields$Quantity <- as.character(qty)
-  fields[["Total Price"]] <- if(is.na(total)) "" else as.character(round(total,2))
-  fields[["Price Per UOM"]] <- if(is.na(total)) "" else as.character(round(total,2)/qty)
-  fields[["Request Date"]] <- requisition_date(value("request_date","Request Date"))
-  fields[["Approval Date"]] <- requisition_date(value("approval_date","Approval Date"))
-  map <- c(ship="Ship To",unit="Unit of Measure (UOM)",vendor="Supplier / Vendor",supplier_location="Supplier Location",
-    catalog="Supplier Item #",link="Item Link",category="Request Category",channel="Purchase Channel",category_name="UNSPSC Category",
-    spec="Package / Specification",document="Quote / Document Link",priority="Priority",purpose="Header Comments",notes="Notes")
-  for(key in names(map)) fields[[map[[key]]]] <- value(key,map[[key]])
-  if(!fields$Priority %in% requisition_priorities && !identical(fields$Priority,requisition_value(row,"Priority"))) stop("Select Low, Medium or High priority.")
-  if(!identical(fields[["Request Category"]],requisition_value(row,"Request Category"))) {
-    category <- fields[["Request Category"]]
-    if(category %in% c("Special Item Request","Service Request")) fields[["Purchase Channel"]] <- "Special Request"
-    if(category=="Inventory") fields[["Purchase Channel"]] <- "COH Item Master"
-    if(category=="Service Request") fields[["Item Type"]] <- "Service"
-    if(category %in% c("Special Item Request","Inventory")) fields[["Item Type"]] <- "Goods"
-  }
-  if(nzchar(fields$Project) && !grepl("^[0-9]{7}$",fields$Project)) stop("Select a registered project.")
-  fields
-}
-requisition_row_token <- function(row) as.character(jsonlite::toJSON(as.list(row[,setdiff(names(row),".row_id"),drop=FALSE]),auto_unbox=TRUE,na="null"))
 
-# Use the same validation, history and budget rules for the quick status picker
-# and the full editor. Receipt quantities/dates and reasons are explicit inputs.
-requisition_prepare_status <- function(store,old,status,note=NULL,received=NULL,received_date=NULL,operator=NULL,linked=NULL) {
-  if(!requisition_is_admin(store)) stop("Purchasing management permission is required to update status.")
-  if(!status %in% requisition_statuses) stop("Select a supported tracking status.")
-  row <- old;row$Status <- status
-  if(status!=requisition_value(old,"Status") && status %in% requisition_reason_statuses && !nzchar(requisition_text(note))) stop(requisition_reason_message(status))
-  if(!is.null(note)) row[["Status Note"]] <- requisition_text(note)
-  if(identical(status,"Merged")) {
-    links <- requisition_link_split(linked)
-    if(!length(links)) stop("Choose at least one order this request was merged into.")
-    row[["Linked Orders"]] <- paste(links,collapse="; ")
-  }
-  if(!is.null(received)) {
-    quantity <- requisition_num(received)
-    if(nzchar(requisition_text(received)) && (!is.finite(quantity) || quantity<0)) stop("Quantity received must be a nonnegative number or blank.")
-    row[["Quantity Received"]] <- if(is.finite(quantity)) as.character(quantity) else ""
-  }
-  if(!is.null(received_date)) row[["Received Date"]] <- requisition_date(received_date)
-  if(!is.null(operator)) row[["Requisition Originator"]] <- requisition_text(operator)
-  requisition_validate_progress(row,old)
-  ordering <- status %in% c("Pending","PO(s) Created","PO(s) Dispatched","Partially Dispatched") && !requisition_value(old,"Status") %in% c("Pending","Approved","PO(s) Created","PO(s) Dispatched","Partially Dispatched","Partially Received","Received","PO(s) Partially Completed","PO(s) Completed")
-  warning <- funding_validate_request_change(store,row,old,historical=!ordering,ordering=ordering)
-  row <- requisition_fill_order_dates(row)
-  if(!identical(requisition_amounts(old),requisition_amounts(row))) stop("Status update would change the line total.")
-  list(row=requisition_add_history(row,requisition_actor(store),paste0("Status changed: ",requisition_value(old,"Status")," -> ",status,
-    if(identical(status,"Merged")) paste0(". Merged into ",requisition_value(row,"Linked Orders")) else "",
-    if(nzchar(requisition_text(note))) paste0(". ",requisition_text(note)) else "")),warning=warning)
-}
-requisition_fill_order_dates <- function(df) {
-  if(!all(c("Request Date","Order Date") %in% names(df))) return(df)
-  blank <- is.na(df[["Order Date"]]) | !nzchar(trimws(as.character(df[["Order Date"]])))
-  dates <- funding_parse_dates(df[["Request Date"]])
-  fill <- blank & !is.na(dates)
-  df[["Order Date"]][fill] <- as.character(dates[fill])
-  df
-}
-requisition_dashboard_display <- function(df,store=NULL) {
-  display <- requisition_display(ensure_requisition_columns(df),store)
-  fields <- c("Item Description","Status","PO Number","Project","Total Price","Request Date","Order Date","Expected Delivery","Received Date")
-  display[,intersect(fields,names(display)),drop=FALSE]
-}
 
-# One authoritative status. Preserve source values in History, never infer
-# actual dates/quantities, and retain explicit status edits made after ERP import.
-requisition_normalize_status <- function(value) {
-  value <- requisition_text(value)
-  aliases <- c("pending"="Pending","open"="Open","approved"="Approved",
-    "po(s) created"="PO(s) Created","po(s) dispatched"="PO(s) Dispatched","partially dispatched"="Partially Dispatched","po(s) partially dispatched"="Partially Dispatched","po(s) completed"="PO(s) Completed","canceled"="Canceled",
-    "cancelled"="Canceled","merged"="Merged","received"="Received","partially received"="Partially Received",
-    "submitted"="Requested","requested"="Requested","needs info"="Requested","submitted to erp"="Pending",
-    "ordered"="PO(s) Dispatched","backordered"="PO(s) Dispatched","service in progress"="PO(s) Dispatched",
-    "service completed"="PO(s) Completed","completed"="PO(s) Completed","closed"="PO(s) Completed",
-    "on hold"="Pending","return requested"="Pending","declined"="Canceled","denied"="Denied","po(s) partially completed"="PO(s) Partially Completed","po partially completed"="PO(s) Partially Completed","pos partially completed"="PO(s) Partially Completed","partially completed"="PO(s) Partially Completed")
-  hit <- match(tolower(value),names(aliases))
-  if(!is.na(hit)) unname(aliases[hit]) else value
-}
-requisition_merge_statuses <- function(records) {
-  df <- ensure_requisition_columns(records)
-  log <- data.frame(Action=character(),`Record ID`=character(),Date=character(),Item=character(),Project=character(),Amount=character(),Details=character(),check.names=FALSE)
-  for(i in seq_len(nrow(df))) {
-    old <- df[i,,drop=FALSE];row <- old
-    current <- requisition_normalize_status(requisition_value(row,"Status"))
-    raw <- requisition_value(row,"ERP Status");erp <- requisition_normalize_status(raw)
-    legacy_receipt <- requisition_value(row,"ERP Receipt Status")
-    lines <- strsplit(requisition_value(row,"Status History"),"\n",fixed=TRUE)[[1L]]
-    imported <- which(grepl(" | ERP screenshot update | ",lines,fixed=TRUE))
-    manual <- which(grepl("Status changed:",lines,fixed=TRUE))
-    later_manual <- length(manual)>0L && (!length(imported) || max(manual)>max(imported))
-    selected <- if(nzchar(erp) && erp %in% requisition_statuses && !later_manual) erp else current
-    row$Status <- selected
-    detail <- paste0("Merged into one Status: previous Status=",requisition_value(old,"Status"),
-      "; previous ERP Request State=",raw,"; previous ERP receipt=",legacy_receipt,
-      "; selected Status=",selected,if(later_manual) ". Preserved the later manual status edit." else ".",
-      " Original dates, quantities, prices and project allocations retained; no receipt date inferred.")
-    if(nzchar(raw)||nzchar(legacy_receipt)||selected!=requisition_value(old,"Status")) {
-      row <- requisition_add_history(row,"User-requested status merge 1.7",detail)
-      df[i,names(row)] <- row
-      log <- dplyr::bind_rows(log,data.frame(Action="Merge status",`Record ID`=requisition_value(row,"Record ID"),Date=requisition_value(row,"Request Date"),Item=requisition_value(row,"Item Description"),Project=funding_request_project(row),Amount=as.character(requisition_amounts(row)),Details=detail,check.names=FALSE))
-    }
-  }
-  df <- df[,setdiff(names(df),c("ERP Status","ERP Receipt Status")),drop=FALSE]
-  list(records=df,log=log)
-}
 
-# The workflow enums shown in Settings are the same values used by the forms.
-requisition_managed_vocabularies <- function() list(
-  `Requisition Status`=requisition_statuses,`Requisition Priority`=requisition_priorities,
-  `Request Type`=c("Buyer to determine","Special Item Request","Inventory","Service Request"),
-  `Purchase Category`=requisition_channels,`ERP Requisition Type`=requisition_types,
-  `Project Status`=funding_project_statuses,`Project Budget Cycle`=funding_budget_cycles,
-  `Project Limit Policy`=funding_limit_policies)
-requisition_settings_update <- function(roles,control,fields) {
-  plain <- function(df) {df <- df[,setdiff(names(df),".row_id"),drop=FALSE];df[] <- lapply(df,as.character);df}
-  roles <- plain(roles);control <- plain(control);fields <- plain(fields)
-  if(exists("inventory_field_dictionary",mode="function"))fields<-inventory_field_dictionary(fields)
-  # Preserve every existing permission, including an explicit funding No.
-  for(pair in list(c("View Funding Projects","View Requisitions"),c("Manage Funding Projects","Manage Requisitions"))) {
-    if(!pair[1L] %in% names(roles)) {
-      roles[[pair[1L]]] <- if(pair[2L] %in% names(roles)) as.character(roles[[pair[2L]]]) else rep("No",nrow(roles))
-      if(pair[1L]=="View Funding Projects" && "View Reports" %in% names(roles)) {
-        former_reports <- tolower(trimws(as.character(roles[["View Reports"]]))) %in% c("yes","y","true","1")
-        roles[[pair[1L]]][former_reports] <- "Yes"
-      }
-    }
-  }
-  order <- c("Role","View Dashboard","View Inventory","Manage Inventory","Perform Physical Count","View Requisitions","Manage Requisitions","View Funding Projects","Manage Funding Projects")
-  roles <- roles[,c(intersect(order,names(roles)),setdiff(names(roles),order)),drop=FALSE]
-  vocab <- requisition_managed_vocabularies()
-  needed <- max(c(nrow(control),vapply(vocab,length,integer(1))))
-  if(nrow(control)<needed) for(i in seq.int(nrow(control)+1L,needed)) control[i,] <- ""
-  for(name in names(vocab)) {
-    control[[name]] <- rep("",nrow(control));control[[name]][seq_along(vocab[[name]])] <- vocab[[name]]
-  }
-  # Field names can occur in more than one module, so scoped inventory
-  # definitions such as equipment Funding Source are not repurposed.
-  definitions <- list(
-    c("Record ID","Stable internal line identifier. Different from the ERP requisition ID.","GULAB-REQ-00000104","Requisitions","Text / System ID","ID_Counters.xlsx"),
-    c("Item Description","Item or service requested; the primary name shown in Requisitions and Dashboard.","Cryo-tags","Requisitions","Text",""),
-    c("Status","One status. Requested = asked for in the Hub, not in ERP yet; every other value is the ERP status. Received and PO(s) Completed are fulfilled; Canceled and Denied are excluded from funding totals; all other states (including Partially Dispatched and PO(s) Partially Completed) are pending.","PO(s) Dispatched","Requisitions","Controlled list","Controlled Vocabularies: Requisition Status"),
-    c("Priority","ERP priority: Low, Medium or High. Editable in the main table and forms; does not change amounts or funding periods.","Medium","Requisitions","Controlled list","Controlled Vocabularies: Requisition Priority"),
-    c("Project","Seven-digit funding project. Legacy FundingSource/Project aliases share one allocation and are never counted twice.","2014233","Requisitions","Project reference","Funding Projects: Project ID"),
-    c("Total Price","Entire item/service line total in USD; authoritative for reports and project usage. Do not multiply this total by Quantity again.","358.00","Requisitions","Currency",""),
-    c("Price Per UOM","Derived unit price: Total Price divided by Quantity. Historical unit-price rows retain their legacy line totals.","179.00","Requisitions","Currency / derived","Total Price / Quantity"),
-    c("Quantity","Requested quantity in the order unit. Independent of the explicitly entered line total.","2","Requisitions","Positive number",""),
-    c("Requester","The person who needs or uses the item or service.","Jane Doe (jdoe)","Requisitions","User reference","Settings: Users"),
-    c("Requisition Originator","The person operating/submitting the ERP or supplier order, shown as Order operator.","Jane Doe (jdoe)","Requisitions","User reference","Settings: Users"),
-    c("Request Date","Internal request date. Determines the funding project's reporting period.","2026-10-28","Requisitions","Date / calendar",""),
-    c("Order Date","Order date; an empty historical value is filled from Request Date and recorded in History.","2026-10-28","Requisitions","Date / calendar",""),
-    c("Expected Delivery","Existing expected item delivery or service date; may be estimated from Order Date plus Lead Time Days. Estimates stay separate from actual Received Date.","2026-11-05","Requisitions","Optional date / calendar",""),
-    c("Lead Time Days","ERP supplier lead time. Fill Expected Delivery explicitly from Order Date; does not change actual receipt or funding periods.","3","Requisitions","Optional whole days","ERP / reviewed input"),
-    c("Lead Time Basis","Calendar days or working days (Monday-Friday; no holidays). Choose the basis when ERP does not specify it.","Calendar days","Requisitions","Controlled list","Import / delivery editor"),
-    c("ERP Buyer","ERP buyer code extracted from item details, kept separately from the actual order operator.","BUYER_LAB_RESEARCH","Requisitions","Optional text","ERP"),
-    c("ERP Ship To","ERP shipping destination code; kept separately from the Ship To contact @@ship_to@@.","CTRLRCVGEN","Requisitions","Optional text","ERP"),
-    c("ERP Item Category","Item category description extracted from a catalog item; does not determine its purchase channel.","Laboratory equipment","Requisitions","Optional text","ERP"),
-    c("Received Date","Actual lab receipt or service completion date, if known. An ERP status change does not insert an assumed date.","2026-11-06","Requisitions","Optional date / calendar",""),
-    c("Quantity Received","Actual received quantity, when known. Unknown quantities stay blank.","1","Requisitions","Optional nonnegative number",""),
-    c("Ship To","Delivery contact. Default is @@ship_to@@.","@@ship_to@@","Requisitions","Text",""),
-    c("ERP Business Unit","ERP business unit, displayed together with the requisition ID.","30000","Requisitions","Text","ERP"),
-    c("ERP Requisition ID","ERP reference ID; not a PO number or internal Record ID. Shared project allocation lines may share this ID.","9300315424","Requisitions","Text","ERP"),
-    c("ERP Requester","Person shown as Requester/Requested For in ERP. Browser sync preserves the separate lab end user and order operator.","JDOE","Requisitions","Optional text","ERP browser / reviewed import"),
-    c("ERP Requisition Name","ERP order title. Native item descriptions are used for new item-line imports; existing item names change only when explicitly selected.","GeneTex:FBXL3 antibody_25ul","Requisitions","Optional text","ERP browser / reviewed import"),
-    c("ERP Line","ERP item line identifier, matched together with business unit and requisition ID to avoid duplicate purchases.","1","Requisitions","Optional text","ERP browser / reviewed import"),
-    c("ERP Requisition Total","ERP header total for reconciliation only; excluded from line-cost calculations. Browser list sync never replaces Total Price with a header total. New one-item header imports require explicit confirmation.","2946.58","Requisitions","Currency / reference","ERP"),
-    c("ERP Requisition Date","ERP requisition creation date. Retained separately from the internal Request Date used for project periods.","2026-10-27","Requisitions","Optional date","ERP"),
-    c("Request Category","General request type, including inventory, special item and service requests.","Special Item Request","Requisitions","Controlled list","Controlled Vocabularies: Request Type"),
-    c("Purchase Channel","Where to source the purchase; separate from item/service type.","Special Request","Requisitions","Controlled list","Controlled Vocabularies: Purchase Category"),
-    c("Request Type","ERP requisition type: Standard, Amount Only or Bill Only.","Standard","Requisitions","Controlled list","Controlled Vocabularies: ERP Requisition Type"),
-    c("Unit of Measure (UOM)","Order unit shared by request categories. The interface shows its code before the separator.","EA","Requisitions","Controlled list","Controlled Vocabularies: UOM"),
-    c("Supplier / Vendor","Enterprise supplier for Special Requests; other purchase channels may use a suggested supplier.","Fisher Scientific","Requisitions","Controlled list / text","Controlled Vocabularies: Enterprise Supplier/Vendor"),
-    c("UNSPSC Category","Special Request category description. The dropdown keeps the complete stored code/description.","LAB SUPPLIES","Requisitions","Controlled list","Controlled Vocabularies: UNSPSC Category"),
-    c("Status History","Previous status values, ERP source states, amount/project changes and manual updates. Prior versions are retained when edited.","Pending -> Received","Requisitions","History / text",""),
-    c("Project ID","Seven-digit funding project identifier; the only project key used for request allocation.","2014364","Funding Projects","Text / unique",""),
-    c("Status","Project availability: Active, Paused, Frozen, Closed or Archived. Expired/Not started are derived from validity dates; historical amounts remain visible.","Active","Funding Projects","Controlled list","Controlled Vocabularies: Project Status"),
-    c("Budget Cycle","Reporting/limit cycle. Each project's displayed month is independent and does not change its saved limits.","Monthly","Funding Projects","Controlled list","Controlled Vocabularies: Project Budget Cycle"),
-    c("Cycle Limit","Maximum requested/committed amount for the selected project cycle; no unused-budget rollover.","4000.00","Funding Projects","Currency",""),
-    c("Limit Policy","Warn or Block new commitments. Existing historical costs remain included.","Warn","Funding Projects","Controlled list","Controlled Vocabularies: Project Limit Policy"),
-    c("Valid From","First valid project date, if specified.","2026-01-01","Funding Projects","Optional date / calendar",""),
-    c("Valid Through","Last valid project date, if specified. Expiration does not erase prior usage.","2026-12-31","Funding Projects","Optional date / calendar",""))
-  specs <- c("Field Name","Definition / Use","Example","Used In","Data Type","Controlled Vocabulary / Source")
-  for(name in c("Order",specs)) if(!name %in% names(fields)) fields[[name]] <- rep("",nrow(fields))
-  obsolete <- fields[["Field Name"]] %in% c("Needed By","ERP Status","ERP Receipt Status","ERP Request State","Assigned To") & grepl("Requisitions",as.character(fields[["Used In"]]),fixed=TRUE)
-  obsolete[is.na(obsolete)] <- FALSE;fields <- fields[!obsolete,,drop=FALSE]
-  for(def in definitions) {
-    hit <- which(as.character(fields[["Field Name"]])==def[1L] & as.character(fields[["Used In"]])==def[4L])
-    if(length(hit)>1L) stop("Duplicate scoped field definitions: ",def[1L]," / ",def[4L])
-    if(!length(hit)) {
-      row <- fields[0,,drop=FALSE];row[1L,] <- ""
-      high <- suppressWarnings(as.numeric(fields$Order));row$Order <- as.character(max(c(0,high),na.rm=TRUE)+1L)
-      fields <- dplyr::bind_rows(fields,row);hit <- nrow(fields)
-    }
-    for(j in seq_along(specs)) fields[[specs[j]]][hit] <- def[j]
-  }
-  out <- list(Role_Permissions=roles,ControlTable=control,Inventory_Field_Definitions=fields)
-  lapply(out,function(df){df$.row_id <- seq_len(nrow(df));df})
-}
-requisition_prepare_data_bundle <- function(data) {
-  if(exists("inventory_archive_legacy_ids",mode="function"))for(name in names(data)[grepl("^INV_",names(data))])data[[name]]<-inventory_archive_legacy_ids(data[[name]])
-  if("Requisitions" %in% names(data)) data$Requisitions <- requisition_merge_statuses(data$Requisitions)$records
-  needed <- c("Role_Permissions","ControlTable","Inventory_Field_Definitions")
-  if(all(needed %in% names(data))) {
-    aligned <- requisition_settings_update(data$Role_Permissions,data$ControlTable,data$Inventory_Field_Definitions)
-    data[names(aligned)] <- aligned
-  }
-  data
-}
 
-requisition_export_data <- function(df) {
-  out <- strip_internal_columns(df)
-  out[["Total Price"]] <- requisition_amounts(df)
-  out[,setdiff(names(out),c("Needed By","Assigned To","ERP Status","ERP Receipt Status","Rush Requested","Rush Reason")),drop=FALSE]
-}
 
 # Local ERP capture: parsing never writes; only the explicit reviewed Save adds a line.
 requisition_lead_bases <- c("Calendar days", "Working days (Mon-Fri)")
-requisition_estimate_delivery <- function(date, days, basis = "Calendar days") {
-  date <- requisition_date(date); raw <- requisition_text(days)
-  if (!nzchar(date) || !nzchar(raw)) return("")
-  n <- suppressWarnings(as.numeric(raw))
-  if (!is.finite(n) || n < 0 || n != floor(n) || n > 3650) stop("Lead time must be a whole number from 0 to 3650 days.")
-  if (!basis %in% requisition_lead_bases) stop("Choose calendar days or working days.")
-  day <- as.Date(date)
-  if (basis == "Calendar days") return(as.character(day + n))
-  remaining <- n
-  while (remaining > 0) {day <- day + 1; if (!as.integer(format(day,"%u")) %in% c(6L,7L)) remaining <- remaining - 1}
-  as.character(day)
-}
 requisition_capture_labels <- list(
   `Business Unit/Requisition ID`=c("Business Unit/Requisition ID","Business Unit / Requisition ID"),
   `ERP Requisition ID`=c("ERP Requisition ID","Requisition ID"), `ERP Business Unit`=c("ERP Business Unit","Business Unit"),
@@ -1776,266 +970,11 @@ requisition_capture_labels <- list(
   Project=c("Funding Source/Project","Funding Source / Project","FundingSource","Funding Source","Funding Project","Funding Project ID","Project ID","Project Number","Project #","Project No.","Project"),
   `Item Link`=c("Item Link","Product Link"), `Request Category`=c("Request Type"),
   Fund=c("Fund"),Department=c("Department","Dept"),`Operating Unit`=c("Operating Unit","Oper Unit"),`PC Business Unit`=c("PC Business Unit","PC Bus Unit"),Activity=c("Activity"),`Delivery Location`=c("Delivery Location"))
-requisition_capture_clean <- function(x) {
-  x <- gsub("\u00a0"," ",as.character(x),fixed=TRUE)
-  x <- gsub("\r\n?","\n",x,perl=TRUE)
-  trimws(x)
-}
-requisition_capture_number <- function(x) {
-  x <- requisition_capture_clean(requisition_text(x))
-  hit <- regexpr("-?[0-9]+(?:,[0-9]{3})*(?:\\.[0-9]+)?",x,perl=TRUE)
-  if (hit[1L]<0) return(NA_real_)
-  suppressWarnings(as.numeric(gsub(",","",regmatches(x,hit),fixed=TRUE)))
-}
-requisition_capture_parse <- function(text) {
-  text <- requisition_capture_normalize(text)
-  source_text<-text
-  source_kind<-if(startsWith(text,"ERP import source:"))trimws(sub("^ERP import source:","",strsplit(text,"\n",fixed=TRUE)[[1L]][1L]))else if(startsWith(text,"# GULAB POSITIONED OCR"))"Screenshot OCR"else"Pasted text"
-  if(startsWith(text,"# GULAB POSITIONED OCR"))text<-strsplit(text,"# ORIGINAL OCR TEXT (review only)",fixed=TRUE)[[1L]][1L]
-  if(startsWith(text,"ERP import source:"))text<-strsplit(text,"Original page text (for review):",fixed=TRUE)[[1L]][1L]
-  if (!nzchar(text)) stop("Paste ERP text or extract a screenshot first.")
-  if (nchar(text,type="bytes")>100000) stop("Paste one item at a time (maximum 100 KB of text).")
-  if (length(gregexpr("(?i)Item Summary",text,perl=TRUE)[[1L]])>1L) stop("Paste one item summary at a time.")
-  refs <- regmatches(text,gregexpr("[0-9]{5}\\s*/\\s*[0-9]{8,12}",text,perl=TRUE))[[1L]]
-  if (length(unique(refs))>1L) stop("This contains several ERP requisitions. Paste one item or one table row at a time.")
-  labels <- unlist(requisition_capture_labels,use.names=FALSE)
-  owners <- rep(names(requisition_capture_labels),lengths(requisition_capture_labels))
-  key <- function(x) tolower(gsub("[^[:alnum:]]","",x))
-  lookup <- function(x) {i <- match(key(x),key(labels));if(is.na(i)) "" else owners[i]}
-  values <- list(); warnings <- character(); description <- ""
-  lines <- strsplit(text,"\n",fixed=TRUE)[[1L]]
-  # A copied single ERP table row keeps header/value positions, including empty cells.
-  tabbed <- which(grepl("\t",lines,fixed=TRUE))
-  if (length(tabbed)>=2L) {
-    cells <- lapply(lines[tabbed],function(x) strsplit(paste0(x,"\tEND"),"\t",fixed=TRUE)[[1L]])
-    keys <- vapply(cells[[1L]],lookup,character(1))
-    if(sum(nzchar(keys))>=2L) {
-      if(length(cells)>2L) stop("Paste only one ERP table row plus its header.")
-      for(i in which(nzchar(keys))) if(i<=length(cells[[2L]])){name<-keys[i];value<-trimws(cells[[2L]][i]);if(name=="Project"&&!is.null(values[[name]])&&nzchar(values[[name]]))values[[name]]<-paste(values[[name]],value,sep="\n")else values[[name]]<-value}
-    }
-  }
-  if(!length(values)) {
-    escape <- function(x)gsub("([][{}()+*^$.|?\\\\])","\\\\\\1",x,perl=TRUE)
-    escaped<-vapply(labels,escape,character(1));ordered<-order(nchar(escaped),decreasing=TRUE)
-    prefix<-paste0("(?i)^(",paste(escaped[ordered],collapse="|"),")\\s*:?\\s*")
-    heads<-rep("",length(lines));inline<-rep("",length(lines))
-    for(i in seq_along(lines)) {
-      candidate<-trimws(lines[i]);full<-lookup(candidate)
-      if(nzchar(full)){heads[i]<-full;next}
-      hit<-regexpr(prefix,candidate,perl=TRUE)
-      if(hit[1L]>0L) {
-        label<-trimws(sub(":?\\s*$","",regmatches(candidate,hit),perl=TRUE));name<-lookup(label)
-        value<-trimws(substring(candidate,attr(hit,"match.length")+1L))
-        if(name%in%c("Total Price","Header Total","Unit Price","Quantity","Lead Time Days")&&nzchar(value)&&!grepl("^[($ -]*[0-9]",value))next
-        heads[i]<-name;inline[i]<-value
-      }
-    }
-    at<-which(nzchar(heads))
-    if(length(at)>=2L) {
-      for(j in seq_along(at)) {
-        i<-at[j];end<-if(j<length(at))at[j+1L]-1L else length(lines)
-        tail<-if(end>i)lines[seq.int(i+1L,end)]else character()
-        value<-trimws(paste(c(inline[i],tail),collapse="\n"))
-        value<-sub("(?is)\\n?\\s*(?:Attributes|Schedule [0-9]+|Line Details|Add to Cart|Done)\\b.*$","",value,perl=TRUE)
-        name<-heads[i]
-        if(name%in%c("ERP Requisition ID","ERP Business Unit")&&!is.null(values[[name]])&&nzchar(values[[name]])&&nzchar(value)&&values[[name]]!=value)stop("Several ERP requisitions were found. Paste one requisition at a time.")
-        if(name=="Project"&&!is.null(values[[name]])&&nzchar(values[[name]]))values[[name]]<-paste(values[[name]],value,sep="\n")else if(is.null(values[[name]])||!nzchar(values[[name]]))values[[name]]<-value
-      }
-      before<-if(at[1L]>1L)paste(lines[seq_len(at[1L]-1L)],collapse="\n")else""
-      summary<-regexpr("(?i)Item Summary\\s*",before,perl=TRUE)
-      if(summary[1L]>0L)description<-trimws(substring(before,summary[1L]+attr(summary,"match.length")))
-    }else{
-      # Compact OCR / single-line labels keep the original fallback parser.
-      pattern<-paste0("(?i)(?<![A-Za-z0-9_])(?:",paste(escaped[ordered],collapse="|"),")\\s*:?\\s*")
-      matches<-gregexpr(pattern,text,perl=TRUE)[[1L]]
-      if(matches[1L]>0L) {
-        size<-attr(matches,"match.length")
-        for(i in seq_along(matches)) {
-          label<-trimws(sub(":?\\s*$","",substr(text,matches[i],matches[i]+size[i]-1L),perl=TRUE));name<-lookup(label);if(!nzchar(name))next
-          end<-if(i<length(matches))matches[i+1L]-1L else nchar(text)
-          value<-trimws(substr(text,matches[i]+size[i],end))
-          value<-sub("(?is)\\n?\\s*(?:Attributes|Schedule [0-9]+|Line Details|Add to Cart|Done)\\b.*$","",value,perl=TRUE)
-          if(name=="Project"&&!is.null(values[[name]])&&nzchar(values[[name]]))values[[name]]<-paste(values[[name]],value,sep="\n")else if(is.null(values[[name]])||!nzchar(values[[name]]))values[[name]]<-value
-        }
-        first<-min(matches);summary<-regexpr("(?i)Item Summary\\s*",text,perl=TRUE)
-        if(summary[1L]>0L&&summary[1L]<first)description<-trimws(substr(text,summary[1L]+attr(summary,"match.length"),first-1L))
-      }
-    }
-  }
-  # OCR artifacts from input borders/search icons stay out of identifier values.
-  for(name in c("ERP Ship To","Deliver To")) if(!is.null(values[[name]])) values[[name]] <- trimws(gsub("^[|\\[\\] ]+|[|\\[\\] ]+$","",values[[name]],perl=TRUE))
-  for(name in c("Supplier Item #","Manufacturer Item #","ERP Buyer","Item Master ID")) if(!is.null(values[[name]])) values[[name]] <- trimws(strsplit(values[[name]],"\n",fixed=TRUE)[[1L]][1L])
-  source_values<-values
-  if(nzchar(description))source_values[["Item Description"]]<-gsub("\\s+"," ",description,perl=TRUE)
-  get <- function(name) requisition_text(values[[name]])
-  if(!nzchar(get("Item Description")) && nzchar(description)) values[["Item Description"]] <- gsub("\\s+"," ",description,perl=TRUE)
-  if(!nzchar(get("Item Description")) && nzchar(get("ERP Requisition Name"))) values[["Item Description"]] <- get("ERP Requisition Name")
-  if(grepl("(?:[.]{3}|…)[ ]*$",get("Item Description"),perl=TRUE)&&nzchar(get("ERP Requisition Name"))) {
-    values$Notes<-paste("ERP item text was truncated:",get("Item Description"));values[["Item Description"]]<-get("ERP Requisition Name")
-    warnings<-c(warnings,"The displayed item text was truncated. The requisition name is used as the description; verify the product.")
-  }
-  combined <- get("Business Unit/Requisition ID")
-  if(nzchar(combined)) {
-    ref <- regmatches(combined,regexpr("[0-9]{5}\\s*/\\s*[0-9]{8,12}",combined,perl=TRUE))
-    if(length(ref)&&nzchar(ref)) {parts <- trimws(strsplit(ref,"/",fixed=TRUE)[[1L]]);values[["ERP Business Unit"]]<-parts[1L];values[["ERP Requisition ID"]]<-parts[2L]}
-  }
-  for(name in c("Request Date","Order Date","Received Date","Expected Delivery","ERP Requisition Date")) if(nzchar(get(name))) {
-    parsed <- tryCatch(requisition_date(get(name)),error=function(e) "")
-    if(!nzchar(parsed)) warnings <- c(warnings,paste(name,"could not be read; choose the date."))
-    values[[name]] <- parsed
-  }
-  for(name in c("ERP Requisition ID","ERP Business Unit","ERP Line")) if(nzchar(get(name))) {
-    if(!grepl("^[0-9]+$",get(name))) {warnings <- c(warnings,paste(name,"needs confirmation."));values[[name]] <- ""}
-  }
-  quantity <- requisition_capture_number(get("Quantity"))
-  if(!is.finite(quantity)||quantity<=0) {quantity<-1;warnings<-c(warnings,"Quantity was missing or unreadable; defaulted to 1. Confirm it.")}
-  unit <- get("Unit of Measure (UOM)")
-  if(!nzchar(unit)) unit <- trimws(sub("^-?[0-9]+(?:,[0-9]{3})*(?:\\.[0-9]+)?\\s*","",get("Quantity"),perl=TRUE))
-  uoms <- c(each="EA",ea="EA",box="BX",bx="BX",case="CA",ca="CA",bottle="BO",bo="BO",pack="PK",pk="PK",kit="KT",kt="KT",piece="PC",pc="PC",tube="TB",tb="TB",vial="VI",vi="VI")
-  candidate <- tolower(sub("\\s.*$","",unit));if(candidate %in% names(uoms)) unit<-unname(uoms[candidate])
-  if(!nzchar(unit)) {unit<-"EA";warnings<-c(warnings,"Unit was not shown; defaulted to EA. Confirm it.")}
-  total <- requisition_capture_number(get("Total Price"));header<-requisition_capture_number(get("Header Total"));price<-requisition_capture_number(get("Unit Price"))
-  basis <- if(is.finite(total)) "Line total" else if(is.finite(header)) "ERP requisition total" else if(is.finite(price) && grepl("(?i)Item Summary|Schedule Details|Price Per UOM|Unit Price",text,perl=TRUE)) "Unit price" else "Line total"
-  if(is.finite(price)&&!is.finite(total)&&!is.finite(header)&&basis=="Line total") warnings<-c(warnings,"Price alone does not identify a unit or line amount. Confirm This amount is before saving; the default counts it once as a line total.")
-  amount <- if(is.finite(total)) total else if(is.finite(header)) header else price
-  if(basis=="ERP requisition total") warnings<-c(warnings,"Total Amount is an ERP header total. Confirm it covers only this item; do not repeat the entire header amount on multiple lines.")
-  if(!is.finite(amount)) warnings<-c(warnings,"Price was not found. Enter the amount before saving.")
-  currency <- unique(toupper(regmatches(text,gregexpr("(?i)\\b(?:USD|EUR|GBP|CAD|AUD|CNY|JPY|CHF)\\b",text,perl=TRUE))[[1L]]))
-  if(length(setdiff(currency,"USD"))) stop("This text includes a non-USD currency. Convert and review a USD line amount before importing; no exchange rate is assumed.")
-  if(!length(currency)) warnings<-c(warnings,"Currency was not shown. Confirm the amount is USD.")
-  lead <- requisition_capture_number(get("Lead Time Days"))
-  if(!is.finite(lead)||lead<0||lead!=floor(lead)||lead>3650) lead <- NA_real_
-  if(nzchar(get("Project"))) {
-    projects<-unique(regmatches(get("Project"),gregexpr("(?<![0-9])[0-9]{7}(?![0-9])",get("Project"),perl=TRUE))[[1L]])
-    if(length(projects)==1L)values$Project<-projects else {
-      values$Project<-""
-      warnings<-c(warnings,if(length(projects)>1L)"Several project numbers were found. Select the correct project; none is guessed."else"The Project field was found but its seven-digit number could not be read. Confirm the project.")
-    }
-  }else warnings<-c(warnings,"Project is not shown. Select a funding project; no project is guessed.")
-  if(source_kind=="Screenshot OCR")warnings<-c(warnings,"Screenshot OCR: compare the description, numbers and accounting fields with the original before saving.",if(!nzchar(get("Requisition Originator")))"Order operator was not shown in this screenshot; confirm the default operator."else character())
-  if(!nzchar(get("Item Description"))) warnings<-c(warnings,"Item description was not found. Enter it before saving.")
-  if(!nzchar(get("Request Date"))) {values[["Request Date"]]<-if(nzchar(get("ERP Requisition Date"))) get("ERP Requisition Date") else as.character(Sys.Date());warnings<-c(warnings,"Request date defaulted from the ERP requisition date or today. Confirm it; project periods use this date.")}
-  if(!nzchar(get("Order Date"))) {values[["Order Date"]]<-get("Request Date");warnings<-c(warnings,"Order date defaulted to Request date; confirm before estimating delivery.")}
-  if(nzchar(get("Status"))) {state<-requisition_normalize_status(get("Status"));if(!state %in% requisition_statuses) {gulab_register_erp_status(state);warnings<-c(warnings,paste0("New ERP status added to the list: ",state))};values$Status<-state} else values$Status<-"Open"
-  channel <- if(grepl("(?i)Special (?:Item )?Request|Service Request",text,perl=TRUE)) "Special Request" else "Buyer to determine"
-  category <- if(channel=="Special Request") if(grepl("(?i)Service Request",text,perl=TRUE)) "Service Request" else "Special Item Request" else "Buyer to determine"
-  if(grepl("(?i)Catalog Item",text,perl=TRUE)) warnings<-c(warnings,"Catalog item recognized. Choose the exact purchase category (item master, hosted catalog or punchout); catalog alone does not identify the channel.")
-  if(nzchar(get("ERP Header State"))&&get("ERP Header State")!=get("Status"))warnings<-c(warnings,paste("ERP header state:",get("ERP Header State"),"; item state:",get("Status"),". Confirm the line status; canceled requests contribute zero."))
-  if(is.finite(total)&&is.finite(header)&&abs(total-header)>.005)warnings<-c(warnings,paste0("ERP header total is ",currency_text(header),"; this item line is ",currency_text(total),". They are retained separately. Canceled requests contribute zero to funding usage."))
-  date_invalid<-function(n){raw<-requisition_text(source_values[[n]]);nzchar(raw)&&!nzchar(tryCatch(requisition_date(raw),error=function(e)""))}
-  request_given<-nzchar(requisition_text(source_values[["Request Date"]]))&&!date_invalid("Request Date")
-  if(date_invalid("Request Date")||(date_invalid("ERP Requisition Date")&&!request_given)) {
-    values[["Request Date"]]<-""
-    if(!nzchar(requisition_text(source_values[["Order Date"]]))||date_invalid("Order Date"))values[["Order Date"]]<-""
-    warnings<-c(warnings,"The source date is invalid. Choose the correct request and order dates; today's date is not substituted.")
-  }
-  if(date_invalid("Order Date"))values[["Order Date"]]<-""
-  list(values=values,quantity=quantity,unit=unit,amount=amount,price_basis=basis,lead=lead,channel=channel,category=category,warnings=unique(warnings),text=source_text,source_values=source_values,source_kind=source_kind)
-}
 requisition_capture_ocr_mode <- function() gulab_ocr_status()$mode
 requisition_capture_ocr_plain <- function(path,name,size) {
   mode<-requisition_capture_ocr_mode()
   if(!nzchar(mode))stop("Screenshot uploaded, but OCR is not ready. Click Enable screenshot OCR, then Retry screenshot. Pasted ERP text remains available.")
   gulab_ocr_run_text(mode,path,3L)
-}
-requisition_capture_form <- function(ns,parsed,store) {
-  val<-function(nm,default="") {x<-requisition_text(parsed$values[[nm]]);if(nzchar(x)) x else default}
-  id<-function(x) ns(paste0("capture_",x))
-  person<-function(x,default)requisition_capture_person(x,store,default)
-  status<-if(requisition_is_admin(store)) val("Status","Open") else "Requested"
-  tagList(
-    conditionalPanel(sprintf("input['%s'] === '__NEW__'",ns("capture_target")),uiOutput(id("duplicate_notice"))),
-    if(length(parsed$warnings)) tags$details(open=TRUE,tags$summary("Check these fields"),tags$ul(lapply(parsed$warnings,tags$li))),
-    div(class="record-form-grid",
-      textInput(id("item"),"Item description *",val("Item Description")),funding_project_input(id("project"),val("Project"),store),
-      requisition_person_input(id("requester"),"Requester / end user *",person(val("Requester"),requisition_actor(store)),store),
-      requisition_person_input(id("operator"),"Order operator",person(val("Requisition Originator"),site_cfg("default_operator","")),store,optional=TRUE),
-      selectInput(id("status"),"Status",if(requisition_is_admin(store)) requisition_statuses else "Requested",selected=status),
-      selectInput(id("priority"),"Priority",requisition_priorities,selected={p<-val("Priority","Medium");i<-match(tolower(p),tolower(requisition_priorities));if(is.na(i)) "Medium" else requisition_priorities[i]}),
-      textInput(id("erp"),"ERP requisition (Business Unit/ID)",requisition_capture_reference(val("ERP Requisition ID"),val("ERP Business Unit"))$display,placeholder="30000/9300315605"),
-      numericInput(id("quantity"),"Quantity *",parsed$quantity,min=.001),
-      requisition_option_input(id("unit"),"Unit / UOM","UOM",parsed$unit,store),
-      numericInput(id("amount"),"Amount shown in ERP (USD) *",parsed$amount,min=0,step=.01),
-      selectInput(id("price_basis"),"This amount is",c("Line total","Unit price","ERP requisition total"),selected=parsed$price_basis)),
-    uiOutput(id("total")),
-    conditionalPanel(sprintf("input['%s'] === 'ERP requisition total'",id("price_basis")),checkboxInput(id("header_confirm"),"I confirm this ERP requisition total applies to this one item (not a header total to repeat on several items).",FALSE)),
-    h4("Dates and delivery"),
-    div(class="record-form-grid",
-      requisition_date_input(id("request_date"),"Request date *",val("Request Date")),
-      requisition_date_input(id("order_date"),"Order date",val("Order Date")),
-      numericInput(id("lead"),"Lead Time Days",parsed$lead,min=0,max=3650,step=1),
-      selectInput(id("lead_basis"),"Lead time basis",requisition_lead_bases),
-      requisition_date_input(id("expected"),"Expected delivery (explicit or manual)",val("Expected Delivery")),
-      requisition_date_input(id("received_date"),"Actual received date (only if known)",val("Received Date"))),
-    checkboxInput(id("estimate"),"Estimate expected delivery from order date and lead time",is.finite(parsed$lead)&&!nzchar(val("Expected Delivery"))),
-    uiOutput(id("estimate_note")),
-    p(class="text-muted","Estimates are editable, are not actual receipt dates, and do not affect project periods. Working days exclude weekends only; no holidays are assumed."),
-    tags$details(open=TRUE,tags$summary("Supplier and purchase category"),div(class="record-form-grid",
-      textInput(id("vendor"),"Supplier / Vendor",val("Supplier / Vendor")),textInput(id("catalog"),"Supplier item number",val("Supplier Item #")),
-      selectInput(id("category"),"Request type",c("Buyer to determine","Special Item Request","Inventory","Service Request"),selected=parsed$category),
-      selectInput(id("channel"),"Purchase category",requisition_channel_choices,selected=parsed$channel),
-      textInput(id("manufacturer"),"Manufacturer",val("Manufacturer")),textInput(id("manufacturer_item"),"Manufacturer item number",val("Manufacturer Item #")),
-      requisition_shipto_input(id("ship"),"Ship to / contact",val("Ship To"),store,tryCatch(store$access_profile()$username,error=function(e)"")),textInput(id("attention"),"Attention to",val("Deliver To","@@ship_to@@")),
-      textInput(id("link"),"Product link",val("Item Link")))),
-    tags$details(tags$summary("Additional extracted ERP details"),div(class="record-form-grid",
-      div(style="display:none",textInput(id("business_unit"),"ERP business unit",val("ERP Business Unit"))),
-      selectInput(id("erp_type"),"ERP requisition type",requisition_types,selected=val("ERP Requisition Type","Standard")),
-      textInput(id("budget_status"),"ERP budget check status",val("ERP Budget Status")),textInput(id("line"),"ERP line (if known)",val("ERP Line")),
-      requisition_date_input(id("erp_date"),"ERP requisition date",val("ERP Requisition Date")),
-      textInput(id("erp_name"),"ERP requisition name",val("ERP Requisition Name")),
-      textInput(id("supplier_location"),"Supplier location",val("Supplier Location")),
-      textInput(id("master"),"COH item master ID",val("Item Master ID")),
-      textInput(id("category_name"),"UNSPSC category",val("UNSPSC Category")),textInput(id("item_category"),"ERP item category",val("ERP Item Category")),
-      textInput(id("buyer"),"ERP buyer",val("ERP Buyer")),textInput(id("erp_ship"),"ERP Ship To code",val("ERP Ship To")),
-      textInput(id("fund"),"Fund",val("Fund")),textInput(id("department"),"Department",val("Department")),
-      textInput(id("operating_unit"),"Operating Unit",val("Operating Unit")),textInput(id("pc_business_unit"),"PC Business Unit",val("PC Business Unit")),
-      textInput(id("activity"),"Activity",val("Activity")),textInput(id("delivery_location"),"Delivery location",val("Delivery Location"))),
-      textAreaInput(id("notes"),"Notes",value=val("Notes"),rows=2,width="100%")),
-    tags$details(tags$summary("Original pasted / OCR text"),tags$pre(style="white-space:pre-wrap;max-height:180px;overflow:auto",parsed$text)))
-}
-requisition_capture_collect <- function(input,parsed,store) {
-  get<-function(nm) input[[paste0("capture_",nm)]]
-  txt<-function(nm) requisition_text(get(nm))
-  item<-txt("item");qty<-requisition_num(get("quantity"));amount<-requisition_num(get("amount"));basis<-txt("price_basis")
-  if(!nzchar(item)||!nzchar(txt("requester"))) stop("Enter an item description and requester.")
-  if(!is.finite(qty)||qty<=0||!nzchar(txt("unit"))) stop("Enter a positive quantity and unit.")
-  if(!is.finite(amount)||amount<0) stop("Enter a nonnegative amount in USD.")
-  if(!basis %in% c("Line total","Unit price","ERP requisition total")) stop("Choose what the source amount represents.")
-  if(basis=="ERP requisition total"&&!isTRUE(get("header_confirm"))) stop("Confirm this ERP header amount applies to this one item only, or enter the item's line total.")
-  total<-round(if(basis=="Unit price") amount*qty else amount,2)
-  if(!is.finite(total)) stop("The line total is too large.")
-  category<-txt("category");channel<-txt("channel");status<-txt("status")
-  if(!category %in% c("Buyer to determine","Special Item Request","Inventory","Service Request")||!channel %in% requisition_channels) stop("Choose a valid purchase category and request type.")
-  if(category %in% c("Special Item Request","Service Request")) channel<-"Special Request"
-  if(category=="Inventory") channel<-"COH Item Master"
-  if(!status %in% requisition_statuses||(!requisition_is_admin(store)&&status!="Requested")) stop("Purchasing management permission is required to import an ERP status other than Requested.")
-  priority<-txt("priority");if(!priority %in% requisition_priorities)stop("Select Low, Medium or High priority.")
-  project<-txt("project");if(!grepl("^[0-9]{7}$",project)) stop("Select a seven-digit funding project before saving this imported cost.")
-  request<-requisition_date(get("request_date"));if(!nzchar(request))stop("Choose the Request date; it controls the funding period.")
-  order<-requisition_date(get("order_date"));fallback<-!nzchar(order)
-  raw_order<-requisition_text(parsed$source_values[["Order Date"]])
-  if(fallback&&nzchar(raw_order)&&!nzchar(tryCatch(requisition_date(raw_order),error=function(e)"")))stop("The source order date is invalid. Choose the correct order date before continuing.")
-  if(fallback)order<-request
-  lead<-txt("lead");lead_basis<-txt("lead_basis");if(nzchar(lead)) requisition_estimate_delivery(order,lead,lead_basis)
-  expected<-requisition_date(get("expected"));expected_source<-if(nzchar(expected)) "ERP / reviewed date" else ""
-  if(isTRUE(get("estimate"))) {if(!nzchar(lead))stop("Enter Lead Time Days or turn off the delivery estimate.");expected<-requisition_estimate_delivery(order,lead,lead_basis);expected_source<-paste0("Estimated: ",lead," ",lead_basis," from ",order,if(fallback) " (Request date fallback)" else "")}
-  received<-requisition_date(get("received_date"))
-  reference<-requisition_capture_reference(txt("erp"),txt("business_unit"))
-  erp_type<-if(is.null(get("erp_type")))requisition_text(parsed$values[["ERP Requisition Type"]],"Standard")else txt("erp_type")
-  if(!erp_type%in%requisition_types)stop("Select a valid ERP requisition type.")
-  if(erp_type=="Amount Only"&&category!="Service Request")stop("Amount Only is for services. Select Service Request.")
-  fields<-list(`Item Description`=item,Project=project,`Funding Source`=project,Requester=txt("requester"),`Requisition Originator`=txt("operator"),Status=status,
-    `Request Date`=request,`Order Date`=order,`Expected Delivery`=expected,`Received Date`=received,`Lead Time Days`=lead,`Lead Time Basis`=if(nzchar(lead))lead_basis else "",Quantity=as.character(qty),`Unit of Measure (UOM)`=txt("unit"),
-    `Total Price`=as.character(total),`Price Per UOM`=as.character(total/qty),`Request Category`=category,`Purchase Channel`=channel,`Request Type`=erp_type,`Item Type`=if(category=="Service Request") "Service" else "Goods",
-    `Priority`=priority,`Ship To`=txt("ship"),`Deliver To`=txt("attention"),`Supplier / Vendor`=txt("vendor"),`Supplier Item #`=txt("catalog"),
-    `Manufacturer`=txt("manufacturer"),`Manufacturer Item #`=txt("manufacturer_item"),`Item Link`=txt("link"),`ERP Business Unit`=reference$unit,`ERP Requisition ID`=reference$id,`ERP Line`=txt("line"),
-    `ERP Requester`=requisition_text(parsed$values[["Requester"]]),
-    `ERP Budget Status`=if(is.null(get("budget_status")))requisition_text(parsed$values[["ERP Budget Status"]])else txt("budget_status"),
-    `ERP Requisition Total`=if(is.finite(requisition_capture_number(parsed$values[["Header Total"]])))as.character(requisition_capture_number(parsed$values[["Header Total"]]))else"",
-    `ERP Requisition Date`=requisition_date(get("erp_date")),`ERP Requisition Name`=txt("erp_name"),`ERP Buyer`=txt("buyer"),`ERP Ship To`=txt("erp_ship"),`ERP Item Category`=txt("item_category"),
-    `Supplier Location`=txt("supplier_location"),`Item Master ID`=txt("master"),`UNSPSC Category`=txt("category_name"),Fund=txt("fund"),Department=txt("department"),`Operating Unit`=txt("operating_unit"),`PC Business Unit`=txt("pc_business_unit"),Activity=txt("activity"),`Delivery Location`=txt("delivery_location"),Notes=txt("notes"))
-  for(nm in c("ERP Business Unit","ERP Requisition ID","ERP Line")) if(nzchar(fields[[nm]])&&!grepl("^[0-9]+$",fields[[nm]]))stop(paste(nm,"must contain digits only."))
-  list(fields=fields,total=total,source_amount=amount,price_basis=basis,order_fallback=fallback,estimate_note=expected_source)
 }
 requisition_capture_server <- function(input,output,session,store,df_all,duplicate_review=NULL) {
   if(is.null(duplicate_review))duplicate_review<-requisition_duplicate_review_server(input,output,session,store,df_all)
@@ -2054,7 +993,7 @@ requisition_capture_server <- function(input,output,session,store,df_all,duplica
       if(nzchar(ocr_result()))tags$p(class="capture-ocr-result",role="status",ocr_result()))
   })
   extract_screenshot<-function() {
-    if(!has_permission(store,"View Requisitions"))return()
+    if(!policy_allows(store, "purchase.view"))return()
     file<-input$capture_image;if(is.null(file))return()
     is_pdf<-tolower(tools::file_ext(file$name[1L]))=="pdf"
     if(is_pdf&&!gulab_pdf_status()$ready){ocr_result("PDF uploaded. Click Enable PDF import before reading it.");return()}
@@ -2068,7 +1007,7 @@ requisition_capture_server <- function(input,output,session,store,df_all,duplica
     },error=function(e){ocr_result(paste("Screenshot recognition failed:",conditionMessage(e)));shiny::showNotification(conditionMessage(e),type="error",duration=8)})
   }
   shiny::observeEvent(input$capture_check_ocr,{
-    if(!has_permission(store,"View Requisitions"))return()
+    if(!policy_allows(store, "purchase.view"))return()
     gulab_ocr_status(refresh=TRUE);ocr_refresh(ocr_refresh()+1L)
   })
   shiny::observeEvent(input$capture_setup_ocr,{
@@ -2105,7 +1044,7 @@ requisition_capture_server <- function(input,output,session,store,df_all,duplica
   }
   shiny::observeEvent(input$capture_open,{NULL}) # ERP sync is for purchasing managers only
   shiny::observeEvent(input$erp_sync_manual,{if(requisition_is_admin(store))start()})
-  shiny::observeEvent(input$capture_back,{if(has_permission(store,"View Requisitions")&&!is.null(draft()))start(draft()$text)})
+  shiny::observeEvent(input$capture_back,{if(policy_allows(store, "purchase.view")&&!is.null(draft()))start(draft()$text)})
   shiny::observeEvent(input$capture_image,extract_screenshot())
   original_import<-shiny::reactiveVal(NULL);pending_update<-shiny::reactiveVal(NULL)
   output$capture_save_action<-shiny::renderUI(shiny::actionButton(ns("capture_save"),if(requisition_text(input$capture_target,"__NEW__")=="__NEW__")"Save new requisition"else"Compare changes",class="btn-primary"))
@@ -2133,7 +1072,7 @@ requisition_capture_server <- function(input,output,session,store,df_all,duplica
     session$sendCustomMessage("gulabCaptureFresh",list(token=parsed$token,values=requisition_capture_primary_values(parsed,store,ns)))
   }
   shiny::observeEvent(input$capture_parse_payload,{
-    if(!has_permission(store,"View Requisitions"))return()
+    if(!policy_allows(store, "purchase.view"))return()
     on.exit(session$sendCustomMessage("gulabCaptureReadDone",list(id=ns("capture_parse"))),add=TRUE)
     tryCatch({
       payload<-input$capture_parse_payload;text<-payload$text
@@ -2246,7 +1185,7 @@ requisition_capture_server <- function(input,output,session,store,df_all,duplica
     },error=function(e)tags$p(class="text-warning",conditionMessage(e)))})
   shiny::observeEvent(input$priority_inline_change,{
     event<-input$priority_inline_change
-    if(!has_permission(store,"View Requisitions"))return()
+    if(!policy_allows(store, "purchase.view"))return()
     tryCatch({assert_module_current(store,"Requisitions");df<-df_all();index<-which(as.character(df[["Record ID"]])==as.character(event$record_id));if(length(index)!=1L)stop("Refresh the request table.")
       old<-df[index,,drop=FALSE];if(!requisition_is_admin(store)&&!requisition_can_edit(old,store))stop("Only purchasing management or the owner of an Open or Pending request can change its priority.")
       if(!identical(as.character(event$token),requisition_row_token(old)))stop("This request changed. Refresh before changing priority.")
@@ -2258,7 +1197,7 @@ requisition_capture_server <- function(input,output,session,store,df_all,duplica
     },error=function(e)shiny::showNotification(conditionMessage(e),type="error",duration=8))
   })
   shiny::observeEvent(input$capture_save,{
-    if(!has_permission(store,"View Requisitions")||is.null(draft())||busy)return()
+    if(!policy_allows(store, "purchase.view")||is.null(draft())||busy)return()
     busy<<-TRUE;on.exit(busy<<-FALSE,add=TRUE)
     tryCatch({
       parsed<-draft();reviewed<-requisition_capture_collect(input,parsed,store);assert_module_current(store,"Requisitions");df<-df_all()
@@ -2294,26 +1233,8 @@ requisition_capture_server <- function(input,output,session,store,df_all,duplica
 }
 requisition_capture_assets <- function() tagList(requisition_capture_snapshot_assets(),
   tags$script(HTML("(function(){if(window.gulabCapturePaste)return;window.gulabCapturePaste=true;document.addEventListener('paste',function(e){var zone=e.target.closest('.capture-drop');if(!zone)return;var items=e.clipboardData&&e.clipboardData.items;if(!items)return;for(var i=0;i<items.length;i++){if(items[i].type.indexOf('image/')===0){var f=items[i].getAsFile(),input=document.getElementById(zone.getAttribute('data-file-input'));if(!input||!f)return;try{var dt=new DataTransfer();dt.items.add(new File([f],'clipboard.'+(f.type==='image/jpeg'?'jpg':'png'),{type:f.type}));input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));e.preventDefault();}catch(err){zone.setAttribute('title','Choose the screenshot file, or paste extracted text below.');}break;}}});})();")))
-requisition_priority_callback <- function(requests,display,store,ns) {
-  column<-which(names(display)=="Priority")-1L
-  if(length(column)!=1L)return("")
-  allowed<-vapply(seq_len(nrow(requests)),function(i)requisition_is_admin(store)||requisition_can_edit(requests[i,,drop=FALSE],store),logical(1))
-  eligible<-as.character(requests[["Record ID"]])[allowed]
-  tokens<-stats::setNames(lapply(seq_len(nrow(requests)),function(i)requisition_row_token(requests[i,,drop=FALSE])),as.character(requests[["Record ID"]]))
-  paste0("var priorityColumn=",column,",priorityOptions=",jsonlite::toJSON(requisition_priorities),",priorityAllowed=",jsonlite::toJSON(eligible),",priorityTokens=",jsonlite::toJSON(tokens,auto_unbox=TRUE),";",
-    "table.off('.reqPriority');function drawPriority(){table.cells(null,priorityColumn).every(function(){var c=this,r=table.row(c.index().row).data(),value=String(c.data());if(priorityAllowed.indexOf(r[0])<0)return;var s=$('<select class=\"req-inline-priority\" aria-label=\"Update priority\"></select>').attr('data-record-id',r[0]).attr('data-value',value);if(priorityOptions.indexOf(value)<0)s.append($('<option>').val(value).text(value||'Choose priority'));priorityOptions.forEach(function(v){s.append($('<option>').val(v).text(v));});s.val(value);$(c.node()).empty().append(s);});}",
-    "table.on('mousedown.reqPriority click.reqPriority dblclick.reqPriority','select.req-inline-priority',function(e){e.stopPropagation();});table.on('change.reqPriority','select.req-inline-priority',function(){var s=$(this),id=s.attr('data-record-id'),old=table.cell(s.closest('td')[0]).data(),v=s.val();s.val(old);if(v!==old)Shiny.setInputValue(",jsonlite::toJSON(ns("priority_inline_change"),auto_unbox=TRUE),",{record_id:id,priority:v,token:priorityTokens[id],nonce:Date.now()},{priority:'event'});});drawPriority();table.on('draw.reqPriority',drawPriority);")
-}
 # GuLab UI toolkit 1.8.1 installed
 
-task_node_has_id <- function(node, ids) {
-  if (inherits(node,"shiny.tag")) {
-    if (!is.null(node$attribs$id) && node$attribs$id %in% ids) return(TRUE)
-    return(any(vapply(node$children,task_node_has_id,logical(1),ids=ids)))
-  }
-  if (is.list(node)) return(any(vapply(node,task_node_has_id,logical(1),ids=ids)))
-  FALSE
-}
 requisition_request_form_full <- requisition_request_form
 requisition_request_form <- function(ns,prefix="request",row=NULL,recipient="",requester="",store=NULL) {
   form <- requisition_request_form_full(ns,prefix,row,recipient,requester,store)
@@ -2331,115 +1252,6 @@ requisition_request_form <- function(ns,prefix="request",row=NULL,recipient="",r
 }
 # GuLab task views 1.9.0 installed
 
-# ERP copy/paste recognizes labels without treating product text as field names.
-requisition_capture_markdown <- function(text) {
-  labels <- unique(unlist(requisition_capture_labels,use.names=FALSE))
-  escape <- function(x) gsub("([][{}()+*^$.|?\\\\])","\\\\\\1",x,perl=TRUE)
-  labels <- labels[order(nchar(labels),decreasing=TRUE)]
-  for(label in labels) {
-    pattern <- paste0("(?i)(?:\\*\\*|__)(",escape(label),"\\s*\\*?)(?:\\*\\*|__)")
-    text <- gsub(pattern,"\\1",text,perl=TRUE)
-  }
-  text
-}
-requisition_capture_person <- function(value,store=NULL,default="") {
-  value <- requisition_text(value)
-  if(!nzchar(value))return(default)
-  people <- requisition_people_directory(store)
-  key <- function(x)tolower(gsub("[^[:alnum:]]","",x))
-  direct <- match(normalize_login_name(value),people$id)
-  if(!is.na(direct))return(people$id[direct])
-  names <- sub("\\s*\\([^)]*\\)\\s*$","",people$label)
-  # ERP displays Last,First; the user directory displays First Last.
-  variants <- c(value,if(grepl(",",value,fixed=TRUE))paste(rev(trimws(strsplit(value,",",fixed=TRUE)[[1L]])),collapse=" ")else character())
-  hit <- which(key(names)%in%key(variants) | key(people$label)%in%key(variants))
-  if(length(hit)==1L)people$id[hit]else value
-}
-requisition_capture_reference <- function(reference,unit="") {
-  reference<-gsub("\\s+","",requisition_text(reference));unit<-requisition_text(unit)
-  if(grepl("/",reference,fixed=TRUE)) {
-    if(!grepl("^[0-9]{5}/[0-9]{8,12}$",reference))stop("ERP requisition must be Business Unit/Requisition ID, for example 30000/9300315605.")
-    parts<-strsplit(reference,"/",fixed=TRUE)[[1L]];unit<-parts[1L];reference<-parts[2L]
-  }
-  if(nzchar(reference)&&!grepl("^[0-9]{8,12}$",reference))stop("ERP requisition ID must contain 8 to 12 digits.")
-  if(nzchar(unit)&&!grepl("^[0-9]{5}$",unit))stop("ERP business unit must contain five digits.")
-  list(unit=unit,id=reference,display=if(nzchar(reference))paste0(if(nzchar(unit))paste0(unit,"/")else"",reference)else"")
-}
-requisition_duplicate_key <- function(x) {
-  x<-as.character(x);x[is.na(x)]<-""
-  tolower(gsub("[^[:alnum:]]","",x))
-}
-requisition_duplicate_dates <- function(df) {
-  values<-function(name)if(name%in%names(df))as.character(df[[name]])else rep("",nrow(df))
-  date<-funding_parse_dates(values("Order Date"));fallback<-is.na(date)
-  date[fallback]<-funding_parse_dates(values("Request Date"))[fallback]
-  date
-}
-requisition_capture_duplicate <- function(df,row,days=30L) {
-  empty<-data.frame(`Record ID`=character(),`Item Description`=character(),`Purchase date`=character(),`Days apart`=integer(),Status=character(),Project=character(),`Total Price`=character(),`ERP requisition`=character(),Reason=character(),check.names=FALSE)
-  result<-list(exact=character(),related=character(),matches=empty)
-  if(!nrow(df)||!nrow(row))return(result)
-  df<-ensure_requisition_columns(df);row<-ensure_requisition_columns(row)
-  days<-suppressWarnings(as.integer(days));if(length(days)!=1L||is.na(days)||days<1L||days>365L)days<-30L
-  value<-function(name)requisition_value(row,name)
-  text<-function(name){x<-as.character(df[[name]]);x[is.na(x)]<-"";x}
-  key<-requisition_duplicate_key
-  ids<-text("Record ID");own_id<-value("Record ID")
-  same_ref<-nzchar(value("ERP Requisition ID")) & text("ERP Requisition ID")==value("ERP Requisition ID")
-  if(nzchar(value("ERP Business Unit")))same_ref<-same_ref & (text("ERP Business Unit")=="" | text("ERP Business Unit")==value("ERP Business Unit"))
-  both_line<-nzchar(value("ERP Line")) & nzchar(text("ERP Line"));same_line<-both_line & text("ERP Line")==value("ERP Line")
-  item<-key(value("Item Description"));items<-key(text("Item Description"))
-  exact_item<-nzchar(item)&items==item
-  vendor<-key(value("Supplier / Vendor"));vendors<-key(text("Supplier / Vendor"))
-  vendor_compatible<-!nzchar(vendor)|!nzchar(vendors)|vendors==vendor
-  part<-key(value("Supplier Item #"));same_part<-nzchar(part)&key(text("Supplier Item #"))==part & vendor_compatible
-  # A truncated requisition title is a possible item match, never an automatic
-  # proof that two different ERP lines represent the same item.
-  core<-function(x)key(sub("^[^:]{2,40}:","",x))
-  target<-core(value("Item Description"));candidates<-core(text("Item Description"))
-  similar<-rep(FALSE,nrow(df))
-  if(nchar(target)>=8L) {
-    lengths<-nchar(candidates);eligible<-which(lengths>=8L)
-    if(length(eligible)) {
-      distance<-as.numeric(utils::adist(target,candidates[eligible],ignore.case=TRUE))
-      near<-distance/pmax(nchar(target),lengths[eligible])<=.18
-      prefix<-vapply(candidates[eligible],function(x){short<-if(nchar(x)<nchar(target))x else target;long<-if(nchar(x)<nchar(target))target else x;nchar(short)>=12L && startsWith(long,short) && nchar(short)/nchar(long)>=.6},logical(1))
-      similar[eligible]<-near|prefix
-    }
-  }
-  antigen<-function(x){raw<-core(x);out<-sub("^(anti)","",raw);out<-sub("(polyclonal|monoclonal)?antibod(y|ies).*$","",out);out[!grepl("antibod(y|ies)",raw)|nchar(out)<3L]<-"";out}
-  antibody<-antigen(value("Item Description"));antibodies<-antigen(text("Item Description"))
-  similar<-similar|(nzchar(antibody)&antibodies==antibody)
-  date<-requisition_duplicate_dates(df);new_date<-requisition_duplicate_dates(row)[1L]
-  distance<-abs(as.integer(date-new_date));date_unknown<-is.na(distance);recent<-!date_unknown & distance<=days
-  item_match<-exact_item|same_part|similar
-  cancelled<-requisition_cost_ledger(df)$Cancelled
-  exact<-same_ref & ifelse(both_line,same_line,same_part|exact_item)
-  possible<-(same_ref & !exact) | (!cancelled & item_match & (recent|date_unknown) & !exact)
-  self<-nzchar(own_id)&ids==own_id;exact[self]<-FALSE;possible[self]<-FALSE
-  exact[is.na(exact)]<-FALSE;possible[is.na(possible)]<-FALSE
-  keep<-which(exact|possible)
-  if(!length(keep))return(result)
-  reason<-vapply(keep,function(i){
-    if(exact[i])return("Same ERP requisition and item/line — already recorded")
-    flags<-c(if(same_ref[i])"Same ERP requisition; check separate line/header"else NULL,
-      if(same_part[i])"Same supplier item number"else if(exact_item[i])"Same item description"else if(similar[i])"Similar / truncated description"else NULL,
-      if(is.na(distance[i]))"Purchase date unavailable"else paste0(distance[i]," days apart"))
-    paste(flags,collapse=" · ")
-  },character(1))
-  reference<-ifelse(nzchar(text("ERP Requisition ID")),paste0(ifelse(nzchar(text("ERP Business Unit")),paste0(text("ERP Business Unit"),"/"),""),text("ERP Requisition ID")),"")
-  matches<-data.frame(`Record ID`=ids[keep],`Item Description`=text("Item Description")[keep],`Purchase date`=ifelse(is.na(date[keep]),"",as.character(date[keep])),`Days apart`=distance[keep],Status=text("Status")[keep],Project=requisition_project_info(df)$Project[keep],`Total Price`=currency_text(requisition_amounts(df)[keep]),`ERP requisition`=reference[keep],Reason=reason,check.names=FALSE)
-  order<-order(!exact[keep],is.na(distance[keep]),distance[keep],ids[keep]);matches<-matches[order,,drop=FALSE]
-  list(exact=ids[exact],related=ids[possible],matches=matches)
-}
-requisition_duplicate_signature <- function(row,df,matches,days) {
-  fields<-intersect(c("Item Description","Supplier Item #","Supplier / Vendor","Order Date","Request Date","ERP Business Unit","ERP Requisition ID","ERP Line"),names(row))
-  row<-row
-  if("Order Date"%in%fields && !nzchar(requisition_value(row,"Order Date")))row[["Order Date"]]<-requisition_value(row,"Request Date")
-  keys<-intersect(matches$matches[["Record ID"]],as.character(df[["Record ID"]]))
-  existing<-df[as.character(df[["Record ID"]])%in%keys,,drop=FALSE]
-  as.character(jsonlite::toJSON(list(row=as.list(row[1L,fields,drop=FALSE]),existing=strip_internal_columns(existing),days=days),auto_unbox=TRUE,na="null"))
-}
 requisition_duplicate_review_server <- function(input,output,session,store,df_all) {
   ns<-session$ns;states<-list();acks<-list()
   preview_row<-function(prefix) {
@@ -2483,104 +1295,9 @@ requisition_duplicate_review_server <- function(input,output,session,store,df_al
   })
 }
 
-requisition_order_newest <- function(df) {
-  if(!is.data.frame(df)||!nrow(df))return(df)
-  dates<-requisition_duplicate_dates(df)
-  ids<-if("Record ID"%in%names(df))as.character(df[["Record ID"]])else rep("",nrow(df))
-  df[order(dates,ids,seq_len(nrow(df)),decreasing=TRUE,na.last=TRUE),,drop=FALSE]
-}
 
 # ERP capture and repeat-purchase review 1.9.1
 
-# Clipboard text may contain visible escape notation instead of line breaks.
-# Decode known separators only; never evaluate pasted strings as R or HTML.
-requisition_capture_normalize <- function(text) {
-  text<-requisition_text(text)
-  for(token in c("\\r\\n","\\n","\\r","\\u000D\\u000A","\\u000d\\u000a","\\u000A","\\u000a","\\u000D","\\u000d","\\x0A","\\x0a","\\x0D","\\x0d","_x000D_","_x000A_"))text<-gsub(token,"\n",text,fixed=TRUE)
-  text<-gsub("\\t","\t",text,fixed=TRUE)
-  text<-gsub("\r\n?","\n",text,perl=TRUE)
-  text<-gsub("[\u2028\u2029\u0085]","\n",text,perl=TRUE)
-  text<-gsub("[\u00a0\u202f\u2007]"," ",text,perl=TRUE)
-  text<-gsub("[\u200b\u200c\u200d\u200e\u200f\u2060\ufeff]","",text,perl=TRUE)
-  text<-gsub("(?i)&nbsp;|&#160;|&#xA0;"," ",text,perl=TRUE)
-  text<-gsub("(?i)<br\\s*/?>|</(?:p|div|tr|li|h[1-6])\\s*>","\n",text,perl=TRUE)
-  text<-gsub("(?i)</(?:td|th)\\s*>","\t",text,perl=TRUE)
-  text<-gsub("</?[A-Za-z][^>]*>","",text,perl=TRUE)
-  text<-gsub("\uff1a",":",text,fixed=TRUE)
-  text<-requisition_capture_markdown(text)
-  labels<-unique(unlist(requisition_capture_labels,use.names=FALSE))
-  escape<-function(x)gsub("([][{}()+*^$.|?\\\\])","\\\\\\1",x,perl=TRUE)
-  for(label in labels[order(nchar(labels),decreasing=TRUE)]) {
-    # Markdown's bare backslash, or a copied table pipe, may separate a label
-    # from its value without an actual line-feed character.
-    pattern<-paste0("(?im)(",escape(label),")[ \\t]*:?[ \\t]*(?:\\\\|\\|)[ \\t]*")
-    text<-gsub(pattern,"\\1\n",text,perl=TRUE)
-  }
-  text<-gsub(paste0("\\\\[ \\t]*(?=(?:",paste(vapply(labels,escape,character(1)),collapse="|"),"))"),"\n",text,perl=TRUE)
-  text<-gsub("[ \\t]*\\\\[ \\t]*(?=\n|$)","",text,perl=TRUE)
-  text<-gsub("(?m)^[ \\t]*[|>][ \\t]*|[ \\t]*\\|[ \\t]*$","",text,perl=TRUE)
-  text<-gsub("[ \\t]+\\|[ \\t]+","\n",text,perl=TRUE)
-  trimws(text)
-}
-requisition_capture_primary_values <- function(parsed,store,ns) {
-  val<-function(name,default=""){value<-requisition_text(parsed$values[[name]]);if(nzchar(value))value else default}
-  reference<-requisition_capture_reference(val("ERP Requisition ID"),val("ERP Business Unit"))
-  status<-if(requisition_is_admin(store))val("Status","Open")else"Requested"
-  priority<-val("Priority","Medium");priority_index<-match(tolower(priority),tolower(requisition_priorities));priority<-if(is.na(priority_index))"Medium"else requisition_priorities[priority_index]
-  values<-list(item=val("Item Description"),erp=reference$display,business_unit=reference$unit,
-    requester=requisition_capture_person(val("Requester"),store,requisition_actor(store)),
-    operator=requisition_capture_person(val("Requisition Originator"),store,site_cfg("default_operator","")),
-    status=status,project=val("Project"),quantity=as.character(parsed$quantity),unit=parsed$unit,
-    amount=if(is.finite(parsed$amount))as.character(parsed$amount)else"",price_basis=parsed$price_basis,
-    priority=priority,header_confirm=FALSE,
-    vendor=val("Supplier / Vendor"),catalog=val("Supplier Item #"),manufacturer=val("Manufacturer"),manufacturer_item=val("Manufacturer Item #"),
-    attention=val("Deliver To","@@ship_to@@"),link=val("Item Link"),erp_type=val("ERP Requisition Type","Standard"),budget_status=val("ERP Budget Status"),line=val("ERP Line"),
-    erp_name=val("ERP Requisition Name"),supplier_location=val("Supplier Location"),master=val("Item Master ID"),category_name=val("UNSPSC Category"),
-    item_category=val("ERP Item Category"),buyer=val("ERP Buyer"),erp_ship=val("ERP Ship To"),fund=val("Fund"),department=val("Department"),
-    operating_unit=val("Operating Unit"),pc_business_unit=val("PC Business Unit"),activity=val("Activity"),delivery_location=val("Delivery Location"))
-  names(values)<-vapply(names(values),function(key)ns(paste0("capture_",key)),character(1))
-  values
-}
-requisition_prepare_inline_total <- function(old,value) {
-  text<-requisition_text(value)
-  if(!grepl("^\\$?[ ]*(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\\.[0-9]{1,2})?$",text,perl=TRUE))stop("Enter a nonnegative total in USD with at most two decimals, for example 149.00. Blank is not a total.")
-  total<-suppressWarnings(as.numeric(gsub("[$, ]","",text)))
-  if(!is.finite(total)||total<0)stop("Total Price must be a finite, nonnegative amount.")
-  quantity<-requisition_num(requisition_value(old,"Quantity"));if(!is.finite(quantity)||quantity<=0)quantity<-1
-  row<-old;row[["Total Price"]]<-as.character(round(total,2));row[["Price Per UOM"]]<-as.character(total/quantity)
-  if(!isTRUE(all.equal(unname(requisition_amounts(row)),round(total,2),tolerance=1e-10)))stop("Total verification failed. No change saved.")
-  row
-}
-requisition_inline_admin_callback <- function(requests,display,store,ns) {
-  if(!requisition_is_admin(store)) {
-    own<-setNames(lapply(seq_len(nrow(requests)),function(i)isTRUE(requisition_can_edit(requests[i,,drop=FALSE],store))),as.character(requests[["Record ID"]]))
-    cols<-match(c("Item Description","Total Price","Request Date","Quantity","Requester"),names(display))-1L
-    return(paste0("var ownEdit=",jsonlite::toJSON(own,auto_unbox=TRUE),",ownCols=",jsonlite::toJSON(cols[!is.na(cols)]),",ownBtn=",jsonlite::toJSON(ns("edit_request"),auto_unbox=TRUE),";",
-      "function ownMark(){table.rows().every(function(){var d=this.data(),i=this.index();if(d&&ownEdit[String(d[0])])ownCols.forEach(function(c){var n=table.cell(i,c).node();if(n)$(n).attr('title','Double-click this row to edit your request (until it is Approved)').addClass('req-own-editable').css('border-bottom','1px dashed #9db0e8');});});}",
-      "table.off('.ownEdit');table.on('dblclick.ownEdit','tbody tr',function(){var d=table.row(this).data();if(d&&ownEdit[String(d[0])])setTimeout(function(){var b=document.getElementById(ownBtn);if(b)b.click();},500);});table.on('draw.ownEdit',ownMark);ownMark();"))
-  }
-  columns<-setNames(match(c("Total Price","ERP Requisition"),names(display))-1L,c("total","erp"))
-  tokens<-setNames(lapply(seq_len(nrow(requests)),function(i)requisition_row_token(requests[i,,drop=FALSE])),as.character(requests[["Record ID"]]))
-  values<-setNames(lapply(seq_len(nrow(requests)),function(i){row<-requests[i,,drop=FALSE];known<-nzchar(requisition_value(row,"Total Price"))||nzchar(requisition_value(row,"Price Per UOM"));list(total=if(known)as.character(requisition_amounts(row)[1L])else"",erp=requisition_capture_reference(requisition_value(row,"ERP Requisition ID"),requisition_value(row,"ERP Business Unit"))$display)}),as.character(requests[["Record ID"]]))
-  paste0("var adminColumns=",jsonlite::toJSON(as.list(columns),auto_unbox=TRUE),",adminTokens=",jsonlite::toJSON(tokens,auto_unbox=TRUE),",adminValues=",jsonlite::toJSON(values,auto_unbox=TRUE),";",
-    "var adminNode=table.table().node();if(adminNode._adminEditGuard)['mousedown','click'].forEach(function(t){adminNode.removeEventListener(t,adminNode._adminEditGuard,true);});adminNode._adminEditGuard=function(e){var td=$(e.target).closest('td');if(!td.length)return;var ix=table.cell(td[0]).index();if(ix&&(ix.column===adminColumns.total||ix.column===adminColumns.erp)){e.stopImmediatePropagation();e.stopPropagation();}};['mousedown','click'].forEach(function(t){adminNode.addEventListener(t,adminNode._adminEditGuard,true);});",
-    "table.off('.adminInline');table.on('dblclick.adminInline','tbody td',function(e){var cell=table.cell(this),ix=cell.index();if(!ix)return;var key=ix.column===adminColumns.total?'total':ix.column===adminColumns.erp?'erp':null;if(!key)return;e.stopImmediatePropagation();e.stopPropagation();var td=$(this);if(td.find('input').length)return;var r=table.row(ix.row).data(),id=String(r[0]),old=adminValues[id][key]||'',html=td.html(),input=$('<input type=\"text\" class=\"req-admin-inline-editor\" autocomplete=\"off\">').attr('aria-label',key==='total'?'Edit Total Price':'Edit ERP Requisition').attr('placeholder',key==='total'?'Total USD':'30000/9300315602').css({width:'100%',minWidth:'150px',padding:'5px',border:'1px solid #3157d5',borderRadius:'5px'}).val(old),done=false;td.empty().append(input);function finish(save){if(done)return;done=true;var value=input.val();td.html(html);if(save&&value!==old)Shiny.setInputValue(",jsonlite::toJSON(ns("admin_inline_change"),auto_unbox=TRUE),",{record_id:id,field:key,value:value,token:adminTokens[id],nonce:Date.now()},{priority:'event'});}input.on('mousedown click dblclick',function(x){x.stopPropagation();});input.on('keydown',function(x){if(x.key==='Enter'){x.preventDefault();finish(true);}if(x.key==='Escape'){x.preventDefault();finish(false);}});input.on('blur',function(){finish(true);});input.trigger('focus').trigger('select');});",
-    "[adminColumns.total,adminColumns.erp].forEach(function(c){if(c>=0)table.cells(null,c).nodes().to$().attr('title','Double-click to edit. Enter saves; Escape cancels.').addClass('req-admin-editable');});",
-    if(isTRUE(tryCatch(identical(as.character(store$access_profile()$role),"Super_Admin"),error=function(e)FALSE)))paste0("table.off('.superRow');table.on('dblclick.superRow','tbody tr',function(e){var td=$(e.target).closest('td');if(!td.length||$(e.target).closest('input,select,a,button,textarea').length)return;var ix=table.cell(td[0]).index();if(!ix||ix.column===adminColumns.total||ix.column===adminColumns.erp)return;var tries=16;(function go(){var b=document.getElementById(",jsonlite::toJSON(ns("review"),auto_unbox=TRUE),");if(b)b.click();else if(--tries>0)setTimeout(go,250);})();});") else "")
-}
-requisition_project_usage_card <- function(store,requests,ns) {
-  if(!has_permission(store,"View Funding Projects"))return(tagList(tags$style(HTML(paste0("/* req-metrics-3col */ #main_page.gulab-list-page #", ns("metrics"), "{grid-template-columns:repeat(3,minmax(0,1fr))}"))),metric_card("Received / completed",sum(as.character(requests$Status) %in% requisition_completed),"Delivered or closed","teal")))
-  summary<-funding_budget_summary(funding_get_projects(store),requests,Sys.Date())
-  active<-if(nrow(summary))summary[summary$Status=="Active",,drop=FALSE]else summary
-  div(class="metric-card tone-teal req-project-usage", `data-project-overview`="1.9.3",
-    div(class="req-project-heading",strong("Available projects"),actionButton(ns("open_funding"),"Funding Projects →",class="btn-light")),
-    if(!nrow(active))p(class="task-note","No active projects in the current period.")else tagList(lapply(seq_len(nrow(active)),function(i){row<-active[i,,drop=FALSE]
-      div(class="req-project-line",`data-project-id`=row[["Project ID"]],
-        div(class="req-project-label",strong(row[["Project ID"]]),span(class="req-project-state",row$Status)),
-        div(class="req-project-budget",HTML(funding_progress_html(row[["Used / committed"]],row[["Cycle Limit"]],row$Utilization)),
-          tags$small(class="req-project-period",paste(row$Period,"·",row[["Counted Lines"]],"requests",if(is.finite(row$Remaining))paste("·",currency_text(row$Remaining),"remaining")else""))))})),
-    p(class="task-note",style="margin:6px 0 0","Fulfilled + pending; canceled excluded"))
-}
 
 requisition_capture_snapshot_assets <- function() tags$script(HTML("(function(){\n  if(window.gulabCaptureReadSnapshot)return;\n  window.gulabCaptureReadSnapshot=true;\n  var pending=null;\n  function applyFresh(){\n    if(!pending)return;\n    var node=document.querySelector('[data-capture-token=\"'+pending.token+'\"]');if(!node)return;\n    var ids=Object.keys(pending.values);\n    if(!ids.every(function(id){var e=document.getElementById(id);return e&&e.classList.contains('shiny-bound-input');}))return;\n    var message=pending;pending=null;\n    ids.forEach(function(id){var e=document.getElementById(id),v=message.values[id];if(e.type==='checkbox')e.checked=!!v;else if(e.selectize)e.selectize.setValue(v,true);else e.value=v==null?'':v;$(e).trigger('change');});\n    node.setAttribute('data-capture-ready','true');\n  }\n  Shiny.addCustomMessageHandler('gulabCaptureFresh',function(v){pending=v;applyFresh();});\n  Shiny.addCustomMessageHandler('gulabCaptureBusy',function(v){var b=document.getElementById(v.id);if(b)b.disabled=!!v.busy;});\n  Shiny.addCustomMessageHandler('gulabCaptureReadDone',function(v){var b=document.getElementById(v.id);if(b)b.disabled=false;});\n  $(document).on('shiny:bound.gulabCaptureFresh',applyFresh);\n  document.addEventListener('paste',function(event){\n    var target=event.target;if(!target.matches('textarea[id$=\"-capture_text\"]'))return;\n    var data=event.clipboardData;if(!data)return;\n    var html=data.getData('text/html'),plain=data.getData('text/plain');target._gulabWebCopy=null;\n    if(!html||html.length>500000)return;\n    // Parse in a detached document. Never insert copied markup into the app.\n    var doc=new DOMParser().parseFromString(html,'text/html');doc.querySelectorAll('script,style,iframe,object,embed').forEach(function(x){x.remove();});\n    var rows=[];\n    doc.querySelectorAll('table').forEach(function(table){\n      var span=[];\n      Array.from(table.querySelectorAll('tr')).filter(function(tr){return tr.closest('table')===table;}).forEach(function(tr){\n        var cells=Array.from(tr.children).filter(function(x){return /^(TD|TH)$/.test(x.tagName);});\n        if(cells.some(function(x){return x.querySelector('table');}))return;\n        var row=[],at=0;\n        function fillSpan(){while(span[at]&&span[at].n>0){row[at]=span[at].text;span[at].n--;at++;}}\n        cells.forEach(function(cell){\n          fillSpan();var text=(cell.textContent||'').replace(/\\s+/g,' ').trim();\n          if(/\\.\\.\\.|\u2026/.test(text)){var titled=cell.querySelector('[title]');var full=cell.getAttribute('title')||(titled&&titled.getAttribute('title'));if(full&&full.length>text.length)text=full;}\n          var count=Math.min(30,Math.max(1,Number(cell.getAttribute('colspan'))||1)),height=Math.min(30,Math.max(1,Number(cell.getAttribute('rowspan'))||1));\n          for(var i=0;i<count;i++){row[at]=i===0?text:'';if(height>1)span[at]={n:height-1,text:row[at]};at++;}\n        });fillSpan();if(row.some(function(x){return x;}))rows.push(row.map(function(x){return x||'';}));\n      });\n    });\n    if(!rows.length)return;\n    if(!plain)plain=rows.map(function(r){return r.join('\\t');}).join('\\n');\n    event.preventDefault();target.value=plain;target._gulabWebCopy={text:plain,rows:rows};$(target).trigger('input').trigger('change');\n    var notice=target.parentElement.querySelector('.capture-web-notice');if(!notice){notice=document.createElement('small');notice.className='capture-web-notice';target.parentElement.appendChild(notice);}notice.textContent='Webpage table copied. Original text and column positions will be used.';\n  },true);\n  document.addEventListener('click',function(event){\n    var button=event.target.closest('button[data-capture-source]');if(!button)return;\n    var textarea=document.getElementById(button.getAttribute('data-capture-source'));if(!textarea)return;\n    event.preventDefault();event.stopImmediatePropagation();event.stopPropagation();button.disabled=true;\n    var copy=textarea._gulabWebCopy;\n    Shiny.setInputValue(button.getAttribute('data-capture-action'),{text:textarea.value,web_rows:copy&&copy.text===textarea.value?copy.rows:null,nonce:Date.now()},{priority:'event'});\n  },true);\n})();\n"))
 # Clipboard capture and admin inline corrections 1.9.2
@@ -2923,105 +1640,6 @@ requisition_capture_web_text<-function(rows,plain="") {
   paste(c("ERP import source: Web page copy",fields,"Original page text (for review):",plain),collapse="\n")
 }
 
-requisition_import_targets <- function(df,parsed) {
-  df<-ensure_requisition_columns(df);values<-parsed$source_values %||% parsed$values
-  get<-function(n)requisition_text(values[[n]])
-  result<-data.frame(`Record ID`=character(),Reason=character(),Strong=logical(),check.names=FALSE)
-  if(!nrow(df))return(result)
-  hit<-rep(FALSE,nrow(df));strong<-hit;reason<-rep("",nrow(df))
-  add<-function(mask,label,is_strong=FALSE){mask[is.na(mask)]<-FALSE;hit<<-hit|mask;strong<<-strong|(mask&is_strong);reason[mask]<<-ifelse(nzchar(reason[mask]),paste(reason[mask],label,sep="; "),label)}
-  ids<-as.character(df[["Record ID"]])
-  if(nzchar(get("Record ID")))add(ids==get("Record ID"),"Internal Record ID",TRUE)
-  ref<-tryCatch(requisition_capture_reference(get("ERP Requisition ID"),get("ERP Business Unit")),error=function(e)list(id="",unit=""))
-  if(!nzchar(ref$id)&&nzchar(get("Business Unit/Requisition ID")))ref<-tryCatch(requisition_capture_reference(get("Business Unit/Requisition ID")),error=function(e)list(id="",unit=""))
-  if(nzchar(ref$id)) {
-    refs<-lapply(seq_len(nrow(df)),function(i)tryCatch(requisition_capture_reference(requisition_value(df[i,,drop=FALSE],"ERP Requisition ID"),requisition_value(df[i,,drop=FALSE],"ERP Business Unit")),error=function(e)list(id="",unit="")))
-    same<-vapply(refs,function(x)x$id==ref$id&&(!nzchar(ref$unit)||!nzchar(x$unit)||x$unit==ref$unit),logical(1))
-    line<-get("ERP Line");existing_line<-as.character(df[["ERP Line"]]);existing_line[is.na(existing_line)]<-""
-    if(nzchar(line)) {
-      add(same&existing_line==line,"ERP business unit, requisition and line",TRUE)
-      add(same&!nzchar(existing_line),"Same ERP requisition; existing line number is missing")
-    }else add(same,"Same ERP requisition; verify the item/line",TRUE)
-  }
-  legacy<-get("Requisition Name / Internal P_ID")
-  if(nzchar(legacy)&&"Requisition Name / Internal P_ID"%in%names(df))add(as.character(df[["Requisition Name / Internal P_ID"]])==legacy,"Legacy requisition number; verify the item/line")
-  source_date<-requisition_text(parsed$values[["Order Date"]],requisition_text(parsed$values[["Request Date"]]))
-  distance<-abs(as.integer(requisition_duplicate_dates(df)-funding_parse_dates(source_date)[1L]))
-  for(part in c("Supplier Item #","Manufacturer Item #"))if(nzchar(get(part))) {
-    same<-requisition_duplicate_key(df[[part]])==requisition_duplicate_key(get(part))&!is.na(distance)&distance<=3L
-    add(same,paste(part,"and purchase date (candidate only)"))
-  }
-  index<-which(hit)
-  if(!length(index))return(result)
-  result<-data.frame(`Record ID`=ids[index],Reason=reason[index],Strong=strong[index],`Item Description`=as.character(df[["Item Description"]][index]),`ERP Requisition`=requisition_display(df[index,,drop=FALSE])[["ERP Requisition"]],`ERP Line`=as.character(df[["ERP Line"]][index]),`Order Date`=as.character(requisition_duplicate_dates(df[index,,drop=FALSE])),Project=requisition_project_info(df[index,,drop=FALSE])$Project,`Total Price`=currency_text(requisition_amounts(df[index,,drop=FALSE])),Status=as.character(df$Status[index]),check.names=FALSE)
-  result[order(!result$Strong,result[["Record ID"]]),,drop=FALSE]
-}
-requisition_import_default_target <- function(targets)if(nrow(targets)==1L&&isTRUE(targets$Strong[1L]))targets[["Record ID"]][1L]else"__NEW__"
-requisition_import_seed <- function(parsed,old) {
-  raw<-parsed$source_values %||% list();p<-parsed
-  read<-requisition_import_source_fields(parsed)
-  # ERP Requested For is displayed for comparison, but does not automatically
-  # replace the lab end user. An explicit selection remains possible.
-  if(nzchar(requisition_text(raw$Requester)))read<-c(read,"Requester")
-  if(nzchar(requisition_text(raw$Notes)))read<-c(read,"Notes")
-  for(n in names(old))if(!n%in%read)p$values[[n]]<-requisition_value(old,n)
-  if(!"Quantity"%in%read)p$quantity<-requisition_num(requisition_value(old,"Quantity"))
-  if(!is.finite(p$quantity)||p$quantity<=0)p$quantity<-1
-  if(!"Unit of Measure (UOM)"%in%read)p$unit<-requisition_value(old,"Unit of Measure (UOM)")
-  if(!nzchar(p$unit))p$unit<-"EA"
-  if(!"Total Price"%in%read){p$amount<-requisition_amounts(old)[1L];p$price_basis<-"Line total"}
-  if(!"Project"%in%read)p$values$Project<-funding_request_project(old)
-  if(!"Quantity"%in%read)p$warnings<-sub("Quantity was missing or unreadable; defaulted to 1. Confirm it.","Quantity was not read from the source; the existing quantity is retained for this update.",p$warnings,fixed=TRUE)
-
-  p
-}
-requisition_import_source_fields <- function(parsed) {
-  raw<-parsed$source_values %||% list();present<-names(raw)[vapply(raw,function(x)nzchar(requisition_text(x)),logical(1))]
-  map<-list(`Item Description`=c("Item Description","ERP Requisition Name"),`ERP Requester`="Requester",`Requisition Originator`="Requisition Originator",Status="Status",Priority="Priority",Project="Project",`ERP Requisition ID`=c("ERP Requisition ID","Business Unit/Requisition ID"),`ERP Business Unit`=c("ERP Business Unit","Business Unit/Requisition ID"),`ERP Line`="ERP Line",Quantity="Quantity",`Unit of Measure (UOM)`="Unit of Measure (UOM)",`Total Price`=c("Total Price","Header Total","Unit Price"),`Request Date`="Request Date",`Order Date`="Order Date",`ERP Requisition Date`="ERP Requisition Date",`Expected Delivery`="Expected Delivery",`Received Date`="Received Date",`Lead Time Days`="Lead Time Days",`Lead Time Basis`="Lead Time Days",`Supplier / Vendor`="Supplier / Vendor",`Supplier Item #`="Supplier Item #",Manufacturer="Manufacturer",`Manufacturer Item #`="Manufacturer Item #",`Deliver To`="Deliver To",`Delivery Location`="Delivery Location",`Item Link`="Item Link",`ERP Budget Status`="ERP Budget Status",`ERP Requisition Name`="ERP Requisition Name",`ERP Requisition Type`="ERP Requisition Type",`ERP Requisition Total`="Header Total",`ERP Ship To`="ERP Ship To",`ERP Buyer`="ERP Buyer",`ERP Item Category`="ERP Item Category",`Item Master ID`="Item Master ID",`Supplier Location`="Supplier Location",`UNSPSC Category`="UNSPSC Category",Fund="Fund",Department="Department",`Operating Unit`="Operating Unit",`PC Business Unit`="PC Business Unit",Activity="Activity")
-  fields<-names(map)[vapply(map,function(aliases)any(aliases%in%present),logical(1))]
-  if(grepl("[A-Za-z]",requisition_text(raw$Quantity)))fields<-c(fields,"Unit of Measure (UOM)")
-  if("Status"%in%fields){st<-requisition_normalize_status(requisition_text(raw$Status));if(nzchar(st)&&!st%in%requisition_statuses)gulab_register_erp_status(st);if(!nzchar(st))fields<-setdiff(fields,"Status")}
-  dates<-intersect(fields,c("Request Date","Order Date","ERP Requisition Date","Expected Delivery","Received Date"))
-  for(n in dates)if(!nzchar(tryCatch(requisition_date(raw[[n]]),error=function(e)"")))fields<-setdiff(fields,n)
-  if("Quantity"%in%fields&&(!is.finite(requisition_capture_number(raw$Quantity))||requisition_capture_number(raw$Quantity)<=0))fields<-setdiff(fields,"Quantity")
-  if("Project"%in%fields&&!grepl("^[0-9]{7}$",requisition_text(parsed$values$Project)))fields<-setdiff(fields,"Project")
-  if("Total Price"%in%fields&&!any(vapply(c("Total Price","Header Total","Unit Price"),function(n)is.finite(requisition_capture_number(raw[[n]])),logical(1))))fields<-setdiff(fields,"Total Price")
-  if("ERP Requisition Total"%in%fields&&!is.finite(requisition_capture_number(raw[["Header Total"]])))fields<-setdiff(fields,"ERP Requisition Total")
-  for(n in intersect(fields,c("ERP Business Unit","ERP Requisition ID","ERP Line")))if(!grepl("^[0-9]+$",requisition_text(parsed$values[[n]])))fields<-setdiff(fields,n)
-  unique(fields)
-}
-requisition_import_same <- function(field,a,b) {
-  a<-requisition_text(a);b<-requisition_text(b)
-  if(field%in%c("Total Price","Price Per UOM","Quantity","ERP Requisition Total","Lead Time Days")&&nzchar(a)&&nzchar(b)) {
-    x<-requisition_num(a);y<-requisition_num(b);if(is.finite(x)&&is.finite(y))return(abs(x-y)<1e-8)
-  }
-  identical(a,b)
-}
-requisition_import_diff <- function(old,fields,parsed) {
-  source<-requisition_import_source_fields(parsed)
-  excluded<-c("Funding Source","FundingSource","Price Per UOM","Item Type","Request Type")
-  names<-setdiff(names(fields),excluded)
-  names<-names[!vapply(names,function(n)requisition_import_same(n,requisition_value(old,n),fields[[n]]),logical(1))]
-  data.frame(Field=names,Existing=vapply(names,function(n)requisition_value(old,n),character(1)),Imported=vapply(names,function(n)requisition_text(fields[[n]]),character(1)),`Suggested`=names%in%source,Source=ifelse(names=="Requester","ERP person; confirm the lab end user",ifelse(names%in%source,"Read from import","Default / manually reviewed; not selected automatically")),check.names=FALSE)
-}
-requisition_import_apply <- function(old,fields,selected) {
-  allowed<-setdiff(names(fields),c("Record ID","Created By",".row_id","History","Status History","History Revisions","Imported At","Import Source","Funding Source","FundingSource","Price Per UOM",requisition_sync_protected))
-  if(!length(selected)||any(!selected%in%allowed))stop("Select one or more fields from the comparison.")
-  row<-old
-  for(n in selected)row[[n]]<-requisition_text(fields[[n]])
-  if("Project"%in%selected)for(n in intersect(c("Funding Source","FundingSource"),names(row)))row[[n]]<-row$Project
-  if(any(c("Quantity","Total Price")%in%selected)) {
-    total<-if("Total Price"%in%selected)requisition_num(fields[["Total Price"]])else requisition_amounts(old)[1L]
-    quantity<-requisition_num(row$Quantity)
-    if(!is.finite(total)||total<0||!is.finite(quantity)||quantity<=0)stop("The selected amount and quantity must be valid.")
-    row[["Total Price"]]<-as.character(round(total,2));row[["Price Per UOM"]]<-as.character(total/quantity)
-  }
-  for(n in c("Record ID","Created By",".row_id"))if(n%in%names(old)&&!identical(old[[n]],row[[n]]))stop("Import would change the record identity.")
-  row
-}
-requisition_import_review_fields <- function(parsed,fields) {
-  p<-parsed;p$values<-modifyList(p$values,fields);p$quantity<-requisition_num(fields$Quantity);p$unit<-requisition_text(fields[["Unit of Measure (UOM)"]]);p$amount<-requisition_num(fields[["Total Price"]]);p$price_basis<-"Line total";p
-}
 
 
 # ERP browser sync 1.9.6: per-session authenticated reader; no ERP mutations.
@@ -3172,96 +1790,6 @@ gulab_erp_sync_projects <- function(browser,records,limit=30L) {
   nofound<-Filter(function(o)!any(vapply(records,function(r)requisition_text(r$erp)==o&&grepl("^[0-9]{7}$",requisition_text(r$project)),logical(1))),readok)
   list(records=records,read=read,found=found,failed=failed,partial=partial,nofound=nofound,info=info)
 }
-gulab_erp_projects_note <- function(pr) {
-  paste0(pr$read," order page(s) read; ",pr$found," project(s) found.",
-    if(length(pr$failed))paste0(" Could not read: ",paste(pr$failed,collapse="; "),".") else "",
-    if(length(pr$nofound))paste0(" Page opened but no Project found: ",paste(vapply(pr$nofound,function(o)paste0(o," (",pr$info[[o]],")"),character(1)),collapse="; "),".") else "",
-    if(length(pr$partial))paste0(" More accounting rows exist than were shown: ",paste(pr$partial,collapse=", "),".") else "")
-}
-gulab_erp_sync_merge <- function(old,new) {
-  result<-old
-  for(row in new) {
-    # A second view of an order must not create a second header/line purchase.
-    if(row$kind=="line")result<-Filter(function(x)!(x$erp==row$erp&&x$kind=="header"),result)
-    if(row$kind=="header"&&any(vapply(result,function(x)x$erp==row$erp&&x$kind=="line",logical(1))))next
-    result[[row$key]]<-row
-  }
-  if(length(result)>1000L)stop("Read at most 1,000 lines in one batch. Save or clear this batch before continuing.")
-  result
-}
-gulab_erp_sync_match <- function(df,source) {
-  if(identical(source$kind,'po'))return(which(as.character(df[['Record ID']])==as.character(source$record_id)))  # gulab_erp_flow4
-  refs<-lapply(seq_len(nrow(df)),function(i)tryCatch(requisition_capture_reference(requisition_value(df[i,,drop=FALSE],"ERP Requisition ID"),requisition_value(df[i,,drop=FALSE],"ERP Business Unit")),error=function(e)list(unit="",id="")))
-  ref<-requisition_capture_reference(source$erp)
-  hit<-vapply(refs,function(x)identical(x$id,ref$id)&&(!nzchar(x$unit)||x$unit==ref$unit),logical(1))
-  lines<-as.character(df[["ERP Line"]]);lines[is.na(lines)]<-""
-  if(source$kind=="line") {
-    exact<-hit&lines==requisition_text(source$line)
-    hit<-if(any(exact))exact else hit&!nzchar(lines)
-  }
-  which(hit)
-}
-gulab_erp_sync_fields <- function(source) {
-  if(identical(source$kind,'po')){po<-source$po;one<-function(v)if(length(v))paste(v,collapse=", ")else"";dt<-one(po$date);dd<-suppressWarnings(as.Date(dt,format="%m/%d/%Y"));if(!is.na(dd))dt<-as.character(dd)
-    out<-list(`Purchase Order(s)`=one(po$po),`PO Date`=dt,`PO Status`=one(po$status),`PO Supplier ID`=one(po$supplier_id),`PO Supplier Name`=one(po$supplier),`ERP Buyer`=one(po$buyer));return(out[vapply(out,function(v)nzchar(requisition_text(v)),logical(1))])}
-  ref<-requisition_capture_reference(source$erp)
-  out<-list(Status=source$status,`ERP Business Unit`=ref$unit,`ERP Requisition ID`=ref$id,
-    `ERP Requisition Name`=requisition_text(source$name,source$description),
-    `ERP Requisition Date`=requisition_date(source$date),`ERP Requester`=requisition_text(source$requester),
-    `ERP Budget Status`=requisition_text(source$budget),`Item Description`=source$description)
-  header<-if(!is.null(source$header_amount))source$header_amount else if(source$kind=="header")source$amount else NULL
-  if(!is.null(header)&&is.finite(as.numeric(header)))out[["ERP Requisition Total"]]<-as.character(as.numeric(header))
-  if(source$kind=="line") {
-    out[["ERP Line"]]<-requisition_text(source$line);out[["Total Price"]]<-as.character(source$amount)
-    if(is.finite(requisition_num(source$quantity))&&requisition_num(source$quantity)>0)out$Quantity<-requisition_text(source$quantity)
-    if(nzchar(requisition_text(source$unit)))out[["Unit of Measure (UOM)"]]<-gulab_erp_sync_unit(source$unit)
-  }
-  if(grepl("^[0-9]{7}$",requisition_text(source$project)))out$Project<-source$project
-  if(!is.null(source$po)){po<-source$po;one<-function(v)if(length(v))paste(v,collapse=", ")else"";dt<-one(po$date);dd<-suppressWarnings(as.Date(dt,format="%m/%d/%Y"));if(!is.na(dd))dt<-as.character(dd)  # gulab_erp_flow2
-    out[["Purchase Order(s)"]]<-one(po$po);out[["PO Date"]]<-dt;out[["PO Status"]]<-one(po$status);out[["PO Supplier ID"]]<-one(po$supplier_id);out[["PO Supplier Name"]]<-one(po$supplier);out[["ERP Buyer"]]<-one(po$buyer)}
-  map<-c(entered_by="Requisition Originator",vendor="Supplier / Vendor",part="Supplier Item #",manufacturer="Manufacturer",manufacturer_part="Manufacturer Item #",expected="Expected Delivery",lead="Lead Time Days",ship="ERP Ship To",fund="Fund",department="Department",pc_unit="PC Business Unit",activity="Activity")
-  for(key in names(map))if(nzchar(requisition_text(source[[key]])))out[[map[[key]]]]<-requisition_text(source[[key]])
-  out[vapply(out,function(x)nzchar(requisition_text(x)),logical(1))]
-}
-gulab_erp_sync_unit <- function(unit) {
-  aliases<-c(each="EA",ea="EA",box="BX",bx="BX",case="CA",ca="CA",bottle="BO",bo="BO",pack="PK",pk="PK",kit="KT",kt="KT",vial="VI",vi="VI",tube="TB",tb="TB")
-  raw<-requisition_text(unit);key<-tolower(raw)
-  if(key%in%names(aliases))unname(aliases[key])else raw
-}
-gulab_erp_sync_new <- function(df,source,defaults,store) {
-  if(isTRUE(source$project_conflict))stop("Several accounting projects were found on this order. Review its allocation with the detailed import; no project is guessed.")
-  fields<-gulab_erp_sync_fields(source)
-  override<-if(!is.null(defaults$projects))requisition_text(defaults$projects[[source$key]])else""
-  project<-if(nzchar(override))override else requisition_text(fields$Project,defaults$project)
-  if(nzchar(project)&&!grepl("^[0-9]{7}$",project))stop("Project must be a registered 7-digit funding project number.")
-  if(source$kind=="header"&&!isTRUE(defaults$single))stop("Confirm that selected list-only requisitions each contain one item; otherwise read their item details first.")
-  qty<-if(source$kind=="line")requisition_num(source$quantity)else NA_real_
-  if(!is.finite(qty)||qty<=0)qty<-1
-  unit<-gulab_erp_sync_unit(requisition_text(source$unit,"EA"))
-  requester<-requisition_text(defaults$requester)
-  operator<-if(nzchar(requisition_text(source$entered_by)))requisition_capture_person(source$entered_by,store,defaults$operator)else requisition_text(defaults$operator)
-  if(!nzchar(requester)||!nzchar(operator))stop("Choose the lab requester/end user and order operator.")
-  priority_index<-match(tolower(requisition_text(source$priority,"Medium")),tolower(requisition_priorities))
-  if(is.na(priority_index))stop("Unknown ERP priority. Review the detailed import.")
-  row<-df[0,,drop=FALSE];row[1L,]<-NA;row[]<-lapply(row,function(x)"")
-  fields<-modifyList(fields,list(`Record ID`=paste0("pending-",gsub("[^0-9]","",source$erp),"-",requisition_text(source$line,"header")),
-    Project=project,`Funding Source`=project,Requester=requester,`Requisition Originator`=operator,
-    `Item Description`=source$description,`Request Date`=requisition_date(source$date),`Order Date`=requisition_date(source$date),
-    Quantity=as.character(qty),`Unit of Measure (UOM)`=unit,`Total Price`=as.character(source$amount),`Price Per UOM`=as.character(as.numeric(source$amount)/qty),
-    Priority=requisition_priorities[priority_index],`Request Type`=requisition_text(source$type,"Standard"),`Request Category`="Buyer to determine",`Purchase Channel`="Buyer to determine",`Item Type`="Goods",`Ship To`="@@ship_to@@",`Created By`=requisition_actor(store),
-    `Import Source`=paste("ERP browser",source$kind),`Imported At`=source$read_at))
-  for(n in names(fields))row[[n]]<-fields[[n]]
-  if(!row[["Request Type"]]%in%requisition_types)stop("Unknown ERP requisition type. Review the detailed import.")
-  if(!row$Priority%in%requisition_priorities)stop("Unknown ERP priority. Review the detailed import.")
-  if(row[["Request Type"]]=="Amount Only") {row[["Request Category"]]<-"Service Request";row[["Item Type"]]<-"Service"}
-  for(n in intersect(c("Funding Source","FundingSource"),names(row)))row[[n]]<-project
-  row$.row_id<-if(nrow(df))max(df$.row_id,na.rm=TRUE)+1L else 1L
-  if(nzchar(requisition_text(source$lead))&&!nzchar(requisition_value(row,"Expected Delivery"))) {
-    row[["Lead Time Basis"]]<-"Calendar days"
-    row[["Expected Delivery"]]<-requisition_estimate_delivery(row[["Order Date"]],source$lead,"Calendar days")
-  }
-  row
-}
 gulab_erp_sync_plan <- function(df,records,defaults,store) {
   df<-ensure_requisition_columns(df);entries<-list();preview<-list();working<-df
   for(source in records) {
@@ -3302,232 +1830,9 @@ gulab_erp_sync_plan <- function(df,records,defaults,store) {
   }
   list(entries=entries,preview=if(length(preview))do.call(rbind,preview)else data.frame())
 }
-gulab_erp_sync_prepare <- function(df,plan,selected,fields,allow_related=FALSE,claims=list()) {
-  if(any(!selected%in%names(plan$entries)))stop("The selected batch is stale. Read and compare again.")
-  prospective<-df;updates<-list();new<-list();diff<-list();skipped<-list()
-  claims<-claims[vapply(claims,function(x)nzchar(requisition_text(x)),logical(1))]
-  claimed<-list()  # ERP line key -> Record ID of the Hub request it pairs with
-  for(key in selected) {
-    entry<-plan$entries[[key]]
-    claiming<-entry$kind=="New"&&!is.null(claims[[key]])&&!is.null(entry$row)  # pairing with a request makes a repeat-purchase warning moot
-    if(!entry$ready&&!claiming){skipped[[key]]<-paste0(entry$source$erp,": ",entry$note);next}
-    if(claiming) {
-      # Claim pairing: this ERP line is the purchase of an existing Requested / Needs Info request, not a new record.
-      rid<-requisition_text(claims[[key]])
-      if(rid%in%unlist(claimed,use.names=FALSE))stop("Request ",rid," is paired with more than one ERP line. Pair each request once.")
-      ix<-which(as.character(prospective[["Record ID"]])==rid)
-      if(length(ix)!=1L)stop("The request ",rid," is no longer available. Read and compare again.")
-      old<-prospective[ix,,drop=FALSE]
-      if(!requisition_value(old,"Status")%in%c("Requested","Needs Info")||nzchar(requisition_value(old,"ERP Requisition ID")))stop("The request ",rid," is already handled or bound to an ERP order.")
-      src<-entry$source
-      if(identical(src$kind,"header")&&sum(vapply(plan$entries[selected],function(e)identical(e$source$erp,src$erp)&&!is.null(claims[[e$key]]),logical(1)))>1L)
-        stop("ERP order ",src$erp," was read from the list only (no item lines), so it cannot be shared by several requests. Read the item details first.")
-      efields<-entry$fields[intersect(names(entry$fields),requisition_sync_whitelist)]
-      chosen<-names(efields)[nzchar(vapply(efields,requisition_text,""))]
-      row<-requisition_import_apply(old,efields,chosen)
-      if(!nzchar(requisition_value(row,"Requisition Originator"))&&!is.null(entry$row))row[["Requisition Originator"]]<-requisition_value(entry$row,"Requisition Originator")
-      requisition_validate_progress(row,old)
-      updates[[key]]<-list(old=old,row=row,fields=chosen,source=src,claimed=TRUE)
-      for(n in chosen)diff[[length(diff)+1L]]<-data.frame(`ERP Requisition`=src$erp,`Record ID`=rid,Field=n,Existing=requisition_value(old,n),Imported=requisition_value(row,n),check.names=FALSE)
-      prospective[ix,names(row)]<-row;claimed[[key]]<-rid
-      next
-    }
-    if(entry$kind=="Existing") {
-      ix<-which(as.character(prospective[["Record ID"]])==entry$id)
-      if(length(ix)!=1L||!identical(requisition_row_token(prospective[ix,,drop=FALSE]),entry$token))stop("A matched record changed. Refresh and read again.")
-      chosen<-intersect(fields,entry$changes)
-      if(!length(chosen))next
-      row<-requisition_import_apply(entry$old,entry$fields,chosen)
-      requisition_validate_progress(row,entry$old)
-      updates[[key]]<-list(old=entry$old,row=row,fields=chosen,source=entry$source)
-      for(n in chosen)diff[[length(diff)+1L]]<-data.frame(`ERP Requisition`=entry$source$erp,`Record ID`=entry$id,Field=n,Existing=requisition_value(entry$old,n),Imported=requisition_value(row,n),check.names=FALSE)
-      prospective[ix,names(row)]<-row
-    }else if(entry$kind=="New") {
-      if(length(entry$related)&&!allow_related)stop("Review possible repeat purchases and acknowledge separate purchases before importing: ",entry$source$erp)
-      row<-entry$row;row$.row_id<-if(nrow(prospective))max(prospective$.row_id,na.rm=TRUE)+1L else 1L
-      previous<-row;previous$Status<-"Requested";requisition_validate_progress(row,previous)
-      new[[key]]<-list(row=row,source=entry$source,related=entry$related);prospective<-rbind(prospective,row)
-    }
-  }
-  grouped<-gulab_erp_merge_groups(prospective,claimed,plan)
-  prospective<-grouped$data
-  list(data=prospective,updates=updates,new=new,skipped=skipped,claims=claimed,grouped=grouped$ids,diff=if(length(diff))do.call(rbind,diff)else data.frame())
-}
-# Several requests paired with lines of the same ERP requisition are tied together in "Merged Group" (each keeps its own line amount).
-gulab_erp_merge_groups <- function(data,claimed,plan) {
-  if(!length(claimed))return(list(data=data,ids=list()))
-  ref<-lapply(names(claimed),function(k)requisition_capture_reference(plan$entries[[k]]$source$erp))
-  okey<-vapply(ref,function(x)paste(x$unit,x$id,sep="/"),"")
-  ids<-list()
-  for(o in unique(okey)) {
-    r<-ref[[match(o,okey)]]
-    now<-unname(unlist(claimed[names(claimed)[okey==o]]))
-    bu<-trimws(as.character(data[["ERP Business Unit"]]));bu[is.na(bu)]<-"";rid<-trimws(as.character(data[["ERP Requisition ID"]]));rid[is.na(rid)]<-""
-    same<-which(rid==r$id&(bu==r$unit|!nzchar(r$unit)|!nzchar(bu)))
-    orig<-!requisition_blank(data[["Original Item Description"]])
-    members<-unique(c(which(as.character(data[["Record ID"]])%in%now),same[orig[same]]))
-    if(length(members)<2L)next
-    have<-trimws(as.character(data[["Merged Group"]][members]));have[is.na(have)]<-""
-    group<-if(any(nzchar(have)))have[nzchar(have)][1L]else requisition_merged_group_id(r$unit,r$id)
-    for(m in members)if(!nzchar(have[match(m,members)])){data[["Merged Group"]][m]<-group;ids[[length(ids)+1L]]<-list(id=as.character(data[["Record ID"]][m]),group=group)}
-  }
-  list(data=data,ids=ids)
-}
-# ERP orders that this sync turns into Canceled / Denied: each needs a reason, saved to the Status Note and shown on the Status cell.
-gulab_erp_cancel_items <- function(p) {
-  out<-list()
-  one<-function(k,row,old,fields,source){
-    st<-requisition_value(row,"Status")
-    if(!st%in%c("Canceled","Denied"))return(NULL)
-    if(!is.null(old)&&(!"Status"%in%fields||identical(st,requisition_value(old,"Status"))))return(NULL)
-    list(key=k,rid=requisition_value(row,"Record ID"),status=st,label=paste0(source$erp," - ",substr(requisition_value(row,"Item Description"),1,50)))
-  }
-  for(k in names(p$updates)){e<-p$updates[[k]];x<-one(k,e$row,e$old,e$fields,e$source);if(!is.null(x))out[[k]]<-x}
-  for(k in names(p$new)){e<-p$new[[k]];x<-one(k,e$row,NULL,character(),e$source);if(!is.null(x))out[[k]]<-x}
-  out
-}
-gulab_erp_cancel_id <- function(key) paste0("erp_cancel_note_",gsub("[^A-Za-z0-9]","_",key))
-gulab_erp_sync_allocate <- function(counters,df,n) {
-  cols<-lapply(c("^Data Module$","^Prefix$","^Last Number$","^Next ID Preview$"),function(p)find_col(counters,p))
-  if(any(vapply(cols[1:3],is.null,logical(1))))stop("ID counter configuration is incomplete.")
-  ix<-which(as.character(counters[[cols[[1]]]])=="Requisitions");if(length(ix)!=1L)stop("A unique requisition ID counter is required.")
-  prefix<-toupper(trimws(as.character(counters[[cols[[2]]]][ix])));if(!grepl("^[A-Z0-9]+$",prefix))stop("Invalid requisition ID prefix.")
-  last<-requisition_num(counters[[cols[[3]]]][ix]);if(!is.finite(last))last<-0
-  mask<-grepl(paste0("^GULAB-",prefix,"-[0-9]{8}$"),as.character(df[["Record ID"]]))
-  used<-suppressWarnings(as.numeric(sub("^.*-","",as.character(df[["Record ID"]])[mask])))
-  last<-max(c(last,used,0),na.rm=TRUE);if(last+n>99999999L)stop("Requisition ID capacity reached.")
-  ids<-sprintf("GULAB-%s-%08d",prefix,last+seq_len(n))
-  counters[[cols[[3]]]][ix]<-as.character(last+n)
-  if(!is.null(cols[[4]]))counters[[cols[[4]]]][ix]<-if(last+n<99999999L)sprintf("GULAB-%s-%08d",prefix,last+n+1L)else"Capacity reached"
-  list(ids=ids,counters=counters)
-}
 gulab_erp_diff<-new.env()
-gulab_erp_sync_table_equal <- function(a,b) {
-  clean<-function(x){x<-strip_internal_columns(x);x[]<-lapply(x,function(v){v<-as.character(v);v[is.na(v)]<-"";v});rownames(x)<-NULL;x}
-  a<-clean(a);b<-clean(b);gulab_erp_diff$msg<-""
-  if(!identical(names(a),names(b))){gulab_erp_diff$msg<-paste(" Columns differ:",paste(utils::head(setdiff(union(names(a),names(b)),intersect(names(a),names(b))),3),collapse=", "));return(FALSE)}
-  if(nrow(a)!=nrow(b)){gulab_erp_diff$msg<-paste(" Row count",nrow(a),"vs",nrow(b));return(FALSE)}
-  norm<-function(v){v<-trimws(gsub("[[:space:]]+"," ",v))
-    d<-grepl("^[0-9]{4}-[0-9]{2}-[0-9]{2}",v);s<-suppressWarnings(as.numeric(as.Date(substr(v[d],1,10),format="%Y-%m-%d"))+25569);v[d]<-ifelse(is.na(s),v[d],as.character(s))
-    n<-grepl("^-?[0-9]*[.]?[0-9]+([eE][-+]?[0-9]+)?$",v);v[n]<-as.character(signif(as.numeric(v[n]),12));v}
-  for(j in names(a)){x<-norm(a[[j]]);y<-norm(b[[j]]);k<-which(x!=y);if(length(k)){gulab_erp_diff$msg<-paste0(" First mismatch: column '",j,"' row ",k[1]," [",substr(x[k[1]],1,40),"] vs [",substr(y[k[1]],1,40),"].");return(FALSE)}}
-  TRUE
-}
-gulab_erp_sync_commit <- function(store,base,prepared,copy_file=file.copy) {
-  if(!requisition_is_admin(store))stop("Manage Requisitions permission is required.")
-  if(!length(prepared$new)&&!length(prepared$updates))return(list(added=0L,updated=0L,warnings=character()))
-  funding_get_projects(store,fresh=TRUE)
-  modules<-c("Requisitions",if(length(prepared$new))"ID_Counters")
-  paths<-vapply(modules,function(n)module_disk_path(store,n),character(1))
-  locks<-c(module_disk_path(store,"Funding_Projects"),paths)
-  locked<-character();on.exit(for(p in rev(locked))unlink(p,recursive=TRUE),add=TRUE)
-  for(p in locks){lock<-paste0(p,".saving");if(!dir.create(lock,showWarnings=FALSE))stop("Another save is running. Retry after refreshing.");locked<-c(locked,lock)}
-  for(n in c("Funding_Projects",modules))assert_module_current(store,n)
-  current<-ensure_requisition_columns(get_sheet(store,"Requisitions"))
-  if(!identical(requisition_row_token(current),requisition_row_token(base)))stop("Requisitions changed after this preview. Read and compare again.")
-  prospective<-prepared$data;warnings<-character();actor<-requisition_actor(store)
-  # Check the complete prospective batch, so two imports cannot each pass a limit separately.
-  validate<-funding_validate_request_change
-  environment(validate)<-list2env(list(get_sheet=function(s,n)if(n=="Requisitions")prospective else get_sheet(s,n)),parent=environment(funding_validate_request_change))
-  for(entry in prepared$updates)warnings<-c(warnings,validate(store,entry$row,entry$old,historical=TRUE))
-  for(entry in prepared$new)warnings<-c(warnings,validate(store,entry$row,old=NULL,ordering=nzchar(funding_request_project(entry$row))&&!entry$row$Status %in% c("Requested","Open")))
-  tables<-list()
-  if(length(prepared$new)) {
-    counters<-get_sheet(store,"ID_Counters");allocation<-gulab_erp_sync_allocate(counters,current,length(prepared$new))
-    tables$ID_Counters<-allocation$counters
-    for(i in seq_along(prepared$new)) {
-      entry<-prepared$new[[i]];where<-which(as.character(prospective[["Record ID"]])==requisition_value(entry$row,"Record ID"))
-      if(length(where)!=1L)stop("New-line identity is ambiguous; no changes saved.")
-      prospective[["Record ID"]][where]<-allocation$ids[i]
-      detail<-paste0("One-click ERP browser import. ERP ",entry$source$erp,"; ",if(entry$source$kind=="header")"user confirmed one-item header total, counted once"else"item line total counted once", "; Order Date used ERP requisition date; unknown lab receipt dates remain blank.",if(length(entry$related))paste0(" Repeat purchase reviewed: ",paste(entry$related,collapse=", "))else"")
-      prospective[where,]<-requisition_add_history(prospective[where,,drop=FALSE],actor,detail)
-    }
-  }
-  for(entry in prepared$updates) {
-    where<-which(as.character(prospective[["Record ID"]])==requisition_value(entry$old,"Record ID"))
-    details<-paste0(if(isTRUE(entry$claimed))"Paired this request with ERP order line "else"Confirmed ERP browser sync ",entry$source$erp,if(isTRUE(entry$claimed))paste0(" (line ",requisition_text(entry$source$line,"-"),"). ")else". ",paste(vapply(entry$fields,function(n)paste0(n,": ",requisition_value(entry$old,n)," -> ",requisition_value(entry$row,n)),character(1)),collapse="; "))
-    prospective[where,]<-requisition_add_history(prospective[where,,drop=FALSE],actor,details)
-  }
-  for(g in prepared$grouped%||%list()) {
-    where<-which(as.character(prospective[["Record ID"]])==g$id)
-    if(length(where)==1L)prospective[where,]<-requisition_add_history(prospective[where,,drop=FALSE],actor,paste0("Linked with the other requests of the same ERP order in Merged Group ",g$group))
-  }
-  if(anyDuplicated(as.character(prospective[["Record ID"]])))stop("Duplicate internal Record ID; no changes saved.")
-  prospective<-requisition_fill_order_dates(prospective)
-  prospective<-prospective[,setdiff(names(prospective),c("ERP Status","ERP Receipt Status")),drop=FALSE]
-  tables$Requisitions<-prospective;tables<-tables[modules]
-  folder<-file.path(store$backup_root,"erp_sync",paste0(format(Sys.time(),"%Y%m%d_%H%M%S"),"_",sample.int(999999L,1L)))
-  dir.create(folder,recursive=TRUE,showWarnings=FALSE)
-  before<-unname(vapply(paths,function(p)unname(tools::md5sum(p)),character(1)));staged<-character(length(paths));backup<-character(length(paths))
-  on.exit(unlink(staged),add=TRUE)
-  for(i in seq_along(paths)) {
-    backup[i]<-file.path(folder,paste0(modules[i],".before.xlsx"))
-    if(!copy_file(paths[i],backup[i],overwrite=FALSE)||!identical(unname(tools::md5sum(backup[i])),before[i]))stop("Backup verification failed; no data changed.")
-    staged[i]<-tempfile("erp_sync_",tmpdir=dirname(paths[i]),fileext=".xlsx")
-    write_module_file(tables[[modules[i]]],staged[i],modules[i])
-    if(!gulab_erp_sync_table_equal(tables[[modules[i]]],read_first_sheet(staged[i])))stop("Staged workbook read-back failed: ",modules[i],".",gulab_erp_diff$msg," No data changed.")
-  }
-  installed<-unname(tools::md5sum(staged));changed<-integer()
-  journal<-list(status="prepared",modules=modules,paths=paths,before=before,installed=installed)
-  saveRDS(journal,file.path(folder,"transaction.rds"))
-  tryCatch({
-    if(!identical(unname(tools::md5sum(paths)),before))stop("Data changed during staging; no replacement was made.")
-    for(i in seq_along(paths)) {
-      changed<-c(changed,i)
-      if(!copy_file(staged[i],paths[i],overwrite=TRUE)||!identical(unname(tools::md5sum(paths[i])),installed[i]))stop("Workbook replacement failed.")
-    }
-    journal$status<-"committed";saveRDS(journal,file.path(folder,"transaction.rds"))
-  },error=function(e){
-    failed<-character()
-    for(i in rev(changed))if(unname(tools::md5sum(paths[i]))%in%c(installed[i],before[i])) {
-      if(!file.copy(backup[i],paths[i],overwrite=TRUE)||!identical(unname(tools::md5sum(paths[i])),before[i]))failed<-c(failed,modules[i])
-    }else failed<-c(failed,modules[i])
-    journal$status<-if(length(failed))"recovery_required"else"rolled_back";saveRDS(journal,file.path(folder,"transaction.rds"))
-    stop(conditionMessage(e),if(length(failed))paste0(" Recovery required: ",paste(failed,collapse=", "),". Backup: ",folder)else" Original workbooks restored; no batch changes kept.")
-  })
-  for(n in modules){if(identical(n,"Requisitions"))old_r<-tryCatch(shiny::isolate(store$sheets[["Requisitions"]]),error=function(e)NULL);store$sheets[[n]]<-tables[[n]];update_module_signature(store,n);if(identical(n,"Requisitions"))tryCatch(gulab_auto_req_folders(store,old_r,tables[[n]]),error=function(e)NULL)}
-  store$dirty<-FALSE;store$last_saved<-Sys.time()
-  dirty<-shiny::isolate(store$overview_dirty);if(is.function(dirty))dirty(TRUE)
-  for(entry in prepared$updates)safe_append_audit_log(store,if(isTRUE(entry$claimed))"Claim ERP Requisition"else"Sync ERP Requisition","Requisitions",requisition_value(entry$old,"Record ID"),details=paste(entry$source$erp,paste(entry$fields,collapse=", ")))
-  if(length(prepared$new))for(i in seq_along(prepared$new))safe_append_audit_log(store,"Import ERP Browser Requisition","Requisitions",allocation$ids[i],details=prepared$new[[i]]$source$erp)
-  list(added=length(prepared$new),updated=length(prepared$updates),warnings=unique(warnings),backup=folder)
-}
 
 gulab_erp_review_default_fields <- c("Item Description","Status","ERP Business Unit","ERP Requisition ID","ERP Line","ERP Requisition Name","ERP Requisition Date","ERP Requester","ERP Budget Status","ERP Requisition Total","Total Price","Quantity","Unit of Measure (UOM)","Project","Expected Delivery","Lead Time Days","ERP Ship To","Supplier / Vendor","Supplier Item #","Manufacturer","Manufacturer Item #","Fund","Department","PC Business Unit","Activity","Purchase Order(s)","PO Date","PO Status","PO Supplier ID","PO Supplier Name","ERP Buyer")
-gulab_erp_review_plan <- function(plan,fields,allow_related=FALSE) {
-  for(key in names(plan$entries)) {
-    e<-plan$entries[[key]];e$apply_fields<-intersect(fields,e$changes)
-    if(e$kind=="Existing"&&length(e$apply_fields)) {
-      issue<-tryCatch({row<-requisition_import_apply(e$old,e$fields,e$apply_fields);requisition_validate_progress(row,e$old);NULL},error=function(x)conditionMessage(x))
-      if(!is.null(issue)){e$ready<-FALSE;e$note<-issue}
-    }
-    if(e$kind=="New"&&length(e$related)&&!allow_related){e$ready<-FALSE;e$note<-"Review the repeat-purchase warning before importing this order."}
-    e$review_category<-if(!e$ready)"review"else if(e$kind=="New")"new"else if(e$kind=="Existing"&&length(e$apply_fields))"update"else"same"
-    plan$entries[[key]]<-e
-  }
-  plan
-}
-gulab_erp_review_model <- function(plan) {
-  label<-function(n){map<-c(`ERP Requisition Total`="ERP Total Amount (reference)",`Total Price`="Item total price",`ERP Requisition Name`="ERP Requisition Name",`ERP Budget Status`="ERP Budget Check Status",`ERP Requisition ID`="ERP Requisition ID",`Requisition Originator`="Entered By (ERP)");if(n%in%names(map))unname(map[n])else n}
-  value<-function(n,x){v<-requisition_text(x);if(!nzchar(v))return(if(n=="Project")"Unassigned"else"Not recorded");if(n%in%c("Total Price","Price Per UOM","ERP Requisition Total")&&is.finite(requisition_num(v)))currency_text(requisition_num(v))else v}
-  priority<-c("Status","Project","Total Price","Quantity","Expected Delivery","ERP Budget Status","ERP Requisition Total","ERP Requisition Name")
-  lapply(plan$entries,function(e){
-    changes<-unique(c(intersect(priority,e$apply_fields),setdiff(e$apply_fields,priority)))
-    diffs<-lapply(changes,function(n)list(field=label(n),before=value(n,requisition_value(e$old,n)),after=value(n,e$fields[[n]])))
-    details<-if(e$kind=="New") {
-      row<-e$row
-      if(is.null(row))list(list(field="ERP total",before="",after=value("Total Price",e$source$amount)),list(field="ERP status",before="",after=requisition_text(e$source$status)))else
-        lapply(c("Project","Total Price","Status","Quantity","Unit of Measure (UOM)","Requester","Requisition Originator","Request Date","Order Date"),function(n)list(field=label(n),before="",after=value(n,requisition_value(row,n))))
-    }else diffs
-    message<-if(e$review_category=="same")"Nothing will be replaced."else if(e$review_category=="update")paste(length(diffs),"field changes will replace the existing values.")else if(e$review_category=="new")"A new GuLab record will be added."else e$note
-    if(grepl("Confirm that selected list-only",message,fixed=TRUE))message<-"Confirm item totals in New order settings."
-    new_summary<-if(e$kind=="New")paste(value("Total Price",if(is.null(e$row))e$source$amount else requisition_value(e$row,"Total Price")),paste("Project",if(is.null(e$row))value("Project",e$source$project)else value("Project",requisition_value(e$row,"Project"))),requisition_text(e$source$status),sep=" · ")else""
-    list(key=e$key,kind=e$kind,category=e$review_category,ready=isTRUE(e$ready),erp=e$source$erp,new_summary=new_summary,
-      item=e$source$description,line=requisition_text(e$source$line),record=requisition_text(e$id),
-      changes=diffs,details=details,note=message,
-      price_note=if(e$kind=="Existing"&&e$source$kind=="header"&&!"Total Price"%in%names(e$fields)&&is.finite(requisition_num(e$source$amount))&&abs(requisition_num(e$source$amount)-requisition_amounts(e$old)[1L])>.005)"ERP order total differs. Existing item price is kept."else"")
-  })
-}
 
 gulab_erp_options_css <- r"---(.erp-simple-read-buttons>.erp-opts{flex:1 1 100%;width:100%;margin-top:4px}
 .erp-opts>summary{cursor:pointer;font-weight:600;font-size:13px;color:var(--primary,#3157d5);padding:4px 0}
@@ -3565,7 +1870,7 @@ requisition_erp_sync_server <- function(input,output,session,store,df_all) {
   draft<-shiny::reactiveVal(NULL);connection<-shiny::reactiveVal("Sign in to ERP, open My Requisitions, then read the page.")
   close<-function(){if(!is.null(browser))try(browser$owner$close(),silent=TRUE);browser<<-NULL;browser_actor<<-"";batch<<-list();draft(NULL)}
   session$onSessionEnded(close)
-  authorized<-function(){if(!has_permission(store,"View Requisitions")||!requisition_is_admin(store))stop("Manage Requisitions permission is required.");if(nzchar(browser_actor)&&browser_actor!=requisition_actor(store)){close();stop("The tracker account changed. Reopen ERP for this account.")};TRUE}
+  authorized<-function(){if(!policy_allows(store, "purchase.view")||!requisition_is_admin(store))stop("Manage Requisitions permission is required.");if(nzchar(browser_actor)&&browser_actor!=requisition_actor(store)){close();stop("The tracker account changed. Reopen ERP for this account.")};TRUE}
   shiny::observe({store$access_profile();if(!requisition_is_admin(store))close()})
   output$erp_sync_button<-shiny::renderUI({if(requisition_is_admin(store))shiny::actionButton(ns("erp_sync_open"),"Sync from ERP",class="btn-primary-soft")})
   output$erp_sync_connection<-shiny::renderUI(shiny::div(class="erp-simple-connection",connection()))
@@ -3577,6 +1882,7 @@ requisition_erp_sync_server <- function(input,output,session,store,df_all) {
           shiny::tags$style(shiny::HTML(".erp-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}.erp-toolbar .btn{white-space:nowrap}.erp-toolbar .erp-sec{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-left:auto;padding-left:10px;border-left:1px solid #dfe5f0}.erp-toolbar .erp-sec .btn{font-size:12px;padding:4px 9px}.erp-toolbar .erp-inline-scope{display:flex;align-items:center;gap:10px;margin:0}.erp-toolbar .erp-inline-scope .form-group,.erp-toolbar .erp-inline-scope .checkbox{margin:0}.erp-toolbar .erp-inline-scope label{margin:0;white-space:nowrap}.erp-sec .form-group.shiny-input-container{margin:0;width:auto}.erp-sec .checkbox{margin:0}.erp-sec .checkbox label{font-size:12px;white-space:nowrap;color:#42506b}")),
           shiny::div(class="erp-toolbar",
             shiny::actionButton(ns("erp_sync_start"),"Open ERP",class="btn-primary-soft",title="Open the ERP browser (sign in / MFA), or bring it to the front if it is already open"),
+            if(policy_allows(store,"erp.remote_trigger"))shiny::actionButton(ns("erp_queue_go"),"Sync via host",class="btn-primary",title="Ask the host PC to read ERP for you (no need to log in to the host). It signs in with credentials stored on the host; nothing secret is sent from here."),
             shiny::actionButton(ns("erp_sync_read"),"Read ERP updates",class="btn-primary",title="Reads orders, project numbers and PO numbers, then lists what can be updated. Blank PO numbers are saved automatically when Auto-save PO numbers is on; everything else is saved only when you press Update."),
             shiny::div(class="erp-sec",
               shiny::span(title="When on, PO numbers that are still blank are saved straight after Read ERP updates. Existing PO numbers are never changed.",shiny::checkboxInput(ns("erp_sync_po_auto"),"Auto-save PO numbers",value=gulab_po_autosave_on(),width="auto")),
@@ -3588,6 +1894,7 @@ requisition_erp_sync_server <- function(input,output,session,store,df_all) {
               shiny::actionButton(ns("erp_sync_clear"),"Clear",class="btn-light erp-danger",title="Removes the unsaved preview. Records already saved are not affected."),
               shiny::actionButton(ns("erp_sync_close"),"Disconnect",class="btn-light erp-danger",title="Disconnects the ERP browser. Records already saved are not affected.")))),
         shiny::uiOutput(ns("erp_sync_connection")),
+        shiny::uiOutput(ns("erp_queue_status")),
         shiny::tags$style(shiny::HTML(".erp-readsum{margin:6px 0 2px}.erp-chips{display:flex;flex-wrap:wrap;gap:8px}.erp-chip{display:inline-flex;align-items:baseline;gap:6px;padding:6px 12px;border:1px solid #dfe5f0;border-radius:999px;background:#fff;font-size:13px}.erp-chip strong{font-size:15px}.erp-chip.ok strong{color:#0a7a45}.erp-chip.warn{background:#fff7e6;border-color:#f0d7a3}.erp-chip.warn strong{color:#a15c00}.erp-readsum-note{display:block;margin-top:6px;color:#667085}.erp-readsum-list summary{cursor:pointer;font-size:12px;color:#3157d5;margin-top:4px}.erp-readsum-list p{font-size:12px;color:#667085;margin:4px 0 0}")),
         shiny::uiOutput(ns("erp_sync_readsum")),
         shiny::uiOutput(ns("erp_sync_review")),
@@ -3698,6 +2005,26 @@ requisition_erp_sync_server <- function(input,output,session,store,df_all) {
     },error=error)
   }
   shiny::observeEvent(input$erp_sync_read,do_read())
+  # v1.5.0 remote queue (R/erp_queue.R): this session only writes / reads the job file; the host process runs the unchanged ERP reader.
+  q_job<-shiny::reactiveVal(NULL);q_loaded<-shiny::reactiveVal("")
+  shiny::observeEvent(input$erp_queue_go,{tryCatch({authorized();id<-erp_queue_enqueue(store,requisition_actor(store));q_job(id);q_loaded("");connection("Queued. The host PC will read ERP; you can keep working.")},error=error)})
+  shiny::observe({
+    id<-q_job();if(is.null(id))return()
+    j<-erp_queue_job(id);if(is.null(j)||j$status%in%c("DONE","ERROR")){if(!is.null(j)&&identical(j$status,"DONE")&&!identical(q_loaded(),id)){
+      q_loaded(id);res<-erp_queue_load_result(id)
+      if(is.null(res))connection("The host finished, but the result file is missing. Run the sync again.") else tryCatch({
+        base<-shiny::isolate(df_all());batch<<-res$records;funding_get_projects(store,fresh=TRUE)
+        draft(list(base=base,records=batch,token=paste0('b',as.integer(Sys.time()),sample.int(999999L,1L))))
+        connection("Host finished reading ERP. Review the list below, then press Update.");show()
+      },error=error)};return()}
+    shiny::invalidateLater(2000,session)
+  })
+  output$erp_queue_status<-shiny::renderUI({
+    id<-q_job();if(is.null(id))return(NULL);j<-shiny::invalidateLater(2000,session);j<-erp_queue_job(id);if(is.null(j))return(NULL)
+    steps<-c(PENDING="Queued",RUNNING="Host reading ERP",DONE="Finished",ERROR="Failed");cur<-match(j$status,names(steps));cur<-if(j$status=="ERROR")2L else cur
+    shiny::div(class=paste("erp-queue",if(j$status=="ERROR")"is-error"),shiny::div(class="erp-queue-steps",lapply(seq_along(steps[1:3]),function(i)shiny::span(class=paste("erp-queue-step",if(i<cur)"is-done",if(i==cur)"is-now"),steps[[i]]))),
+      shiny::div(class="erp-queue-note",erp_queue_label(j),if(j$status=="RUNNING")paste0(" (",round(100*as.numeric(j$progress)),"%)")))
+  })
   auto_go<-shiny::reactiveVal(NULL)
   shiny::observeEvent(auto_go(),do_read(),ignoreNULL=TRUE)
   shiny::observeEvent(input$erp_sync_projects,{
@@ -4241,22 +2568,6 @@ gulab_erp_sync_projects <- function(browser,records,limit=10L,batch_seconds=90,p
   pending<-unique(vapply(Filter(function(r)!grepl('^[0-9]{7}$',requisition_text(r$project))||isTRUE(r$project_partial)||isTRUE(r$project_conflict),records),function(r)requisition_text(r$erp),character(1)))
   list(browser=browser,records=records,read=read,found=found,available=sum(vapply(records,function(r)grepl('^[0-9]{7}$',requisition_text(r$project)),logical(1))),failed=unique(failed),partial=unique(partial),unopened=unique(unopened),pending=pending,info=info,timed_out=timed_out,remaining=setdiff(orders,names(info)))
 }
-gulab_erp_projects_note <- function(pr) {
-  text<-paste0('Funding projects: ',pr$found,' filled; ',pr$available,' record(s) ready.')
-  if(length(pr$pending))text<-paste(text,length(pr$pending),'order(s) still need Project.')
-  if(length(pr$partial))text<-paste(text,'Some accounting pages were only partly readable; review those orders.')
-  if(length(pr$unopened))text<-paste(text,'ERP could not open the requisition page automatically. Open the requisition in ERP yourself, then use Read remaining project numbers.')
-  inactive<-any(vapply(pr$info,function(x)'erp_tab_inactive'%in%x$reason,logical(1)))
-  if(inactive)text<-paste(text,'ERP reported an inactive tab. Use Reconnect ERP, sign in, and open My Requisitions from the ERP menu. Your pending preview is retained.')
-  headless<-any(vapply(pr$info,function(x)'headless_erp_connection'%in%x$reason,logical(1)))
-  if(headless)text<-paste(text,'The old ERP viewer is still connected. Reconnect ERP to open a normal browser window.')
-  unreadable<-any(vapply(pr$info,function(x)any(c('outside_erp','direct_open_failed','different_order_in_tab')%in%x$reason),logical(1)))
-  if(unreadable)text<-paste(text,'The ERP page opened automatically could not be read. Open the requisition in ERP yourself, keep that tab open, then use Read remaining project numbers.')
-  pending_child<-any(vapply(pr$info,function(x)'native_detail_not_ready'%in%x$reason,logical(1)))
-  if(pending_child)text<-paste(text,'The ERP detail tab did not become readable before the time limit. Keep it open, finish any login prompt, then read missing project numbers again.')
-  if(isTRUE(pr$timed_out)||length(pr$remaining))text<-paste(text,'Read again to continue the remaining orders.')
-  text
-}
 gulab_erp_sync_read_orders_only <- gulab_erp_sync_read
 gulab_erp_sync_read <- function(browser) {
   result<-gulab_erp_sync_read_orders_only(browser)
@@ -4287,119 +2598,9 @@ gulab_erp_sync_plan <- function(df,records,defaults,store) {
 # End GuLab ERP native tab integration
 
 
-# GuLab purchase order number and attachments (req_att_apply)
-req_att_files <- function(row) {
-  v <- requisition_value(row, "Attachments"); if (!nzchar(v)) return(character())
-  v <- trimws(strsplit(v, " | ", fixed = TRUE)[[1L]]); v[nzchar(v)]
-}
-req_att_dir <- function(store, row) file.path(store$data_root, "attachments", gsub("[^A-Za-z0-9._-]", "_", requisition_value(row, "Record ID")))
-req_att_path <- function(store, row, name) file.path(req_att_dir(store, row), basename(name))
-req_att_safe <- function(name) {
-  nm <- gsub('[\\\\/:*?"<>|]', "_", basename(name)); nm <- trimws(nm); if (!nzchar(nm)) nm <- "file"
-  if (grepl("\\.(exe|bat|cmd|com|scr|msi|ps1|vbs|js|dll|jar)$", nm, ignore.case = TRUE)) stop("This file type cannot be attached: ", nm)
-  nm
-}
-req_att_apply <- function(store, row, files, remove) {
-  cur <- req_att_files(row); rm <- intersect(as.character(remove), cur); keep <- setdiff(cur, rm); added <- character()
-  dir <- req_att_dir(store, row)
-  if (is.data.frame(files) && nrow(files)) {
-    dir.create(dir, recursive = TRUE, showWarnings = FALSE)
-    for (i in seq_len(nrow(files))) {
-      if (isTRUE(files$size[i] > 25 * 1024^2)) stop(files$name[i], " is larger than 25 MB.")
-      nm <- req_att_safe(files$name[i])
-      if (file.exists(file.path(dir, nm)) || nm %in% c(keep, added)) {
-        ext <- tools::file_ext(nm); stem <- if (nzchar(ext)) substr(nm, 1, nchar(nm) - nchar(ext) - 1L) else nm
-        nm <- paste0(stem, "_", format(Sys.time(), "%H%M%S"), i, if (nzchar(ext)) paste0(".", ext) else "")
-      }
-      if (!isTRUE(file.copy(files$datapath[i], file.path(dir, nm)))) stop("Could not save ", nm, ".")
-      added <- c(added, nm)
-    }
-  }
-  if (length(rm)) {
-    old <- file.path(dir, "_removed"); dir.create(old, recursive = TRUE, showWarnings = FALSE)
-    for (nm in rm) if (file.exists(file.path(dir, nm))) file.rename(file.path(dir, nm), file.path(old, paste0(format(Sys.time(), "%Y%m%d%H%M%S_"), nm)))
-  }
-  if (!length(added) && !length(rm)) return(row)
-  row[["Attachments"]] <- paste(c(keep, added), collapse = " | ")
-  msg <- c(if (length(added)) paste("Attachments added:", paste(added, collapse = ", ")), if (length(rm)) paste("Attachments removed:", paste(rm, collapse = ", ")))
-  requisition_add_history(row, requisition_actor(store), paste(msg, collapse = ". "))
-}
-req_att_remove_ui <- function(ns, row) {
-  f <- req_att_files(row); if (!length(f)) return(NULL)
-  checkboxGroupInput(ns("review_att_remove"), "Existing attachments: tick to remove", choices = f)
-}
-req_folder_root <- function() {
-  r <- Sys.getenv("GULAB_REQ_FOLDER_ROOT", "")
-  if (!nzchar(r)) r <- "@@nas_unc@@\\Requisitions_Inventory\\00_Requisitions"
-  sub("[\\\\/]+$", "", r)
-}
-req_folder_name <- function(row) {
-  bu <- gsub("[^A-Za-z0-9]", "", requisition_value(row, "ERP Business Unit")); id <- gsub("[^A-Za-z0-9]", "", requisition_value(row, "ERP Requisition ID"))
-  if (!nzchar(bu) || !nzchar(id)) "" else paste0(bu, id)
-}
-req_folder_path <- function(row) { n <- req_folder_name(row); if (nzchar(n)) paste0(req_folder_root(), "\\", n) else "" }
-req_folder_ui <- function(row) {
-  p <- req_folder_path(row)
-  if (!nzchar(p)) return(div(class = "task-note", "The files folder is named from the ERP business unit and requisition ID; enter the ERP requisition first."))
-  div(class = "task-note", style = "overflow-wrap:anywhere", "Files folder: ", tags$code(p))
-}
-req_folder_helper_link <- function() tags$a(href = "Enable_Folder_Links.bat", download = "Enable_Folder_Links.bat", "Set up once on this PC")
-req_folder_button <- function(row, ns = NULL, store = NULL) {
-  if (!is.null(store) && !isTRUE(requisition_is_admin(store))) return(NULL)
-  p <- req_folder_path(row)
-  if (!nzchar(p)) return(tags$span(class = "btn btn-secondary-soft disabled", style = "opacity:.55;cursor:not-allowed;text-align:center",
-    title = "Available once the request has an ERP business unit and requisition ID.", "Open folder"))
-  tagList(
-    tags$a(href = paste0("file:", utils::URLencode(gsub("\\\\", "/", p))), `data-path` = p, `data-label` = "Open folder", `data-open` = paste0("gulabfolder://open?p=", utils::URLencode(p, reserved = TRUE)),
-      class = "btn btn-secondary-soft po-folder-link", style = "text-decoration:none;text-align:center", onclick = "return window.gulabCopyPath(this);",
-      title = "Open this requisition's files folder (quotes, PO, changes, delivery papers). The path is also copied.", "Open folder"),
-    if (!is.null(ns) && !is.null(store) && isTRUE(requisition_is_admin(store)))
-      actionButton(ns("create_req_folder"), "Create folder", class = "btn-secondary-soft", title = "Create this requisition's folder on the lab drive"))
-}
-req_att_drawer <- function(ns, row, store = NULL) {
-  adm <- !is.null(store) && isTRUE(requisition_is_admin(store))
-  p <- req_folder_path(row); po <- requisition_value(row, "Purchase Order(s)")
-  js <- r"-(window.gulabCopy=function(p,cb){function fb(){var t=document.createElement('textarea');t.value=p;t.style.position='fixed';t.style.opacity='0';document.body.appendChild(t);t.select();try{document.execCommand('copy')}catch(e){}document.body.removeChild(t);cb()}if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(p).then(cb,fb)}else{fb()}};
-window.gulabCopyPath=function(a){var p=a.getAttribute('data-path'),o=a.getAttribute('data-label'),left=false;function onb(){left=true}window.gulabCopy(p,function(){a.textContent='Opening folder...';window.addEventListener('blur',onb,{once:true});try{window.location.href=a.getAttribute('data-open')}catch(e){}setTimeout(function(){window.removeEventListener('blur',onb);a.textContent=o;var h=document.getElementById('folder-hint');if(h&&!left)h.style.display='block'},1800)});return false};
-window.gulabCopyOnly=function(a){var p=a.getAttribute('data-path'),o=a.textContent;window.gulabCopy(p,function(){a.textContent='Path copied';setTimeout(function(){a.textContent=o},1800)});return false};)-"
-  tagList(
-    tags$script(HTML(js)),
-    div(style = "margin-top:8px", requisition_detail_fields(row, c("Purchase Order(s)", "PO Date", "PO Status", "PO Supplier ID", "PO Supplier Name"))),
-    if (adm && nzchar(p)) div(class = "task-note", style = "margin-top:8px;word-break:break-all;font-size:12px", tags$b("Folder: "), p, " \u00b7 ",
-      tags$a(href = "#", `data-path` = p, onclick = "return window.gulabCopyOnly(this);", "Copy path"), " \u00b7 ", req_folder_helper_link()),
-    if (adm && nzchar(p)) div(id = "folder-hint", class = "task-note", style = "display:none;margin-top:8px",
-      "Did the folder open? If not, the path was copied: paste it into the File Explorer address bar. To make the button open it directly, run the one-time setup: ", req_folder_helper_link(), ", then open the downloaded file."))
-}
 
 
-# Report table shown after Read PO numbers (what was read for each requisition and what was saved).
-gulab_erp_report_ui <- function(ns, r) {
-  rows <- r$rows; if (is.null(rows) || !nrow(rows)) return(NULL)
-  cls <- function(x) if (identical(x, "PO found")) "ok" else if (identical(x, "No PO yet")) "wait" else "bad"
-  shiny::div(class = "erp-report",
-    shiny::div(class = "erp-report-head", shiny::strong("Purchase order read"), shiny::tags$small(paste0(r$note, " ", r$saved, " request(s) updated.")), shiny::actionLink(ns("erp_report_hide"), "Hide")),
-    shiny::tags$table(
-      shiny::tags$thead(shiny::tags$tr(lapply(c("Requisition", "Item", "Result", "PO Number", "PO status", "Supplier", "Saved"), shiny::tags$th))),
-      shiny::tags$tbody(lapply(seq_len(nrow(rows)), function(i) shiny::tags$tr(
-        shiny::tags$td(rows$key[i]), shiny::tags$td(rows$item[i]),
-        shiny::tags$td(shiny::span(class = paste("erp-pill", cls(rows$result[i])), rows$result[i])),
-        shiny::tags$td(rows$po[i]), shiny::tags$td(rows$po_status[i]), shiny::tags$td(rows$supplier[i]), shiny::tags$td(rows$saved[i]))))))
-}
 
-# GuLab ERP purchase order reader (gulab_erp_read_pos) [gulab_po_fast: a page with no PO is given up after about 5 seconds]
-gulab_erp_parse_po <- function(text) {
-  text <- gsub("\r", "", as.character(text)); labels <- c("PO Number", "PO Date", "PO Status", "Terms", "Buyer", "Supplier ID", "Supplier Name", "Change Order", "Requisition ID", "Line Number", "Lines", "PO information", "Requisition Lines")
-  tok <- trimws(unlist(strsplit(text, "[\n\t]"))); tok <- tok[nzchar(tok)]; tok <- sub(":$", "", tok)
-  grab <- function(label, rx) {
-    i <- which(tok == label); out <- character()
-    for (k in i) if (k < length(tok) && !tok[k + 1L] %in% labels) out <- c(out, tok[k + 1L])
-    if (!length(out)) { flat <- gsub("\\s+", " ", text); m <- regmatches(flat, gregexpr(rx, flat, perl = TRUE))[[1L]]; out <- trimws(sub(paste0("^", label, "[: ]*"), "", m)) }
-    unique(out[nzchar(out)])
-  }
-  list(po = grab("PO Number", "PO Number[: ]+[0-9]{6,}"), date = grab("PO Date", "PO Date[: ]+[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}"),
-    status = grab("PO Status", "PO Status[: ]+[A-Za-z][A-Za-z ]*?(?= Terms| Buyer| Supplier|$)"), buyer = grab("Buyer", "Buyer[: ]+[A-Za-z0-9._-]+"),
-    supplier_id = grab("Supplier ID", "Supplier ID[: ]+[0-9]+"), supplier = grab("Supplier Name", "Supplier Name[: ]+.+?(?= Terms| Change Order| Lines| Line | Buyer| PO |$)"))
-}
 gulab_erp_read_pos <- function(browser, df, progress = function(v, d) NULL) {
   # gulab_po_fast: a page with no PO is given up after a few seconds. po_read_debug: pages that cannot be read are saved to logs\po_read_debug.txt.
   stage <- c("Approved", "PO(s) Created", "PO(s) Dispatched", "Partially Dispatched", "Partially Received", "Received", "PO(s) Partially Completed", "PO(s) Completed")
@@ -4453,48 +2654,4 @@ gulab_erp_read_pos <- function(browser, df, progress = function(v, d) NULL) {
   n_bad <- nrow(rows) - length(found) - n_none
   list(found = found, rows = rows, note = paste0("Read ", nrow(rows), " requisition(s): ", length(found), " with a PO, ", n_none, " with no PO yet", if (n_bad > 0) paste0(", ", n_bad, " could not be read") else "", "."))
 }
-# gulab_po_autosave: blank PO numbers found in ERP are saved without review (on by default; the choice is remembered in data/system/po_autosave.txt)
-gulab_po_autosave_file <- function() file.path(DATA_ROOT, "system", "po_autosave.txt")
-gulab_po_autosave_on <- function() {
-  f <- gulab_po_autosave_file(); if (!file.exists(f)) return(TRUE)
-  v <- tryCatch(readLines(f, n = 1L, warn = FALSE), error = function(e) character()); if (!length(v)) return(TRUE)
-  !identical(tolower(trimws(v[1])), "off")
-}
-gulab_po_autosave_set <- function(on) {
-  f <- gulab_po_autosave_file(); dir.create(dirname(f), recursive = TRUE, showWarnings = FALSE)
-  writeLines(if (isTRUE(on)) "on" else "off", f); invisible(TRUE)
-}
-gulab_erp_apply_pos <- function(df, found, actor, only_blank = FALSE) {  # gulab_po_autosave
-  df <- ensure_requisition_columns(df); changed <- character()
-  key <- paste(trimws(as.character(df[["ERP Business Unit"]])), trimws(as.character(df[["ERP Requisition ID"]])), sep = "/")
-  for (k in names(found)) for (i in which(key == k)) {
-    r <- found[[k]]; row <- df[i, , drop = FALSE]; one <- function(v) if (length(v)) paste(v, collapse = ", ") else ""
-    if (isTRUE(only_blank) && nzchar(requisition_value(row, "Purchase Order(s)"))) next
-    d <- one(r$date); dd <- suppressWarnings(as.Date(d, format = "%m/%d/%Y")); if (!is.na(dd)) d <- as.character(dd)
-    new <- list("Purchase Order(s)" = one(r$po), "PO Date" = d, "PO Status" = one(r$status), "PO Supplier ID" = one(r$supplier_id), "PO Supplier Name" = one(r$supplier), "ERP Buyer" = one(r$buyer))
-    diff <- names(new)[vapply(names(new), function(n) nzchar(new[[n]]) && !identical(requisition_value(row, n), new[[n]]), logical(1))]
-    if (!length(diff)) next
-    for (n in diff) row[[n]] <- new[[n]]
-    row <- requisition_add_history(row, actor, paste("ERP purchase order read:", new[["Purchase Order(s)"]], if (nzchar(new[["PO Status"]])) paste0("(", new[["PO Status"]], ")") else ""))
-    df[i, names(row)] <- row; changed <- c(changed, requisition_value(row, "Record ID"))
-  }
-  list(df = df, changed = unique(changed))
-}
 
-# Files of a requisition folder, shown inside the request details (list / download / upload).
-req_fmt_size <- function(x) {
-  x <- suppressWarnings(as.numeric(x)); if (is.na(x)) return("")
-  if (x < 1024) paste0(x, " B") else if (x < 1024^2) sprintf("%.0f KB", x / 1024) else if (x < 1024^3) sprintf("%.1f MB", x / 1024^2) else sprintf("%.1f GB", x / 1024^3)
-}
-req_file_list <- function(row) {
-  p <- req_folder_path(row); if (!nzchar(p)) return(NULL)
-  empty <- data.frame(name = character(), size = numeric(), mtime = as.POSIXct(character()), stringsAsFactors = FALSE)
-  if (!dir.exists(p)) return(empty)
-  f <- list.files(p, recursive = TRUE, full.names = FALSE)
-  f <- f[!grepl("(^|/)~\\$", f)]
-  if (!length(f)) return(empty)
-  f <- head(f, 300L)
-  info <- file.info(file.path(p, f))
-  out <- data.frame(name = f, size = info$size, mtime = info$mtime, stringsAsFactors = FALSE)
-  out[order(out$mtime, decreasing = TRUE), , drop = FALSE]
-}

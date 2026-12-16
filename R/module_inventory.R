@@ -119,7 +119,7 @@ inventory_module_server <- function(id, store, definitions) {
                 return(inventory_all_ui(ns))
             if (!key %in% names(active)) 
                 key <- names(active)[1]
-            asset_module_ui(ns(paste0("asset_", key)), active[[key]], has_permission(store, "Manage Inventory"), show_toolbar = FALSE, can_add = inventory_can_add(store))
+            asset_module_ui(ns(paste0("asset_", key)), active[[key]], policy_allows(store, "inventory.edit"), show_toolbar = FALSE, can_add = inventory_can_add(store))
         })
         output$more_ui <- renderUI({
             req(store$page_ready("inventory"))
@@ -136,7 +136,7 @@ inventory_module_server <- function(id, store, definitions) {
                 return(div(class = "asset-toolbar asset-find-toolbar", div(class = "asset-find-filter p4-search", style = "flex:1 1 320px;", textInput(ns("all_search"), NULL, placeholder = "Search every category: name, ID, catalog #, sequence, location, box...", width = "100%"), uiOutput(ns("all_summary"), inline = TRUE))))
             if (!key %in% names(active)) 
                 key <- names(active)[1]
-            asset_toolbar_ui(ns(paste0("asset_", key)), has_permission(store, "Manage Inventory"))
+            asset_toolbar_ui(ns(paste0("asset_", key)), policy_allows(store, "inventory.edit"))
         })
     })
 }
