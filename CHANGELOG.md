@@ -1,5 +1,15 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.5.2 (2026-12-16)
+Set the host's ERP credentials from the web (no more command-line script).
+- Sync with ERP now has a Super_Admin-only `Credentials` button next to Close, with a small dot: amber = no credentials on the host, green = set. When a "Sync via host" job fails with "No ERP credentials are stored on the host", the status line carries a `Set credentials now ->` link that opens the same dialog.
+- The dialog is a minimal 380 px window: status line (set / not set, last-updated time, never any password), ERP Username, ERP Password (password input, cleared after Save), Save to Host Vault, Cancel.
+- A session on the host PC itself (loopback address) saves directly with the existing encrypted vault (`erp_cred_save`: Windows DPAPI, otherwise sodium + owner-only key file) and shows "Saved to host vault".
+- A session in a remote browser sends a one-time `SET_CREDENTIALS` command: the password is encrypted with a libsodium sealed box to a public key the host generated (`.gulab_erp_cmd.pub`); the private key (`.gulab_erp_cmd.key`, owner-only) never leaves the host and is not in the shared data folder. Only ciphertext is written to `data/system/erp_cred_cmd/cmd_<id>.json`; the host timer (2 s) decrypts it, saves it to the vault, overwrites and deletes the command file at once and leaves a secret-free DONE / ERROR status file that the browser reads and removes. The remote dialog closes on DONE; if the host does not answer within 30 s the browser deletes its waiting command and says nothing was saved; commands older than 10 min are refused.
+- Server-side permission: new policy action `erp.credentials` (Super_Admin only), checked again on every save, not only when the button is drawn. The password is never stored in a reactive value or log. `R/module_erp_flow.R` (scraping / login / field mapping) is untouched.
+- New: `R/erp_cred_command.R`; tests `tools/ERP_CRED_WEB_TEST.R` (20 checks incl. no plaintext on disk) and `tools/ERP_CRED_WEB_UI_TEST.js` (browser, 21 checks). Test hook `GULAB_ERP_CRED_FORCE_QUEUE=1` makes a session use the remote path (can only select the safer path).
+- Residual risk: the browser-to-server hop is plain HTTP unless the lab serves the app over HTTPS, and the password is briefly in the Shiny server's memory before it is encrypted for the queue. Use HTTPS or do the one-time setup at the host PC if that matters. Not testable in the sandbox: the real COH ERP login, Windows DPAPI.
+
 ## v1.5.1 (2026-12-16)
 LN2 tank top bar: circular tank radar back at the left, aligned 3-column grid.
 - Tank 1 (A-G) and Tank 2 (1-12): an 84 x 84 px circular top-view radar sits at the far left of the top bar, centred across both rows. Sector colour deepens with occupancy; clicking a sector picks that rack (same action as the rack pills, so the pill and the sector always highlight together, and clicking the picked sector keeps it).

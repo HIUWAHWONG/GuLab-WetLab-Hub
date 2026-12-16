@@ -73,7 +73,7 @@ erp_queue_process_one <- function(runner = getOption("gulab.erp_queue_runner", e
 }
 # The production runner: calls the EXISTING ERP functions unchanged, in the host context (no Shiny session, no browser user).
 erp_queue_default_runner <- function(job, progress) {
-  if (!erp_cred_exists() && is.null(gulab_erp_cred())) stop("No ERP credentials are stored on the host. Run tools/Set_ERP_Credentials.R on the host PC once.")
+  if (!erp_cred_exists() && is.null(gulab_erp_cred())) stop("No ERP credentials are stored on the host. A Super_Admin can set them with the Credentials button in Sync with ERP (or run tools/Set_ERP_Credentials.R on the host PC).")
   base <- ensure_requisition_columns(tryCatch(read_first_sheet(file.path(DATA_ROOT, "workflow", "Requisitions.xlsx")), error = function(e) data.frame()))
   progress(0.05, "opening ERP")
   browser <- gulab_erp_sync_open(); on.exit(try(browser$owner$close(), silent = TRUE), add = TRUE)
