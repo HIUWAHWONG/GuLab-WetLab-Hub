@@ -1,5 +1,11 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.5.1 (2026-12-16)
+LN2 tank top bar: circular tank radar back at the left, aligned 3-column grid.
+- Tank 1 (A-G) and Tank 2 (1-12): an 84 x 84 px circular top-view radar sits at the far left of the top bar, centred across both rows. Sector colour deepens with occupancy; clicking a sector picks that rack (same action as the rack pills, so the pill and the sector always highlight together, and clicking the picked sector keeps it).
+- Top bar is a CSS grid `92px 1fr auto`, fixed at 88 px: centre row 1 = My boxes / All Lab + rack pills (30 px); centre row 2 = box buttons labelled `B1 (67)` (free slots, padding 3px 8px, 12 px font); right row 1 = status + Quick guide; right row 2 = Box map | List | Tank care + Find a vial (30 px), level with the box row. The box row never wraps: at 1366 px a tank with 12-13 boxes scrolls sideways inside its row and keeps the picked box in view.
+- Unchanged: localStorage memory of rack / box, the 9 x 9 slot grid, hover bubbles, Dymo label printing, zero-confirm Take out with Undo.
+
 ## v1.5.0 (2026-12-16)
 Architecture and minimalist HCI release: remote ERP sync queue, three-layer split, one stylesheet, keyboard shortcuts, zero-confirm actions with Undo. No data migration; every `.xlsx` / `tanks/` file is still read and written directly and immediately.
 - Rollback baseline: git tag `v1.4.49-stable-baseline` marks the last v1.4.49 commit (`65a543d`); `tools/Snapshot_Version.R` saves a full program snapshot to `backups/app_versions/v<VERSION>_<stamp>/` (same layout the updater and `GuLab_Rollback.bat` use). Roll back with `GuLab_Rollback.bat` or `git checkout v1.4.49-stable-baseline`. (If the tag is missing on origin, run `git tag -a v1.4.49-stable-baseline 65a543d -m "..."` and `git push origin v1.4.49-stable-baseline`.)

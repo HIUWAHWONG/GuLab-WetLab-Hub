@@ -140,18 +140,28 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
           onclick = sprintf("Shiny.setInputValue('%s','%s',{priority:'event'})", ns("rack_pick"), r), span(class = "ln2-rk-t", paste0(r, " · ", pct, "%")), span(class = "ln2-rk-b", span(style = sprintf("width:%d%%", min(100L, pct))))) })
       div(class = "ln2-p4-row1",
         div(class = "ln2-owner-toggle", pill("mine", "My boxes"), pill("all", "All Lab")),
-        div(class = paste("ln2-p4-racks", if (length(racks) > 8L) "is-dense"), pills),
-        div(class = "ln2-p4-status", span(class = paste("ln2-p4-stat", if (nrow(o)) "is-warn"), paste0(nrow(items_all()), " items · Out: ", nrow(o))),
-          actionLink(ns("sop"), tagList(icon("circle-question"), "Quick guide"), class = "ln2-guide-pill")))
+        div(class = paste("ln2-p4-racks", if (length(racks) > 8L) "is-dense"), pills))
+    })
+    output$p4_status <- renderUI({
+      req(active()); o <- out_rows()
+      div(class = "ln2-p4-status", span(class = paste("ln2-p4-stat", if (nrow(o)) "is-warn"), paste0(nrow(items_all()), " items · Out: ", nrow(o))),
+        actionLink(ns("sop"), tagList(icon("circle-question"), "Quick guide"), class = "ln2-guide-pill"))
+    })
+    # v1.5.1: circular tank radar, 84 px, far left. Sector fill = occupancy; clicking a sector picks that rack (same input as the rack pills, so both stay in step).
+    output$p4_radar <- renderUI({
+      req(active()); sl <- slots(); racks <- rack_labels(); cnt <- table(factor(sl$Rack, levels = racks))
+      occ <- vapply(racks, function(r) { cap <- ln2_boxes_for(cfg(), racks, r) * 81L; if (cap > 0L) as.integer(cnt[[r]]) / cap else 0 }, numeric(1))
+      div(class = if (rack_f() %in% c("all", "__none")) "ln2-nosel" else "", ln2_tank_svg(racks, setNames(as.integer(cnt), names(cnt)), rack_f(), ns("rack_pick"), compact = TRUE, layout = cfg()$layout, cols = unlist(cfg()$cols), group = cfg()$group, occ = occ, toggle = FALSE))
     })
     output$p4_boxes <- renderUI({
       req(active()); rf <- rack_f()
       if (rf %in% c("all", "__none")) return(span(class = "ln2-hint", "Pick a rack"))
       nb <- ln2_boxes_for(cfg(), rack_labels(), rf); bx <- as.character(seq_len(nb)); bx <- bx[vapply(bx, function(v) show_box(rf, v), TRUE)]
       sr <- slots(); sr <- sr[sr$Rack == rf, , drop = FALSE]; cnt <- table(factor(sr$Box, levels = bx))
+      tagList(tags$script(HTML("(function(){var e=document.querySelector('.ln2-nv-r2c .ln2-bx.is-on'),w=e&&e.parentNode;if(w)w.scrollLeft=Math.max(0,e.offsetLeft-w.clientWidth/2+e.offsetWidth/2);})();")),   # keep the picked box in view when the row scrolls
       div(class = "ln2-bxwrap", style = paste0("--rk-h:", rk_hue(rf)), lapply(bx, function(v) { n <- as.integer(cnt[[v]])
         tags$button(type = "button", class = paste("ln2-bx", if (identical(box_f(), v)) "is-on", if (n == 0L) "is-empty"), title = paste0("Rack ", rf, ", Box ", v, ": ", n, " of 81 slots in use, ", 81L - n, " free"),
-          onclick = sprintf("Shiny.setInputValue('%s','%s',{priority:'event'})", ns("box_pick"), v), paste0("Box ", v, " (", 81L - n, ")")) }))
+          onclick = sprintf("Shiny.setInputValue('%s','%s',{priority:'event'})", ns("box_pick"), v), paste0("B", v, " (", 81L - n, ")")) })))
     })
     output$p4_tabs <- renderUI({
       cur <- input$tab %||% "map"; tb <- function(val, txt) tags$button(type = "button", class = paste("ln2-tabbtn", if (identical(cur, val)) "is-on"), onclick = sprintf("Shiny.setInputValue('%s','%s',{priority:'event'})", ns("p4_tab"), val), txt)
