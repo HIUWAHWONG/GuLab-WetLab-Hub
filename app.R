@@ -1408,13 +1408,18 @@ observeEvent(input$task_missing_locations, dash_view("missing"))
   observeEvent(input$dash_find_go, go_find(input$dash_find %||% ""), ignoreInit = TRUE)
   observeEvent(input$dash_find_enter, go_find(input$dash_find_enter %||% ""), ignoreInit = TRUE)
   pending_tank_search <- reactiveVal(NULL)
+  pending_tank_vsearch <- reactiveVal(NULL)
   observeEvent(input$go_tank, {
     g <- input$go_tank; pending_tank_search(list(page = paste0("ln2_", g$tank), q = as.character(g$q %||% ""))); go_to_page(paste0("ln2_", g$tank))
   }, ignoreInit = TRUE)
   observeEvent(store$layout_focus, {   # Phase 3: "View in Layout" from an inventory list or drawer
     f <- store$layout_focus; req(!is.null(f), nzchar(as.character(f$tank %||% "")))
-    pg <- paste0("ln2_", sub("^.*-", "", f$tank)); pending_tank_search(list(page = pg, q = as.character(f$name %||% ""))); go_to_page(pg)
+    pg <- paste0("ln2_", sub("^.*-", "", f$tank)); pending_tank_vsearch(list(page = pg, q = as.character(f$name %||% ""))); go_to_page(pg)
   }, ignoreInit = TRUE)
+  observe({   # highlight the vials in the box map once the tank page has been drawn
+    t <- pending_tank_vsearch(); req(t, identical(active_page(), t$page), !is.null(input[[paste0(t$page, "-vsearch")]]))
+    session$onFlushed(function() updateTextInput(session, paste0(t$page, "-vsearch"), value = t$q), once = TRUE); pending_tank_vsearch(NULL)
+  })
   observe({
     t <- pending_tank_search(); req(t, identical(active_page(), t$page), !is.null(input[[paste0(t$page, "-search")]]))
     session$onFlushed(function() updateTextInput(session, paste0(t$page, "-search"), value = t$q), once = TRUE); pending_tank_search(NULL)

@@ -1,5 +1,21 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.4.48 (2026-12-16)
+Phase 3: admin-only adding, layout <-> inventory sync, Dymo labels, verify on touch, flat style, silent updates.
+- Only Super_Admin / Inventory_Manager can add NEW items to any INV_* table (Add and Duplicate hidden for others; the editor, Computers add / bulk import and "Create a new item" in the requisition stock-in refuse them on the backend too). Optional Role_Permissions column "Add Inventory Items" (Yes / No) overrides the role rule. Take out, tank boxes, edits by Manage Inventory and requisitions are unchanged.
+- LN2 layout is the single source of truth for Cell Line / PDX vials: after every put in, take out, move, box move, slot edit and undo, Stock Quantity, Location Code, Location Detail ("LN2-TANK-1: RA-B2 (4 vials)") and Latest Inventory Date are recomputed from the slot file; a take out also stamps Last Verified Date and keeps its Usage entry. "View in Layout" (list column + details drawer) opens the tank, rack and box and highlights the vials.
+- Tank page: "My boxes / All Lab" owner filter (default: my boxes when I own any; owner = person who put in most vials of the box) and rack occupancy bars. Slot dialog folds secondary fields under "More details (Optional)".
+- Generic box / grid engine (grid_box_ui, grid_bubble_html, shared hover card). Lab Equipment > "Freezer layouts": set Enable Spatial Layout = Yes, Layout Racks, Layout Boxes per Rack and Layout Grid (e.g. 9x9, 10x10) on an equipment record to get put in / take out / label on that freezer; occupancy shares tanks/tank_slots.csv (Tank column = equipment Item ID) so counts sync the same way.
+- Dymo labels: Print label on the tank / freezer map (several slots, copies per tube) and in the details drawer. Presets 25 x 13 mm and 57 x 32 mm, width / height / font adjustable and remembered (system/label_presets.json). Four lines: name, "P5 | 2026-12-16", "T1-RA-B2 [A2]", "Owner: x | GuLab".
+- Verify on touch: new columns Last Verified Date and Legacy Status. One-click -1 in lists (undo within 5 s, Usage entry "Quick Take Out"), tank take out and micro-count all stamp today and show a "Verified" badge. Cell lines / PDXs use View in Layout instead of -1 (their stock comes from the map).
+- Stock Count: "This week's spot check", 5-8 items ordered low stock (<= 2), newly received, not verified for 90+ days; one-tap "Book matches shelf", "Correct" (with Usage trace) or "Legacy" (greyed, never asked again).
+- Equipment: Next PM / Calibration Due (yellow within 30 days, red overdue), Service Vendor / Contract #, also on the alarm form; Computers: Connected Instrument, Static IP / MAC, Software Licenses.
+- Style: flat white / light-grey (www/phase3.css over the old gradient theme); long forms show 6 fields and fold the rest into "More details (Optional)"; xook.uk calculators link in the details drawer.
+- Silent auto-update (Settings > System > Update, Super Admin can switch it off): every few hours, only when this session has no open dialog / unsaved change and nobody else is signed in; fast-forward only from the configured remote main (git checkout, never with local changes or diverged history), otherwise the verified GitHub download; every R file must parse first, changed files are saved to backups/app_versions (Roll back works), a rolled-back version is never installed again by itself, and a boot guard restores the files and turns the feature off if the new version cannot start three times in a row.
+- Schema changes (new columns) are idempotent and each changed workbook is copied to backups/phase3_columns first.
+- Fix: a stay-signed-in message handler took no argument, which newer Shiny versions reject.
+- Tests: tools/PHASE3_TEST.R (76 checks), SELF_TEST.R extended.
+
 ## v1.4.47 (2026-12-16)
 Purchasing, end to end (Requisitions Phase 2).
 - Minimal request: a researcher can submit with only an item description or a pasted product link (the description is then taken from the link). Requester, quantity, unit, priority and project are optional; Ship To is pre-filled with the signed-in user (drop-down to pick someone else). The product link and Ship To are now in the main part of the form.

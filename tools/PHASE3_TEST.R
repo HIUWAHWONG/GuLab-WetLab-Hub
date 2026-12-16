@@ -106,7 +106,7 @@ check("a negative count is refused", fails(inventory_count_confirm(store, "INV_R
 inventory_set_legacy(store, "INV_Reagents", rid1, TRUE); check("Legacy items are left out of the spot check and shown grey", !rid1 %in% micro_count_candidates(store, defs, n = 99L)[["Item ID"]] && grepl("Legacy", inventory_verified_badge("", "Legacy / Unverified")))
 check("verified badge texts", grepl("^✓ Verified", inventory_verified_badge(format(Sys.Date()), "")) && grepl("^Verified 2020", inventory_verified_badge("2020-01-01", "")))
 disp <- inventory_decorate_display(strip_internal_columns(get_sheet(store, "INV_Reagents")), "INV_Reagents"); check("list gets Take out + Verified columns, Item ID stays last", all(c("Verified", "Take out") %in% names(disp)) && which(names(disp) == "Take out") == which(names(disp) == "Stock Quantity") + 1L && grepl("inv-minus", disp[["Take out"]][2]))
-dc <- inventory_decorate_display(safe_display_df(prioritize_inventory_columns(get_sheet(store, "INV_Cell_Lines")), Inf), "INV_Cell_Lines"); check("cell lines get View in Layout instead of -1", "Layout" %in% names(dc) && !"Take out" %in% names(dc) && match("Layout", names(dc)) == match("Item ID", names(dc)) - 1L)
+dc <- inventory_decorate_display(safe_display_df(prioritize_inventory_columns(get_sheet(store, "INV_Cell_Lines")), Inf), "INV_Cell_Lines"); check("cell lines get View in Layout instead of -1", "Layout" %in% names(dc) && !"Take out" %in% names(dc) && match("Layout", names(dc)) == match("Location Code", names(dc)) + 1L)
 
 # ---- 5. labels --------------------------------------------------------------------------------------------------
 check("position text 'T1-R2-B3 [C4]'", label_position_text("LN2-TANK-1", "2", "3", "22") == "T1-R2-B3 [C4]")

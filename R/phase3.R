@@ -165,7 +165,7 @@ inventory_verified_badge <- function(last_verified, legacy = "", today = Sys.Dat
 micro_count_candidates <- function(store, definitions, n = 8L, today = Sys.Date(), stale_days = 90L, low_stock = 2, seed = as.integer(format(today, "%G%V"))) {
   rows <- list()
   for (key in names(definitions)) {
-    def <- definitions[[key]]; if (!is.null(def$row_filter) || def$sheet %in% c("INV_PC", "INV_Equipment")) next
+    def <- definitions[[key]]; if (!is.null(def$row_filter) || def$sheet %in% c("INV_PC", "INV_Equipment", cell_line_sheets)) next   # cell lines / PDXs are counted from the tank layout, not from a shelf count
     df <- tryCatch(get_sheet(store, def$sheet), error = function(e) NULL); if (is.null(df) || !nrow(df)) next
     idc <- find_col(df, c("^Item ID$")); sc <- inventory_stock_column(df); nm <- find_col(df, c("^Item Name$", "^Name$")); if (is.null(idc) || is.null(sc)) next
     lc <- inventory_primary_location_column(df)
@@ -457,7 +457,8 @@ inventory_decorate_display <- function(display, sheet, today = Sys.Date()) {
     pos <- if (!is.null(after) && after %in% names(df)) match(after, names(df)) else if ("Item ID" %in% utils::tail(names(df), 2L)) match("Item ID", names(df)) - 1L else ncol(df)
     left <- names(df)[seq_len(pos)]; right <- setdiff(names(df), left); out <- cbind(df[left], stats::setNames(data.frame(vec, stringsAsFactors = FALSE), name), df[right]); out
   }
-  for (k in names(extra)) display <- place(display, k, extra[[k]], after = if (identical(k, "Take out")) stock_col else NULL)
+  loc_col <- inventory_primary_location_column(display)
+  for (k in intersect(c("Verified", "Take out", "Layout"), names(extra))) display <- place(display, k, extra[[k]], after = if (identical(k, "Layout")) loc_col else stock_col)
   display
 }
 inventory_decorate_js <- function(ns, idx_id) sprintf("table.on('click','button.inv-minus',function(e){e.stopPropagation();var r=table.row($(this).closest('tr')).data();Shiny.setInputValue('%s',{id:r[%d],t:Date.now()},{priority:'event'});});table.on('click','button.inv-layout',function(e){e.stopPropagation();var r=table.row($(this).closest('tr')).data();Shiny.setInputValue('%s',{id:r[%d],t:Date.now()},{priority:'event'});});", ns("quick_take"), idx_id, ns("view_layout"), idx_id)

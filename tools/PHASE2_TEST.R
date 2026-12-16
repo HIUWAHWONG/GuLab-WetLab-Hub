@@ -13,7 +13,7 @@ fails <- function(expr, pattern = "") tryCatch({ force(expr); FALSE }, error = f
 
 source("R/site_config.R", local = FALSE, encoding = "UTF-8")
 for (f in c("data_store.R", "ui_helpers.R", "auth.R", "module_computers_import.R", "module_computers.R", "module_asset.R", "module_inventory.R", "module_count.R",
-            "requisition_phase2.R", "module_stock_link.R", "module_requisitions.R", "module_funding_projects.R", "module_erp_flow.R"))
+            "requisition_phase2.R", "module_stock_link.R", "module_requisitions.R", "module_funding_projects.R", "module_erp_flow.R", "phase3.R"))
   tryCatch(source_site(file.path("R", f)), error = function(e) stop("could not load ", f, ": ", conditionMessage(e)))
 tree <- parse("app.R")
 for (name in c("DATA_FILES", "asset_definitions")) {
@@ -22,7 +22,7 @@ DATA_ROOT <- work; DATA_FILES <- DATA_FILES
 funding_initialize_registry(work)
 store <- create_data_store(work, DATA_FILES, file.path(tempdir(), "phase2_backups"))
 all_perms <- list(`Manage Requisitions` = TRUE, `View Requisitions` = TRUE, `Manage Inventory` = TRUE, `View Inventory` = TRUE, `Manage Users` = TRUE, `View Funding Projects` = TRUE)
-store$access_profile <- function() list(authorized = TRUE, username = "admin", display_name = "Admin User", permissions = all_perms)
+store$access_profile <- function() list(authorized = TRUE, username = "admin", display_name = "Admin User", role = "Super_Admin", permissions = all_perms)
 isolate(ensure_all_data_loaded(store))
 req_df <- function() ensure_requisition_columns(isolate(get_sheet(store, "Requisitions")))
 row_of <- function(id) { d <- req_df(); d[which(d[["Record ID"]] == id), , drop = FALSE] }
