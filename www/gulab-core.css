@@ -2853,3 +2853,34 @@ html body .ln2-nv-r2r .shiny-input-container { width: 120px !important; min-widt
 html body .ln2-nv-r2r .p4-vsearch input.form-control { height: 30px; padding-top: 0; padding-bottom: 0; }
 html body .gulab-ln2-page .ln2-p4-nav .ln2-nv-r2r { height: 30px; }
 html body .ln2-nv-r2r .p4-vsearch input.form-control, html body .ln2-nv-r2r .ln2-search input.form-control { height: 30px !important; min-height: 30px !important; }
+
+/* v1.5.2 Find a vial box + result card, Recent activity header */
+html body .ln2-nv-r2r .ln2-sbox { position: relative; width: 210px; min-width: 0; flex: 0 0 210px; height: 30px; margin: 0; }
+html body .ln2-nv-r2r .ln2-sbox .shiny-input-container { width: 100% !important; margin: 0; height: 30px; }
+html body .ln2-sbox input.form-control { height: 30px !important; min-height: 30px !important; padding: 0 28px 0 30px !important; font-size: 13px; background: #fff; border: 1px solid #cfd4dc !important; border-radius: 8px; box-shadow: none !important; transition: border-color .15s, box-shadow .15s; }
+html body .ln2-sbox input.form-control::placeholder { color: #8a93a3; }
+html body .ln2-sbox input.form-control:focus { border-color: #1e3a8a !important; box-shadow: 0 0 0 3px rgba(30, 58, 138, .20) !important; outline: none; }
+html body .ln2-sbox .ln2-sicon { position: absolute; left: 10px; top: 0; height: 30px; display: flex; align-items: center; color: #6b7280; pointer-events: none; z-index: 2; }
+html body .ln2-sbox:focus-within .ln2-sicon { color: #1e3a8a; }
+html body .ln2-sbox .ln2-sclear { display: none; position: absolute; right: 5px; top: 5px; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: #eef0f4; color: #4b5563; font-size: 15px; line-height: 19px; text-align: center; cursor: pointer; z-index: 2; }
+html body .ln2-sbox .ln2-sclear:hover { background: #dfe3ea; color: #111827; }
+html body .ln2-sbox input.form-control:not(:placeholder-shown) ~ .ln2-sclear, html body .ln2-sbox .shiny-input-container:has(input:not(:placeholder-shown)) ~ .ln2-sclear { display: block; }
+html body .ln2-sbox .ln2-pop { position: absolute; top: 36px; right: 0; width: 340px; max-height: 360px; overflow: auto; background: #fff; border: 1px solid #e3e6ec; border-radius: 10px; box-shadow: 0 8px 24px rgba(17, 24, 39, .14); z-index: 1200; padding: 6px; text-align: left; }
+html body .ln2-sbox.is-closed .ln2-pop { display: none; }
+.ln2-pop-head { padding: 4px 8px 6px; font-size: 12px; color: #6b7280; border-bottom: 1px solid #f0f2f5; margin-bottom: 4px; }
+.ln2-pop-n { font-weight: 700; color: #1e3a8a; font-size: 13px; }
+.ln2-pop-row { display: flex; width: 100%; align-items: baseline; justify-content: space-between; gap: 10px; padding: 6px 8px; border: 0; background: transparent; border-radius: 6px; text-align: left; cursor: pointer; font-size: 12.5px; color: #111827; }
+.ln2-pop-row:hover, .ln2-pop-row:focus { background: #eef2ff; outline: none; }
+.ln2-pop-name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ln2-pop-p { margin-left: 6px; font-weight: 500; color: #1e3a8a; background: #e8edff; border-radius: 4px; padding: 0 5px; font-size: 11.5px; }
+.ln2-pop-pos { flex: 0 0 auto; color: #6b7280; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.ln2-pop-empty, .ln2-pop-more { padding: 8px; font-size: 12px; color: #6b7280; }
+@keyframes ln2slotpulse { 0% { box-shadow: 0 0 0 0 rgba(30, 58, 138, .65); transform: scale(1); } 40% { box-shadow: 0 0 0 7px rgba(30, 58, 138, .25); transform: scale(1.12); } 100% { box-shadow: 0 0 0 0 rgba(30, 58, 138, 0); transform: scale(1); } }
+.ln2-slot.is-pulse { animation: ln2slotpulse .9s ease-out 3; position: relative; z-index: 3; }
+/* Recent activity: title + time range + person on one line */
+.ln2-sub-log { flex-wrap: nowrap; white-space: nowrap; }
+.ln2-sub-log .ln2-logfilter { margin-left: auto; display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.ln2-sub-log .ln2-logfilter .shiny-input-container, .ln2-sub-log .ln2-logfilter .form-group { margin: 0; width: auto !important; }
+.ln2-sub-log .ln2-logfilter select { height: 28px; min-height: 28px; padding: 2px 22px 2px 8px; font-size: 12.5px; border-radius: 8px; }
+.ln2-lognote { font-size: 11.5px; color: #8a6d1d; background: #fffaf0; border: 1px solid #f3e6c4; border-radius: 6px; padding: 3px 8px; margin: 0 0 6px; }
+html body .gulab-ln2-page .ln2-p4-nav { overflow: visible; position: relative; z-index: 30; }   /* v1.5.2: lets the Find a vial result card drop below the bar */

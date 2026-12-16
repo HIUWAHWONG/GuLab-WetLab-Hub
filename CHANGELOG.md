@@ -1,6 +1,6 @@
 # Gu Lab Wet Lab Hub changelog
 
-## v1.5.2 (2026-12-16)
+## v1.5.3 (2026-12-16)
 Set the host's ERP credentials from the web (no more command-line script).
 - Sync with ERP now has a Super_Admin-only `Credentials` button next to Close, with a small dot: amber = no credentials on the host, green = set. When a "Sync via host" job fails with "No ERP credentials are stored on the host", the status line carries a `Set credentials now ->` link that opens the same dialog.
 - The dialog is a minimal 380 px window: status line (set / not set, last-updated time, never any password), ERP Username, ERP Password (password input, cleared after Save), Save to Host Vault, Cancel.
@@ -9,6 +9,14 @@ Set the host's ERP credentials from the web (no more command-line script).
 - Server-side permission: new policy action `erp.credentials` (Super_Admin only), checked again on every save, not only when the button is drawn. The password is never stored in a reactive value or log. `R/module_erp_flow.R` (scraping / login / field mapping) is untouched.
 - New: `R/erp_cred_command.R`; tests `tools/ERP_CRED_WEB_TEST.R` (20 checks incl. no plaintext on disk) and `tools/ERP_CRED_WEB_UI_TEST.js` (browser, 21 checks). Test hook `GULAB_ERP_CRED_FORCE_QUEUE=1` makes a session use the remote path (can only select the safer path).
 - Residual risk: the browser-to-server hop is plain HTTP unless the lab serves the app over HTTPS, and the password is briefly in the Shiny server's memory before it is encrypted for the queue. Use HTTPS or do the one-time setup at the host PC if that matters. Not testable in the sandbox: the real COH ERP login, Windows DPAPI.
+
+## v1.5.2 (2026-12-16)
+LN2 page: a Find a vial box you can't miss, and a Recent activity list that opens on *your* latest entries. No data migration.
+- Find a vial: magnifier icon, light-gray border, deep-blue focus glow, `x` clear button (also Esc). Typing shows a white result card under the box: hit count for the whole tank, name + `P` number, `Rack - Box - Slot`. Click a hit to jump to that box and pulse the slot (Box map tab opens if needed). Existing "Found" table and slot dimming unchanged.
+- Recent activity: always newest first (date + time, descending); new time range dropdown left of the person dropdown: Today / Last 7 days (default) / Last 30 days / All time. The person defaults to you; if you have no entries in the range it shows Everyone with a light notice (you can still pick anyone, an explicit pick is never overridden). Both copies (Box map side panel and List tab) stay in sync.
+- The truncated "click a position..." hint next to the title is gone; title + two dropdowns sit on one line. Position coordinates stay blue links, now with a hover tooltip.
+- Unchanged: localStorage rack/box memory, circular radar header, Dymo printing, Phase 2-4 behavior.
+- Files: `R/comp_grid.R`, `R/module_ln2.R`, `www/ln2-find.js` (new), `www/gulab-core.css`; test `tools/V152_UI_TEST.js` (needs synthetic data, see its header).
 
 ## v1.5.1 (2026-12-16)
 LN2 tank top bar: circular tank radar back at the left, aligned 3-column grid.
