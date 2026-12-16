@@ -26,7 +26,7 @@ stock_source_stocked <- function(ledger, source_id) {
 }
 
 stock_stockable_definitions <- function(definitions) {
-  keep <- vapply(definitions, function(d) is.null(d$row_filter) && !identical(d$sheet, "INV_PC") &&
+  keep <- vapply(definitions, function(d) is.null(d$row_filter) && !d$sheet %in% c("INV_Cell_Lines", "INV_PDX_Models") && !identical(d$sheet, "INV_PC") &&
                    !identical(d$sheet, "INV_Equipment"), logical(1))
   definitions[keep]
 }

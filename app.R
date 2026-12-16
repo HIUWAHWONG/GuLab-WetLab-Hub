@@ -31,6 +31,7 @@ source_site("R/module_notices.R")
 source_site("R/ln2_slots.R")
 source_site("R/cell_line_qc.R")
 source_site("R/ln2_cell_link.R")
+source_site("R/cell_pdx_split.R")
 source_site("R/namelib.R")
 source_site("R/module_ln2.R")
 source_site("R/module_protocols.R")
@@ -59,7 +60,8 @@ DATA_FILES <- c(
   INV_Primers = file.path("inventory", "INV_Primers.xlsx"),
   INV_Plasmids = file.path("inventory", "INV_Plasmids.xlsx"),
   INV_Antibodies = file.path("inventory", "INV_Antibodies.xlsx"),
-  INV_Cell_Lines_and_PDXs = file.path("inventory", "INV_Cell_Lines_and_PDXs.xlsx"),
+  INV_Cell_Lines = file.path("inventory", "GULAB_Cell_Lines.xlsx"),
+  INV_PDX_Models = file.path("inventory", "GULAB_PDX_Models.xlsx"),
   INV_Reagents = file.path("inventory", "INV_Reagents.xlsx"),
   INV_Kits = file.path("inventory", "INV_Kits.xlsx"),
   INV_Consumables = file.path("inventory", "INV_Consumables.xlsx"),
@@ -77,6 +79,7 @@ DATA_FILES <- c(
 )
 
 equipment_initialize_data(DATA_ROOT,APP_ROOT,BACKUP_ROOT)
+tryCatch(cell_pdx_split_initialize_data(DATA_ROOT,BACKUP_ROOT),error=function(e)warning("Cell Lines / PDX Models split was not applied: ",conditionMessage(e),call.=FALSE))
 tryCatch(pc_asset_tag_initialize_data(DATA_ROOT,BACKUP_ROOT),error=function(e)warning("Computers / Asset Tag update was not applied: ",conditionMessage(e),call.=FALSE))
 funding_initialize_registry(DATA_ROOT)
 tryCatch(requisition_status_migrate(DATA_ROOT,BACKUP_ROOT),error=function(e)warning("Requested status update was not applied: ",conditionMessage(e),call.=FALSE))
@@ -99,15 +102,13 @@ asset_definitions <- list(
     subtitle = "Flow, WB, IF and conjugated antibody inventory"
   ),
   cell_lines = list(
-    title = "Cell Lines", sheet = "INV_Cell_Lines_and_PDXs", icon = "CL",
+    title = "Cell Lines", sheet = "INV_Cell_Lines", icon = "CL",
     subtitle = "Cell line identity, QC and cryostock",
-    row_filter = function(df) filter_cell_pdx(df, "cell"),
     xenograft_default = "N"
   ),
   pdx = list(
-    title = "PDX Models", sheet = "INV_Cell_Lines_and_PDXs", icon = "PX",
+    title = "PDX Models", sheet = "INV_PDX_Models", icon = "PX",
     subtitle = "PDX models, passage and available material",
-    row_filter = function(df) filter_cell_pdx(df, "pdx"),
     xenograft_default = "Y"
   ),
   reagents = list(

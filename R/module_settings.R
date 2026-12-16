@@ -729,14 +729,14 @@ gulab_location_usage <- function(store, codes) {
 gulab_vocab_targets <- function(store, vocab) {
   defs <- tryCatch(get_sheet(store, "Inventory_Field_Definitions"), error = function(e) NULL)
   if (is.null(defs) || !all(c("Field Name", "Used In", "Controlled Vocabulary / Source") %in% names(defs))) return(list())
-  used_map <- c("Primers & Oligos" = "INV_Primers", "Plasmids" = "INV_Plasmids", "Antibodies" = "INV_Antibodies", "Cell Lines & PDXs" = "INV_Cell_Lines_and_PDXs",
+  used_map <- c("Primers & Oligos" = "INV_Primers", "Plasmids" = "INV_Plasmids", "Antibodies" = "INV_Antibodies", "Cell Lines" = "INV_Cell_Lines", "PDX Models" = "INV_PDX_Models", "Cell Lines & PDXs" = c("INV_Cell_Lines", "INV_PDX_Models"),
                 "Reagents" = "INV_Reagents", "Kits" = "INV_Kits", "Consumables" = "INV_Consumables", "Equipment" = "INV_Equipment", "PC" = "INV_PC", "Computers" = "INV_PC",
                 "Requisitions" = "Requisitions", "Funding Projects" = "Funding_Projects")
   src <- trimws(sub("^.*(:|>)", "", as.character(defs[["Controlled Vocabulary / Source"]])))
   out <- list()
   for (i in which(!is.na(src) & src == vocab)) {
     field <- as.character(defs[["Field Name"]][i]); if (field == "PC Type") field <- "Form Factor"
-    for (u in trimws(strsplit(as.character(defs[["Used In"]][i]), ";")[[1]])) if (u %in% names(used_map)) out[[length(out) + 1L]] <- list(sheet = used_map[[u]], column = field)
+    for (u in trimws(strsplit(as.character(defs[["Used In"]][i]), ";")[[1]])) if (u %in% names(used_map)) for (sh in used_map[[u]]) out[[length(out) + 1L]] <- list(sheet = sh, column = field)
   }
   out
 }
