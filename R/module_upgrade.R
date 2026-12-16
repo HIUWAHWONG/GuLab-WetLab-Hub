@@ -49,7 +49,7 @@ gulab_copy_one <- function(from, to) {
 }
 gulab_upgrade_restore_from <- function(bk) {
   files <- list.files(bk, recursive = TRUE, all.files = TRUE, full.names = FALSE, no.. = TRUE)
-  files <- files[!files %in% c("_added.txt", "_version.txt", "_removed.txt")]
+  files <- files[!files %in% c("_added.txt", "_version.txt", "_removed.txt", "_commit.txt")]
   for (f in files) gulab_copy_one(file.path(bk, f), file.path(APP_ROOT, f))
   af <- file.path(bk, "_added.txt")
   if (file.exists(af)) for (f in trimws(readLines(af, warn = FALSE))) if (nzchar(f) && !gulab_upgrade_protected(f)) unlink(file.path(APP_ROOT, f))
@@ -240,7 +240,9 @@ gulab_upgrade_server <- function(input, output, session, store) {
     shiny::tagList(
       hero, notes,
       if (!is.null(e)) shiny::div(class = "upg-error", e),
-      if (is.null(res)) shiny::tags$details(class = "upg-pkg", shiny::tags$summary("Install from a package file instead"),
+      shiny::div(class = "upg-auto", shiny::checkboxInput(ns("auto_enabled"), "Update automatically when nobody is working", value = isTRUE(gulab_auto_cfg()$enabled), width = "100%"),
+        shiny::div(class = "upg-sub", { c2 <- gulab_auto_cfg(); if (nzchar(c2$last_checked)) paste0("Last automatic check ", c2$last_checked, ": ", c2$last_result) else "It checks every few hours, only when no form is open and nobody else is signed in. Turn this off to update by hand only." })),
+            if (is.null(res)) shiny::tags$details(class = "upg-pkg", shiny::tags$summary("Install from a package file instead"),
         shiny::fileInput(ns("upg_file"), NULL, accept = ".zip", buttonLabel = "Choose package (.zip) and install", placeholder = "It installs and restarts by itself", width = "100%")),
       if (!is.null(bk) && is.null(res)) shiny::div(class = "upg-rb",
         shiny::div(class = "upg-rb-t", shiny::tags$b("Roll back"), shiny::span(paste0("  Version ", bk$version, " was saved on ", bk$when, ". Program files only; data is not changed."))),
@@ -255,6 +257,11 @@ gulab_upgrade_server <- function(input, output, session, store) {
     safe_append_audit_log(store, "Update installed", "Settings", r$version, field = "Version", old_value = cur, new_value = r$version, details = paste(length(r$files), "files"))
     result(list(version = r$version)); insp(NULL)
   })
+  shiny::observeEvent(input$auto_enabled, {
+    if (!can()) return(shiny::showNotification("Only a Super Admin can change automatic updates.", type = "error"))
+    c2 <- gulab_auto_cfg(); if (identical(isTRUE(input$auto_enabled), isTRUE(c2$enabled))) return(); c2$enabled <- isTRUE(input$auto_enabled); if (c2$enabled) c2$skip_version <- ""
+    gulab_auto_cfg_save(c2); safe_append_audit_log(store, "Automatic update setting", "Settings", "auto_update", field = "Enabled", old_value = as.character(!c2$enabled), new_value = as.character(c2$enabled))
+  }, ignoreInit = TRUE)
   shiny::observeEvent(input$upg_restart, { if (can()) gulab_restart_app() })
   shiny::observeEvent(input$upg_restore_open, {
     bk <- gulab_upgrade_backups(); if (is.null(bk) || !can()) return()
@@ -266,7 +273,113 @@ gulab_upgrade_server <- function(input, output, session, store) {
     bk <- gulab_upgrade_backups(); if (is.null(bk) || !can()) return(); shiny::removeModal()
     cur <- gulab_current_version()
     out <- tryCatch({ gulab_upgrade_restore_from(bk$dir); TRUE }, error = function(e) { err(conditionMessage(e)); FALSE })
-    if (isTRUE(out)) { unlink(bk$dir, recursive = TRUE); safe_append_audit_log(store, "Update rolled back", "Settings", bk$version, field = "Version", old_value = cur, new_value = bk$version); result(list(version = bk$version)) }
+    if (isTRUE(out)) { try({ c2 <- gulab_auto_cfg(); c2$skip_version <- cur; gulab_auto_cfg_save(c2) }, silent = TRUE); unlink(bk$dir, recursive = TRUE); safe_append_audit_log(store, "Update rolled back", "Settings", bk$version, field = "Version", old_value = cur, new_value = bk$version); result(list(version = bk$version)) }
     rev(rev() + 1L)
+  })
+}
+
+# ======================================================================================================================
+# Silent automatic update (v1.4.48). Safe by construction:
+#  * only when no form is open or unsaved in this session AND this is the only browser session on the program (nobody else loses work);
+#  * only a fast-forward of the configured remote's main branch (git), or - on a PC that is not a git clone - the same verified GitHub
+#    download the Update button uses; never a merge, never a force, never when tracked files were changed locally;
+#  * every R file of the new version must parse before anything is replaced; the files that change are saved to backups/app_versions/
+#    (the Roll back button restores them);
+#  * a boot guard (R/boot_guard.R) restores them and switches the feature off if the new version cannot start;
+#  * a Super Admin can switch it off (Settings > Data > Upgrade), and a rolled-back version is never installed again by itself.
+# ======================================================================================================================
+gulab_auto_cfg_path <- function() file.path(DATA_ROOT, "system", "auto_update.json")
+gulab_auto_cfg <- function() {
+  d <- list(enabled = TRUE, check_minutes = 360, skip_version = "", git_remote = "origin", last_checked = "", last_result = "")
+  f <- gulab_auto_cfg_path()
+  if (file.exists(f)) { o <- tryCatch(jsonlite::fromJSON(f, simplifyVector = TRUE), error = function(e) list()); for (k in intersect(names(o), names(d))) d[[k]] <- o[[k]] }
+  d$enabled <- isTRUE(as.logical(d$enabled)); d$check_minutes <- max(5, suppressWarnings(as.numeric(d$check_minutes))); if (!is.finite(d$check_minutes)) d$check_minutes <- 360
+  d
+}
+gulab_auto_cfg_save <- function(cfg) { f <- gulab_auto_cfg_path(); dir.create(dirname(f), recursive = TRUE, showWarnings = FALSE); writeLines(jsonlite::toJSON(cfg, auto_unbox = TRUE, pretty = TRUE), f, useBytes = TRUE); invisible(TRUE) }
+gulab_auto_log <- function(...) tryCatch({ dir.create(file.path(APP_ROOT, "logs"), showWarnings = FALSE); cat(format(Sys.time(), "%Y-%m-%d %H:%M:%S"), " ", ..., "\n", sep = "", file = file.path(APP_ROOT, "logs", "upgrade.log"), append = TRUE) }, error = function(e) NULL)
+gulab_git <- function(args, root = APP_ROOT, timeout = 90) {
+  git <- Sys.which("git"); if (!nzchar(git)) return(list(status = 127L, out = "git is not installed"))
+  out <- tryCatch(suppressWarnings(system2(git, c("-C", shQuote(root), args), stdout = TRUE, stderr = TRUE, timeout = timeout)), error = function(e) structure(conditionMessage(e), status = 1L))
+  list(status = as.integer(attr(out, "status") %||% 0L), out = as.character(out))
+}
+gulab_is_git_checkout <- function(root = APP_ROOT) {
+  if (!dir.exists(file.path(root, ".git"))) return(FALSE)
+  r <- gulab_git(c("rev-parse", "--show-toplevel"), root, 20); r$status == 0L && identical(normalizePath(r$out[1], winslash = "/", mustWork = FALSE), normalizePath(root, winslash = "/", mustWork = FALSE))
+}
+# Parse every R file in a folder; returns "" when all parse, else the first problem.
+gulab_parse_check <- function(root) {
+  for (f in list.files(file.path(root, "R"), pattern = "[.]R$", full.names = TRUE)) { r <- tryCatch({ parse(text = site_apply_tokens(paste(readLines(f, warn = FALSE, encoding = "UTF-8"), collapse = "\n")), keep.source = FALSE); "" }, error = function(e) paste0(basename(f), ": ", conditionMessage(e))); if (nzchar(r)) return(r) }
+  if (file.exists(file.path(root, "app.R"))) { r <- tryCatch({ parse(file.path(root, "app.R"), keep.source = FALSE); "" }, error = function(e) paste0("app.R: ", conditionMessage(e))); if (nzchar(r)) return(r) }
+  ""
+}
+# Fast-forward the checkout to the remote branch. apply = FALSE only reports. Returns list(status = uptodate|available|updated|skipped|error, version, message, backup).
+gulab_git_fast_forward <- function(root = APP_ROOT, remote = "origin", branch = gulab_github_branch(), apply = TRUE, skip_version = "") {
+  res <- function(status, message = "", ...) c(list(status = status, message = message), list(...))
+  if (!gulab_is_git_checkout(root)) return(res("skipped", "This program folder is not a git checkout."))
+  cur_branch <- gulab_git(c("rev-parse", "--abbrev-ref", "HEAD"), root, 20)$out[1]
+  if (!identical(cur_branch, branch)) return(res("skipped", paste0("Checked-out branch is '", cur_branch, "', not '", branch, "'.")))
+  dirty <- gulab_git(c("status", "--porcelain", "--untracked-files=no"), root, 30)
+  if (dirty$status != 0L) return(res("error", "git status failed.")); if (length(dirty$out[nzchar(dirty$out)])) return(res("skipped", "Tracked program files were changed on this PC; not touching them."))
+  f <- gulab_git(c("fetch", "--quiet", remote, branch), root, 90); if (f$status != 0L) return(res("error", paste("git fetch failed:", paste(utils::head(f$out, 2L), collapse = " "))))
+  head <- gulab_git(c("rev-parse", "HEAD"), root, 20)$out[1]; new <- gulab_git(c("rev-parse", "FETCH_HEAD"), root, 20)$out[1]
+  if (identical(head, new)) return(res("uptodate", "Already at the latest commit."))
+  if (gulab_git(c("merge-base", "--is-ancestor", "HEAD", "FETCH_HEAD"), root, 30)$status != 0L) return(res("skipped", "This PC has commits that are not on the remote (not a fast-forward); not updating."))
+  ver <- trimws(gulab_git(c("show", "FETCH_HEAD:VERSION"), root, 20)$out[1] %||% ""); cur <- gulab_current_version()
+  if (!grepl("^[0-9]+([.][0-9]+){1,2}$", ver)) return(res("error", "The new commit has no valid VERSION file."))
+  if (!gulab_version_newer(ver, cur)) return(res("uptodate", paste0("Remote version ", ver, " is not newer than ", cur, ".")))
+  if (nzchar(skip_version) && identical(ver, skip_version)) return(res("skipped", paste0("Version ", ver, " was rolled back or failed before; not installing it again by itself.")))
+  if (!isTRUE(apply)) return(res("available", paste0("Version ", ver, " is available."), version = ver))
+  tmp <- tempfile("gulabff"); dir.create(tmp); on.exit(unlink(tmp, recursive = TRUE), add = TRUE)
+  tarf <- file.path(tmp, "new.tar"); ar <- gulab_git(c("archive", "--format=tar", "-o", shQuote(tarf), "FETCH_HEAD"), root, 120)
+  if (ar$status != 0L || !file.exists(tarf)) return(res("error", "Could not read the new version from git."))
+  ex <- file.path(tmp, "x"); dir.create(ex); utils::untar(tarf, exdir = ex); bad <- gulab_parse_check(ex)
+  if (nzchar(bad)) return(res("error", paste0("The new version is damaged (", bad, "); not installing it.")))
+  changed <- gulab_git(c("diff", "--name-status", "HEAD", "FETCH_HEAD"), root, 60)$out; changed <- changed[nzchar(changed)]
+  nm <- sub("^[A-Z]+[0-9]*\\s+", "", changed); st <- substr(changed, 1, 1); nm <- gsub('"', "", nm)
+  stamp <- format(Sys.time(), "%Y%m%d_%H%M%S"); bk <- file.path(gulab_backup_dir(), paste0("v", cur, "_", stamp)); dir.create(bk, recursive = TRUE, showWarnings = FALSE)
+  for (x in nm[file.exists(file.path(root, nm))]) gulab_copy_one(file.path(root, x), file.path(bk, x))
+  writeLines(nm[st == "A"], file.path(bk, "_added.txt")); writeLines(cur, file.path(bk, "_version.txt")); writeLines(head, file.path(bk, "_commit.txt"))
+  mg <- gulab_git(c("merge", "--ff-only", "--quiet", "FETCH_HEAD"), root, 120)
+  if (mg$status != 0L) { gulab_git(c("reset", "--hard", head), root, 60); return(res("error", paste("Fast-forward failed and was undone:", paste(utils::head(mg$out, 2L), collapse = " ")))) }
+  list(status = "updated", message = paste0("Updated ", cur, " -> ", ver, " (", length(nm), " files, fast-forward)."), version = ver, from = cur, backup = bk, n = length(nm), via = "git")
+}
+# One automatic update attempt. Returns list(status, message, ...) and writes the boot-guard marker after an install.
+gulab_auto_update_once <- function(apply = TRUE) {
+  cfg <- gulab_auto_cfg(); cur <- gulab_current_version()
+  r <- tryCatch({
+    if (gulab_is_git_checkout()) gulab_git_fast_forward(remote = cfg$git_remote, apply = apply, skip_version = cfg$skip_version)
+    else {
+      lat <- gulab_github_latest()$version
+      if (!gulab_version_newer(lat, cur)) list(status = "uptodate", message = paste0("Version ", cur, " is the latest."))
+      else if (nzchar(cfg$skip_version) && identical(lat, cfg$skip_version)) list(status = "skipped", message = paste0("Version ", lat, " was rolled back or failed before; not installing it again by itself."))
+      else if (!isTRUE(apply)) list(status = "available", message = paste0("Version ", lat, " is available."), version = lat)
+      else { insp <- gulab_upgrade_inspect(gulab_github_download()); bk <- gulab_upgrade_install(insp); list(status = "updated", message = paste0("Updated ", cur, " -> ", insp$version, " (", length(insp$files), " files, GitHub download)."), version = insp$version, from = cur, backup = bk, n = length(insp$files), via = "download") }
+    }
+  }, error = function(e) list(status = "error", message = conditionMessage(e)))
+  cfg$last_checked <- format(Sys.time(), "%Y-%m-%d %H:%M"); cfg$last_result <- r$message; try(gulab_auto_cfg_save(cfg), silent = TRUE)
+  gulab_auto_log("auto-update ", r$status, ": ", r$message)
+  if (identical(r$status, "updated")) try(writeLines(jsonlite::toJSON(list(from = r$from, to = r$version, backup = r$backup, attempts = 0L, time = format(Sys.time())), auto_unbox = TRUE), gulab_boot_marker(APP_ROOT)), silent = TRUE)
+  r
+}
+.gulab_sessions <- new.env(parent = emptyenv()); .gulab_sessions$n <- 0L; .gulab_sessions$last <- 0
+# Called once per browser session. Checks every cfg$check_minutes while the program is idle and applies the update silently.
+gulab_auto_update_server <- function(input, session, store) {
+  .gulab_sessions$n <- .gulab_sessions$n + 1L; shiny::onSessionEnded(function() .gulab_sessions$n <- max(0L, .gulab_sessions$n - 1L), session)
+  try(gulab_boot_confirm(APP_ROOT), silent = TRUE)
+  started <- Sys.time()
+  shiny::observe({
+    shiny::invalidateLater(5 * 60 * 1000, session)
+    cfg <- gulab_auto_cfg(); if (!isTRUE(cfg$enabled)) return()
+    if (as.numeric(difftime(Sys.time(), started, units = "secs")) < 90) return()                      # let the page settle first
+    if (as.numeric(difftime(Sys.time(), .gulab_sessions$last, units = "mins")) < cfg$check_minutes && .gulab_sessions$last > 0) return()
+    busy <- isTRUE(shiny::isolate(store$dirty)) || isTRUE(shiny::isolate(input$gulab_form_open)) || .gulab_sessions$n > 1L
+    if (busy) return()                                                                                    # unsaved form, open dialog, or another person is working: try again later
+    .gulab_sessions$last <- as.numeric(Sys.time())
+    r <- gulab_auto_update_once(apply = TRUE)
+    if (identical(r$status, "updated")) {
+      safe_append_audit_log(store, "Automatic update installed", "Settings", r$version, field = "Version", old_value = r$from, new_value = r$version, details = paste(r$via, r$n, "files"))
+      session$sendCustomMessage("gulab_restart", list(version = r$version)); later::later(function() gulab_restart_app(), 3)
+    }
   })
 }

@@ -24,7 +24,7 @@ af_has_alarm <- function(df) { all <- af_all(); all <- Filter(function(z) !isFAL
 af_add_column <- function(display, df) { if (!nrow(display) || !"Item ID" %in% names(display)) return(display); display[["Alarm"]] <- af_has_alarm(display); pos <- match("Asset Tag", names(display), nomatch = 1L)
   display[, c(names(display)[seq_len(pos)][names(display)[seq_len(pos)] != "Alarm"], "Alarm", setdiff(names(display)[-seq_len(pos)], "Alarm")), drop = FALSE] }
 af_blank <- function() list(name = "", brand = "", tag = "", serial = "", building = "@@site_building@@", room = "", department = "@@site_department@@", pi = "@@site_pi@@", emergency_power = "Yes", setpoint = "", type = "", node = "", input = "",
-  form_by = "", form_ext = "", form_date = format(Sys.Date()), source = "",
+  form_by = "", form_ext = "", form_date = format(Sys.Date()), source = "", pm_due = "", vendor = "",
   contacts = site_cfg("alarm_contacts_blank", list()))
 af_get <- function(key) { v <- af_all()[[key]] %||% list(); r <- utils::modifyList(af_blank(), v[setdiff(names(v), "contacts")], keep.null = FALSE); if (length(v$contacts)) r$contacts <- v$contacts; r }
 af_save <- function(key, rec) { all <- af_all(); all[[key]] <- rec; dir.create(dirname(af_store_path()), recursive = TRUE, showWarnings = FALSE); writeLines(jsonlite::toJSON(all, auto_unbox = TRUE, pretty = TRUE), af_store_path(), useBytes = TRUE); invisible(TRUE) }
@@ -46,7 +46,9 @@ af_check <- function(rec) {
   d <- suppressWarnings(as.Date(rec$form_date)); due <- if (is.na(d)) as.Date(NA) else seq(d, by = "6 months", length.out = 2L)[2]
   list(missing = miss, due = due, late = !is.na(due) && Sys.Date() > due)
 }
-af_status <- function(rec) { z <- af_check(rec); if (length(z$missing)) paste("Missing:", paste(z$missing, collapse = ", ")) else if (z$late) paste("Update due since", format(z$due)) else if (!is.na(z$due)) paste("OK, next update by", format(z$due)) else "OK" }
+af_pm_note <- function(rec) { st <- pm_due_status(rec$pm_due %||% ""); if (identical(st, "overdue")) " PM / calibration overdue." else if (identical(st, "due soon")) " PM / calibration due within 30 days." else "" }
+af_status <- function(rec) paste0(af_status_core(rec), af_pm_note(rec))
+af_status_core <- function(rec) { z <- af_check(rec); if (length(z$missing)) paste("Missing:", paste(z$missing, collapse = ", ")) else if (z$late) paste("Update due since", format(z$due)) else if (!is.na(z$due)) paste("OK, next update by", format(z$due)) else "OK" }
 af_fill <- function(rec, file) {
   # The template is edited as plain XML (cells are only filled in), so every other part of the COH sheet stays exactly as issued.
   if (!grepl("^([A-Za-z]:|/|\\\\)", file)) file <- file.path(getwd(), file); file <- normalizePath(file, winslash = "/", mustWork = FALSE); td <- tempfile("af_"); dir.create(td); on.exit(unlink(td, recursive = TRUE), add = TRUE)
@@ -82,14 +84,14 @@ af_fields_ui <- function(ns, s, pfx = "") {
   tagList(
     div(class = "ln2-id-form", f("name", "Device name"), selectInput(ns(paste0(pfx, "e_type")), "Type", unique(c(af_types, s$type %||% "")), s$type %||% "Other", width = "100%"), f("brand", "Brand"), f("tag", "Tag #"), f("serial", "Serial #"),
       f("building", "Building"), f("room", "Room"), f("department", "Department"), f("pi", "Lab PI"), selectInput(ns(paste0(pfx, "e_emergency_power")), "Emergency power", c(`Choose...` = "", "Yes", "No"), s$emergency_power %||% "", width = "100%"),
-      f("setpoint", "Temperature setpoint (C)"), f("node", "Rees node"), f("input", "Rees input"), f("form_by", "Form prepared by"), f("form_ext", "COH extension"),
+      f("setpoint", "Temperature setpoint (C)"), f("node", "Rees node"), f("input", "Rees input"), f("form_by", "Form prepared by"), f("form_ext", "COH extension"), f("vendor", "Service vendor / contract #"), f("pm_due", "Next PM / calibration due (YYYY-MM-DD)"),
       div(class = "form-group", tags$label("Date prepared"), dateInput(ns(paste0(pfx, "e_form_date")), NULL, value = suppressWarnings(as.Date(s$form_date)), width = "100%"))),
     div(class = "ln2-sub", "Emergency contacts (in order; at least 3 with a phone)"),
     lapply(1:3, function(i) div(class = "ln2-ct-row", textInput(ns(paste0(pfx, "c_name", i)), NULL, ct[[i]]$name %||% "", placeholder = "Name", width = "100%"), textInput(ns(paste0(pfx, "c_phone", i)), NULL, ct[[i]]$phone %||% "", placeholder = "Cell phone", width = "100%"), textInput(ns(paste0(pfx, "c_mail", i)), NULL, ct[[i]]$email %||% "", placeholder = "Email", width = "100%"))))
 }
 af_collect <- function(input, base, pfx = "") {
   rec <- base
-  for (k in c("name", "type", "brand", "tag", "serial", "building", "room", "department", "pi", "emergency_power", "setpoint", "node", "input", "form_by", "form_ext")) rec[[k]] <- trimws(input[[paste0(pfx, "e_", k)]] %||% "")
+  for (k in c("name", "type", "brand", "tag", "serial", "building", "room", "department", "pi", "emergency_power", "setpoint", "node", "input", "form_by", "form_ext", "vendor", "pm_due")) rec[[k]] <- trimws(input[[paste0(pfx, "e_", k)]] %||% "")
   rec$form_date <- format(input[[paste0(pfx, "e_form_date")]] %||% Sys.Date())
   rec$contacts <- lapply(1:3, function(i) list(name = trimws(input[[paste0(pfx, "c_name", i)]] %||% ""), phone = trimws(input[[paste0(pfx, "c_phone", i)]] %||% ""), email = trimws(input[[paste0(pfx, "c_mail", i)]] %||% "")))
   rec
@@ -97,7 +99,7 @@ af_collect <- function(input, base, pfx = "") {
 af_from_equipment <- function(row) {   # row = one INV_Equipment record
   g <- function(k) if (k %in% names(row)) trimws(as.character(row[[k]][1] %||% "")) else ""
   rec <- af_blank(); rec$name <- g("Item Name"); rec$brand <- g("Manufacturer"); rec$tag <- sub("^(?i)(BIS#?|NOTAG)\\s*", "", g("Asset Tag"), perl = TRUE); rec$serial <- g("Serial Number")
-  rec$room <- trimws(sub("(?i)^room\\s*", "", g("Location Detail"), perl = TRUE)); rec$source <- "equipment"; rec$type <- if (grepl("freezer|-80", paste(g("Equipment Category"), g("Item Name")), ignore.case = TRUE)) "Freezer" else if (grepl("incubat", g("Equipment Category"), ignore.case = TRUE)) "Incubator" else "Other"
+  rec$room <- trimws(sub("(?i)^room\\s*", "", g("Location Detail"), perl = TRUE)); rec$source <- "equipment"; rec$vendor <- g("Service Vendor / Contract #"); rec$pm_due <- g("Next PM / Calibration Due"); rec$type <- if (grepl("freezer|-80", paste(g("Equipment Category"), g("Item Name")), ignore.case = TRUE)) "Freezer" else if (grepl("incubat", g("Equipment Category"), ignore.case = TRUE)) "Incubator" else "Other"
   rec
 }
 # The modal shown on the Lab Equipment page: "Does it have an alarm system?" -> fill the sheet, save, download.

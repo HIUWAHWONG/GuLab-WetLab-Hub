@@ -1,0 +1,80 @@
+/* Gu Lab Wet Lab Hub - Phase 3: flat, Xook-style minimalism (loaded last, overrides the older gradient "tech" theme).
+   White surfaces, thin light-gray borders, high-contrast text, generous whitespace. Colour is kept for things that need attention only. */
+:root{--primary:#111827;--primary-soft:#f3f4f6;--accent:#111827;--line:#e5e7eb;--canvas:#ffffff;--radius:8px;--shadow:none;--grad:none;--ink:#111827;--muted:#6b7280}
+body{background:#fff!important;color:#111827}
+h1,.page-header h1,.page-title{color:#111827;letter-spacing:0;font-weight:650}
+.card,.well,.full-table-panel,.ln2-panel,.dashboard-card,.stat-card,.summary-card,.section-card,.metric-card{border-radius:var(--radius)!important;border:1px solid var(--line)!important;box-shadow:none!important;background:#fff!important}
+.full-table-panel{padding:4px}
+.btn{border-radius:6px!important;box-shadow:none!important}
+.btn-primary,.btn-primary-soft{background:#111827!important;border:1px solid #111827!important;color:#fff!important;background-image:none!important}
+.btn-primary:hover,.btn-primary-soft:hover{background:#000!important}
+.btn-default,.btn-outline-secondary,.btn-light,.btn-secondary-soft{background:#fff!important;border:1px solid var(--line)!important;color:#111827!important;background-image:none!important}
+.btn-default:hover,.btn-light:hover,.btn-secondary-soft:hover{background:#f9fafb!important;border-color:#d1d5db!important}
+.btn-danger-soft{background:#fff!important;border:1px solid #fecaca!important;color:#b91c1c!important}
+.form-control,.selectize-input,.form-select{border:1px solid var(--line)!important;border-radius:6px!important;box-shadow:none!important;background:#fff!important}
+.form-control:focus,.selectize-input.focus{border-color:#111827!important;box-shadow:0 0 0 1px #111827!important}
+table.dataTable{border-collapse:collapse!important}
+table.dataTable thead th{border-bottom:1px solid var(--line)!important;color:#374151;font-weight:600;background:#fff!important}
+table.dataTable tbody tr{background:#fff!important}
+table.dataTable.stripe tbody tr.odd,table.dataTable.stripe tbody tr:nth-child(odd){background:#fff!important}
+table.dataTable.hover tbody tr:hover,table.dataTable tbody tr:hover{background:#f9fafb!important}
+table.dataTable tbody td{border-top:1px solid #f3f4f6!important}
+.modal-content{border-radius:10px;border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.08)}
+.modal-header,.modal-footer{border-color:var(--line)}
+.record-drawer{box-shadow:-12px 0 32px rgba(0,0,0,.06)}
+
+/* 80/20 forms: a few fields up front, the rest folded */
+.more-details{grid-column:1/-1;border:1px solid var(--line);border-radius:8px;padding:0 12px;margin:6px 0;background:#fff}
+.more-details>summary{cursor:pointer;padding:9px 0;color:#374151;font-weight:600;font-size:13px;list-style:none}
+.more-details>summary::-webkit-details-marker{display:none}
+.more-details>summary::before{content:"+";display:inline-block;width:16px;color:#6b7280}
+.more-details[open]>summary::before{content:"\2212"}
+.more-details[open]{padding-bottom:10px}
+.form-span-all{grid-column:1/-1}
+
+/* verified / legacy / PM flags (colour only where it means something) */
+.inv-verified{font-size:11.5px;white-space:nowrap}
+.inv-verified.is-ok{color:#047857}
+.inv-verified.is-old{color:#6b7280}
+.inv-verified.is-legacy{color:#6b7280;border:1px solid #d1d5db;border-radius:4px;padding:0 5px;background:#f9fafb}
+.pm-due.is-soon{background:#fef9c3;color:#854d0e;border-radius:4px;padding:1px 6px}
+.pm-due.is-over{background:#fee2e2;color:#991b1b;border-radius:4px;padding:1px 6px}
+button.inv-minus{min-width:34px;padding:1px 8px;border:1px solid var(--line);background:#fff;color:#111827;font-weight:700}
+button.inv-minus:hover{background:#f3f4f6}
+button.inv-layout{padding:1px 8px;border:1px solid var(--line);background:#fff;color:#111827;font-size:12px}
+.drawer-tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.xook-link{text-decoration:none}
+
+/* LN2: owner filter + occupancy bars */
+.ln2-ownerbar{display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin:4px 0 10px}
+.ln2-owner-toggle,.ln2-occs{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.ln2-owner-k{font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:#6b7280;margin-right:4px}
+.ln2-owner-pill{border:1px solid var(--line);background:#fff;border-radius:999px;padding:3px 12px;font-size:12.5px;color:#374151}
+.ln2-owner-pill.is-on{background:#111827;color:#fff;border-color:#111827}
+.ln2-occ{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:#fff;border-radius:6px;padding:2px 8px;font-size:12px}
+.ln2-occ-l{font-weight:700}
+.ln2-occ-b{display:inline-block;width:46px;height:6px;background:#f3f4f6;border-radius:3px;overflow:hidden}
+.ln2-occ-b span{display:block;height:100%;background:#9ca3af}
+.ln2-occ.is-high .ln2-occ-b span{background:#f59e0b}
+.ln2-occ.is-full .ln2-occ-b span{background:#dc2626}
+.ln2-occ-p{color:#6b7280;min-width:30px;text-align:right}
+
+/* label dialog */
+.lbl-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.lbl-note{font-size:12px;color:#6b7280;margin:6px 0}
+.lbl-frame{background:#f9fafb}
+
+/* weekly micro-count cards */
+.micro-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.micro-card{border:1px solid var(--line);border-radius:8px;padding:12px;background:#fff;display:flex;flex-direction:column;gap:6px}
+.micro-card.is-risk{border-color:#fca5a5}
+.micro-name{font-weight:650}
+.micro-meta,.micro-qty{font-size:12px;color:#6b7280}
+.micro-row{display:flex;justify-content:space-between;align-items:center}
+.micro-why{font-size:11.5px;color:#374151;background:#f3f4f6;border-radius:4px;padding:1px 6px}
+.micro-card.is-risk .micro-why{background:#fee2e2;color:#991b1b}
+.micro-actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:4px}
+.micro-input{width:84px;border:1px solid var(--line);border-radius:6px;padding:2px 6px;font-size:12.5px}
+
+/* automatic update switch */
+.upg-auto{margin-top:14px;padding:10px 14px;border:1px solid var(--line);border-radius:8px}

@@ -1,7 +1,7 @@
 equipment_directory_ui <- function(id, store) {
     ns <- shiny::NS(id)
     manage <- has_permission(store, "Manage Inventory")
-    shiny::div(class = "gulab-lab-equipment-page", page_header("Lab Equipment", "Lab assets and shared equipment resources"), shiny::tabsetPanel(id = ns("view"), shiny::tabPanel("Lab equipment", value = "lab", asset_module_ui(ns("lab"), list(title = "Lab equipment", sheet = "INV_Equipment", subtitle = "Equipment identity, responsibility and maintenance"), manage, can_add = inventory_can_add(store))), shiny::tabPanel("Shared and core equipment", value = "shared", shiny::div(class = "shared-directory-actions operational-actions", if (manage) 
+    shiny::div(class = "gulab-lab-equipment-page", page_header("Lab Equipment", "Lab assets and shared equipment resources"), shiny::tabsetPanel(id = ns("view"), shiny::tabPanel("Lab equipment", value = "lab", asset_module_ui(ns("lab"), list(title = "Lab equipment", sheet = "INV_Equipment", subtitle = "Equipment identity, responsibility and maintenance"), manage, can_add = inventory_can_add(store))), shiny::tabPanel("Freezer layouts", value = "layout", freezer_layout_ui(ns("layout"))), shiny::tabPanel("Shared and core equipment", value = "shared", shiny::div(class = "shared-directory-actions operational-actions", if (manage) 
         shiny::actionButton(ns("shared_edit"), "Edit", class = "btn-primary-soft", disabled = TRUE), shiny::actionButton(ns("shared_refresh"), "Refresh", class = "btn-light"), shiny::downloadButton(ns("export"), "Export CSV", class = "btn-secondary-soft"), shiny::span(class = "task-note", "Locally maintained directory. Select a row to edit.")), shiny::div(class = "asset-toolbar shared-directory-filters", shiny::selectInput(ns("source_type"), "Directory", c(`All resources` = "all", `Core facilities` = "Core", 
         `Shared equipment` = "Shared"), width = "100%"), shiny::uiOutput(ns("group_filter")), shiny::textInput(ns("search"), "Search", placeholder = "Equipment, manufacturer, location or usage", width = "100%")), shiny::div(class = "full-table-panel", DT::DTOutput(ns("table"))))))
 }
@@ -11,6 +11,7 @@ equipment_directory_server <- function(id, store, active = function() TRUE) {
         selected <- shiny::reactiveVal(NULL)
         editing <- shiny::reactiveVal(NULL)
         revision <- shiny::reactiveVal(0L)
+        freezer_layout_server("layout", store, active = function() isTRUE(active()) && identical(input$view %||% "lab", "layout"))
         asset_module_server("lab", store, list(title = "Lab equipment", sheet = "INV_Equipment", subtitle = "Equipment identity, responsibility and maintenance"), active = function() isTRUE(active()) && identical(input$view %||% "lab", "lab"))
         directory <- shiny::reactive({
             shiny::req(isTRUE(active()))

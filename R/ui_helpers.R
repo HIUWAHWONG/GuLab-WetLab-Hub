@@ -624,14 +624,14 @@ field_choices_for_columns <- function(store, columns, include_location_codes = F
   out
 }
 
-is_date_column <- function(col) grepl("date|expiration|expiry|updated time", col, ignore.case = TRUE)
+is_date_column <- function(col) grepl("date|expiration|expiry|updated time|calibration due", col, ignore.case = TRUE)
 is_numeric_column <- function(col) {
   if (grepl("^Required Level$", col, ignore.case = TRUE)) return(FALSE)
   grepl("quantity|level|price|amount|length|volume|concentration|tm \\(|gc %|vials", col, ignore.case = TRUE)
 }
 is_long_text_column <- function(col) grepl("sequence|notes?|reason|description|configuration summary|report|history|link|clinical|modification|sop|protocol", col, ignore.case = TRUE)
 
-row_form_ui <- function(ns, df_template, values = NULL, locked_columns = character(), select_choices = list(), required_columns = character(), locked_last = FALSE) {
+row_form_ui <- function(ns, df_template, values = NULL, locked_columns = character(), select_choices = list(), required_columns = character(), locked_last = FALSE, core_count = NULL) {
   all_columns <- setdiff(names(df_template), ".row_id")
   locked <- intersect(all_columns, locked_columns)
   columns <- setdiff(all_columns, locked)
@@ -707,6 +707,12 @@ row_form_ui <- function(ns, df_template, values = NULL, locked_columns = charact
     else if (identical(col, "Item Name") && "PDX Passage" %in% columns) div(class = "form-span-2", controls[[i]])
     else controls[[i]]
   })
+  if (!is.null(core_count) && length(controls) > core_count + 2L) {   # 80/20: the first few fields stay on screen, the rest fold into "More details (Optional)"
+    core <- union(seq_len(core_count), which(columns %in% required_columns))
+    more <- setdiff(seq_along(controls), core)
+    return(div(class = "record-form-grid", if (!locked_last) locked_ui, controls[core],
+      tags$details(class = "more-details form-span-all", tags$summary("More details (Optional)"), div(class = "record-form-grid", controls[more])), if (locked_last) locked_ui))
+  }
   div(class = "record-form-grid", if (!locked_last) locked_ui, controls, if (locked_last) locked_ui)
 }
 

@@ -170,8 +170,9 @@ asset_module_server <- function(id, store, definition, active = function() TRUE)
             unit_col <- inventory_unit_column(display)
             if (!is.null(unit_col)) 
                 display[[unit_col]] <- inventory_unit_code(display[[unit_col]])
+            display <- inventory_decorate_display(display, definition$sheet)
             can_edit <- has_permission(store, "Manage Inventory")
-            locked <- c(inventory_inline_locked_columns(names(display)), inventory_unit_column(display))
+            locked <- c(inventory_inline_locked_columns(names(display)), inventory_unit_column(display), html_cols_phase3)
             editable <- FALSE
             if (isTRUE(can_edit)) {
                 disabled <- match(locked, names(display), nomatch = 0L) - 1L
@@ -182,6 +183,7 @@ asset_module_server <- function(id, store, definition, active = function() TRUE)
             selected_columns <- input$visible_columns
             if (is.null(selected_columns)) 
                 selected_columns <- inventory_core_columns(display, definition$title)
+            selected_columns <- union(selected_columns, html_cols_phase3)
             options$columnDefs <- c(inventory_visibility_rules(names(display), selected_columns), options$columnDefs)
             if (inventory_is_cell_pdx_table(display)) options$columnDefs <- c(options$columnDefs, list(list(targets = match("Item Name", names(display)) - 1L, className = "inv-item-name"), list(targets = match(intersect(c("Freeze Passage", "PDX Passage"), names(display)), names(display)) - 1L, className = "inv-passage")))
             location_col <- inventory_primary_location_column(display)
@@ -192,8 +194,49 @@ asset_module_server <- function(id, store, definition, active = function() TRUE)
                 column_index <- match(location_col, names(display)) - 1L
                 options$rowCallback <- htmlwidgets::JS(sprintf("(function() { var tips = %s; return function(row, data) { var cell = $(row).find('td').eq(%d); cell.attr('title', tips[data[%d]] || '').addClass('location-code-tooltip'); }; })()", tips_json, column_index, column_index))
             }
-            datatable(display, rownames = FALSE, selection = "single", editable = editable, callback = htmlwidgets::JS(paste0(as.character(inventory_unit_callback(df, display, store, ns)), task_status_callback(display), gulab_choice_callback(display, df, store, ns))), options = options, class = "stripe hover")
+            datatable(display, rownames = FALSE, selection = "single", editable = editable, callback = htmlwidgets::JS(paste0(as.character(inventory_unit_callback(df, display, store, ns)), task_status_callback(display), gulab_choice_callback(display, df, store, ns), inventory_decorate_js(ns, match("Item ID", names(display)) - 1L))), escape = which(!names(display) %in% html_cols_phase3), options = options, class = "stripe hover")
         }, server = TRUE)
+        # ---- Phase 3: one-click -1 with 5 s undo, View in Layout, Print label --------------------------------------------
+        quick_last <- reactiveVal(NULL)
+        open_label <- label_dialog_server(input, output, session, store)
+        observeEvent(input$quick_take, {
+            tryCatch({
+                if (!(has_permission(store, "View Inventory") || has_permission(store, "Manage Inventory"))) stop("You do not have access to inventory.")
+                id <- as.character(input$quick_take$id %||% ""); if (!nzchar(id)) stop("Item not found.")
+                if (definition$sheet %in% cell_line_sheets) stop("Cell lines and PDXs are counted from the tank layout. Use View in Layout and Take out.")
+                res <- inventory_quick_take(store, definition$sheet, id, stock_user(store))
+                quick_last(list(id = id, usage = res$usage_id, sheet = definition$sheet, t = Sys.time()))
+                safe_append_audit_log(store, "Quick take out", definition$sheet, id, field = "Stock Quantity", old_value = stock_fmt(res$old), new_value = stock_fmt(res$new), details = "Quick -1")
+                table_refresh(table_refresh() + 1L)
+                showNotification(tagList(paste0("Took 1 out. ", stock_fmt(res$new), " left. \u2713 Verified. "), actionLink(ns("quick_undo"), "Undo", style = "font-weight:700")), id = ns("quick_toast"), duration = 5, type = "message")
+            }, error = function(e) showNotification(conditionMessage(e), type = "error", duration = 7))
+        })
+        observeEvent(input$view_layout_d, { rec <- selected_record(); req(!is.null(rec), nrow(rec) == 1L); drawer_open(FALSE); f <- tryCatch(ln2_first_slot_of(as.character(rec[["Item ID"]][1])), error = function(e) NULL)
+            if (is.null(f)) return(showNotification("No vials of this item are on a tank layout yet.", type = "warning")); store$layout_focus <- c(f, list(t = as.numeric(Sys.time()), item_id = as.character(rec[["Item ID"]][1]))) })
+        observeEvent(input$quick_undo, {
+            tryCatch({
+                q <- quick_last(); if (is.null(q) || as.numeric(difftime(Sys.time(), q$t, units = "secs")) > 8) stop("Too late to undo.")
+                inventory_quick_undo(store, q$sheet, q$id, q$usage, stock_user(store)); quick_last(NULL)
+                safe_append_audit_log(store, "Quick take out undone", q$sheet, q$id)
+                removeNotification(ns("quick_toast")); table_refresh(table_refresh() + 1L); showNotification("Undone.", type = "message", duration = 3)
+            }, error = function(e) showNotification(conditionMessage(e), type = "error"))
+        })
+        observeEvent(input$view_layout, {
+            id <- as.character(input$view_layout$id %||% ""); f <- tryCatch(ln2_first_slot_of(id), error = function(e) NULL)
+            if (is.null(f)) return(showNotification("No vials of this item are on a tank layout yet.", type = "warning"))
+            store$layout_focus <- c(f, list(t = as.numeric(Sys.time()), item_id = id))
+        })
+        print_label_for <- function(rec) {
+            nm <- find_col(rec, c("^Item Name$", "^Name$")); pass <- find_col(rec, c("^Freeze Passage$", "^PDX Passage$", "^Working Dilution$", "^Dilution$"))
+            dt <- find_col(rec, c("^Freeze Date$", "^Received Date$", "^Date of Purchase$")); loc <- inventory_primary_location_column(rec)
+            own <- find_col(rec, c("^Owner$", "^Frozen By$", "^Ordered By$"))
+            pos <- paste(c(if (!is.null(loc)) as.character(rec[[loc]][1]), if ("Location Detail" %in% names(rec)) as.character(rec[["Location Detail"]][1])), collapse = " ")
+            label_lines(if (!is.null(nm)) rec[[nm]][1] else rec[["Item ID"]][1], if (!is.null(pass)) rec[[pass]][1] else "", if (!is.null(dt)) rec[[dt]][1] else "", gsub("\\s+", " ", trimws(sub("LN2-TANK-", "T", pos))), if (!is.null(own)) rec[[own]][1] else "")
+        }
+        observeEvent(input$print_label, {
+            rec <- selected_record(); if (is.null(rec) || !nrow(rec)) return(showNotification("Select a record first.", type = "warning"))
+            open_label(list(print_label_for(rec)), preset = "vial")
+        })
         observeEvent(input$table_rows_selected, {
             idx <- input$table_rows_selected
             df <- filtered_df()
@@ -360,7 +403,7 @@ asset_module_server <- function(id, store, definition, active = function() TRUE)
             if (!isTRUE(drawer_open()) || is.null(selected_record())) 
                 return(NULL)
             div(class = "drawer-backdrop", div(class = "record-drawer", div(class = "drawer-header", div(span(class = "drawer-eyebrow", definition$title), h2("Record Details")), actionButton(ns("close_drawer"), "×", class = "drawer-close", title = "Close")), if (has_permission(store, "Manage Inventory")) 
-                div(class = "drawer-actions", actionButton(ns("edit"), "Edit", class = "btn-primary-soft"), if (inventory_can_add(store)) actionButton(ns("duplicate"), "Duplicate", class = "btn-secondary-soft"), if (identical(definition$sheet, "INV_Equipment")) actionButton(ns("af_open_d"), "Alarm form", class = "btn-secondary-soft"), actionButton(ns("archive"), "Archive / Delete", class = "btn-danger-soft")), div(class = "drawer-body", if (identical(definition$sheet, "INV_Equipment")) { k <- af_find_key(selected_record()); z <- af_all()[[k]]; div(class = "af-drawer-line", span(class = "af-k", "Alarm system"), if (!is.null(z) && !isFALSE(z$alarmed)) span(class = "af-v", paste("Yes -", af_status(af_get(k)))) else span(class = "af-v is-none", "No")) }, if (identical(definition$sheet, cell_line_sheet)) cell_line_stock_ui(selected_record()), record_detail_ui(prioritize_inventory_columns(selected_record()), paste(definition$title, "details")))))
+                div(class = "drawer-actions", actionButton(ns("edit"), "Edit", class = "btn-primary-soft"), if (inventory_can_add(store)) actionButton(ns("duplicate"), "Duplicate", class = "btn-secondary-soft"), if (identical(definition$sheet, "INV_Equipment")) actionButton(ns("af_open_d"), "Alarm form", class = "btn-secondary-soft"), actionButton(ns("archive"), "Archive / Delete", class = "btn-danger-soft")), div(class = "drawer-body", div(class = "drawer-tools", actionButton(ns("print_label"), "\U0001F5A8\uFE0F Print Label", class = "btn-light"), if (definition$sheet %in% cell_line_sheets) actionButton(ns("view_layout_d"), "\U0001F4CD View in Layout", class = "btn-light"), tags$a(class = "btn btn-light xook-link", href = "https://xook.uk", target = "_blank", rel = "noopener noreferrer", title = "Open the xook.uk lab calculators", "\u29C9 Calculators")), if (identical(definition$sheet, "INV_Equipment")) { k <- af_find_key(selected_record()); z <- af_all()[[k]]; div(class = "af-drawer-line", span(class = "af-k", "Alarm system"), if (!is.null(z) && !isFALSE(z$alarmed)) span(class = "af-v", paste("Yes -", af_status(af_get(k)))) else span(class = "af-v is-none", "No")) }, if (identical(definition$sheet, cell_line_sheet)) cell_line_stock_ui(selected_record()), record_detail_ui(prioritize_inventory_columns(selected_record()), paste(definition$title, "details")))))
         })
         observeEvent(input$close_drawer, drawer_open(FALSE))
         show_editor <- function(mode = c("add", "edit", "duplicate")) {
@@ -403,7 +446,7 @@ asset_module_server <- function(id, store, definition, active = function() TRUE)
             }
             if (identical(definition$sheet, "INV_PC")) 
                 return(pc_form_ui(ns, df, values, store))
-            row_form_ui(ns, df[, setdiff(names(df), c("Category", if (identical(definition$sheet, "INV_Equipment")) c("Stock Quantity", "Unit", "Expiration Date", "Received Date") else character())), drop = FALSE], values, locked_columns = "Item ID", locked_last = inventory_is_cell_pdx_table(df), select_choices = field_choices_for_columns(store, names(df), include_location_codes = TRUE))
+            row_form_ui(ns, df[, setdiff(names(df), c("Category", if (identical(definition$sheet, "INV_Equipment")) c("Stock Quantity", "Unit", "Expiration Date", "Received Date") else character())), drop = FALSE], values, locked_columns = "Item ID", locked_last = inventory_is_cell_pdx_table(df), core_count = 6L, select_choices = phase3_form_choices(field_choices_for_columns(store, names(df), include_location_codes = TRUE)))
         })
         observeEvent(input$save_record, {
             if (!has_permission(store, "Manage Inventory")) 

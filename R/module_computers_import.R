@@ -1,6 +1,6 @@
 # GuLab Computers paste/TXT batch import 1.1.2
 GULAB_PC_BULK_VERSION <- '1.1.2'
-pc_bulk_columns <- c('Item Name','Form Factor','Class','Application Date','Configuration Summary','Asset Tag','Assigned User','Location','PC Status','Manufacturer','Model','Serial Number','Host Name','Operating System','Purchase Date','Warranty End Date','Stock Quantity','Unit','Notes')
+pc_bulk_columns <- c('Item Name','Form Factor','Class','Application Date','Configuration Summary','Asset Tag','Assigned User','Location','Connected Instrument','Static IP / MAC','Software Licenses','PC Status','Manufacturer','Model','Serial Number','Host Name','Operating System','Purchase Date','Warranty End Date','Stock Quantity','Unit','Notes')
 pc_bulk_text <- function(x){if(is.null(x)||!length(x)||is.na(x[1]))''else trimws(as.character(x[1]))}
 pc_bulk_key <- function(x){x<-tolower(trimws(as.character(x)));x[is.na(x)]<-'';x[x%in%c('n/a','na','none','unknown','not available','not specified','0','to be filled by o.e.m.')]<-'';x}
 pc_bulk_field <- function(x){

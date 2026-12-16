@@ -48,7 +48,7 @@ classify_dell_device <- function(device_name) {
 # Computers task view 1.1.1. Asset Tag identifies the computer.
 pc_directory_types <- c('Laptop','Desktop','Desktop (All-in-One)')
 pc_directory_classes <- c('Regular','Workstation','High-Performance/Gaming')
-pc_directory_fields <- c('Asset Tag','Form Factor','Class','Assigned User','Location','Host Name','Manufacturer','Model','Configuration Summary','Operating System','PC Status','Application Date','Serial Number','Purchase Date','Warranty End Date','Notes')
+pc_directory_fields <- c('Asset Tag','Form Factor','Class','Assigned User','Location','Connected Instrument','Static IP / MAC','Software Licenses','Host Name','Manufacturer','Model','Configuration Summary','Operating System','PC Status','Application Date','Serial Number','Purchase Date','Warranty End Date','Notes')
 pc_directory_data <- function(store){
   d<-get_sheet(store,'INV_PC');before<-d
   for(pair in list(c('Asset Number','Asset Tag'),c('Storage Location','Location'),c('PC Type','Form Factor'))){
@@ -166,7 +166,7 @@ pc_directory_server <- function(id,store,definition,active=function()TRUE){shiny
     make<-function(column){value<-pc_bulk_text(row[[column]]);id<-ns(field_id(column));if(column%in%c('Form Factor','Class','Assigned User','Location','PC Status','Operating System'))shiny::selectizeInput(id,column,pc_directory_choices(store,column,value),selected=value,options=list(create=identical(column,'Operating System')))else if(column%in%c('Configuration Summary','Notes'))shiny::textAreaInput(id,column,value,rows=3)else shiny::textInput(id,column,value)}
     modal<-shiny::modalDialog(title=if(mode=='edit')paste('Edit computer',pc_bulk_text(row[['Asset Tag']]))else'Add computer',size='l',easyClose=FALSE,
       if(mode=='add')pc_bulk_button(ns('pc_bulk_from_add')),
-      shiny::fluidRow(lapply(pc_directory_fields,function(column)shiny::column(if(column%in%c('Configuration Summary','Notes'))6 else 4,make(column)))),
+      shiny::fluidRow(lapply(pc_directory_fields,function(column)shiny::column(if(column%in%c('Configuration Summary','Notes','Software Licenses'))6 else 4,make(column)))),
       footer=shiny::tagList(shiny::modalButton('Cancel'),shiny::actionButton(ns('pc_form_save'),'Save computer',class='btn-primary')))
     modal<-htmltools::tagQuery(modal)$find('.modal-body')$addAttrs(style='max-height:calc(100vh - 190px);overflow-y:auto;')$allTags();shiny::showModal(modal)
   },error=fail)}
