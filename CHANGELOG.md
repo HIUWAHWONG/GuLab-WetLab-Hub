@@ -1,5 +1,14 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.4.45 (2026-12-16)
+- Cell Lines and PDXs are now 79 and 34 records. MXP2 and IAH8R move from Cell Lines to PDXs (new IDs GULAB-PDX-00000033 / 34; Xenograft = Y; the old ID is kept in History as "Previous ID"). Cell Line IDs are not renumbered. Tank slots that pointed at the old IDs are re-linked by name (anything unclear is listed in tanks/slot_relink_report_<date>.csv).
+- This runs once at start-up (marker system/PDX_Rebalance_v1.done). Before anything is rewritten, both workbooks, ID_Counters, Workspace_Config, Inventory_Field_Definitions and tank_slots.csv are copied to backups/pdx_rebalance/<time>/. Running it again changes nothing.
+- PDX fields in the right place: Disease Stage is now called Clinical Stage, Latency / Harvest Time is now Engraftment / Harvest Info, and the new column In Vitro Culture / OP9 Requirement (Requires OP9 / No OP9 needed) is filled from "grow with / without OP9" remarks in Subculture Protocol and Notes. A clinical stage found in Mutation and a "16w" style value found in Lot Number are moved to the proper column.
+- The sidebar entry is called PDXs and sits next to Cell Lines (Workspace_Config gets a "pdx" row if it was missing).
+- Passage is always visible: Freeze Passage (Cell Lines, PDXs) and PDX Passage (PDXs) are shown in the default table columns, highlighted in the form, and offer P0 (Original), P1-P20, Unknown (typing e.g. P5 still works). The tank slot dialog shows "Passage (P number)" first, right under the material.
+- Order: tables and forms start with Item Name, passage, quantity / unit, location, freeze date; Item ID is the last column and a small read-only line at the bottom of the form. Item Name is bold.
+- Includes v1.4.44 to v1.4.23.
+
 ## v1.4.44 (2026-12-16)
 - Cell Lines and PDX Models are now two separate workbooks: inventory/GULAB_Cell_Lines.xlsx and inventory/GULAB_PDX_Models.xlsx (they used to share INV_Cell_Lines_and_PDXs.xlsx). PDX Models has its own columns (Patient Code, Donor Sex / Age, Disease Stage, Tissue Source, Cell Count / Dose, Mouse Strain, PDX Passage, Latency / Harvest Time) and its own ID counter (GULAB-PDX-########).
 - First start: if a new workbook is missing, it is created from the old shared workbook (split by the Xenograft flag, IDs unchanged). The old workbook is never changed or deleted. Importing an older data bundle or workbook is split the same way.

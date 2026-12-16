@@ -414,3 +414,5 @@ a.ln2-goslot{color:#27358f;text-decoration:none;border-bottom:1px dashed #9fb0e6
 .ln2-tipbox .lt-b{display:inline-block;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:600;background:#eef0f4;color:#4b5563}
 .ln2-tipbox .lt-ok{background:#dcfce7;color:#166534}.ln2-tipbox .lt-warn{background:#fef3c7;color:#92400e}.ln2-tipbox .lt-bad{background:#fee2e2;color:#b91c1c}.ln2-tipbox .lt-bsl{background:#e0e7ff;color:#27358f}
 .ln2-tipbox .lt-foot{margin-top:7px;font-size:10.5px;color:#9ca3af}
+.ln2-passage-row .form-group:first-child{padding:6px 8px 2px;border:1px solid #b8d4f5;border-left:4px solid #2f7fd8;border-radius:8px;background:#f3f8ff}
+.ln2-passage-row .form-group:first-child label{color:#1d5fa8;font-weight:800}

@@ -107,8 +107,8 @@ asset_definitions <- list(
     xenograft_default = "N"
   ),
   pdx = list(
-    title = "PDX Models", sheet = "INV_PDX_Models", icon = "PX",
-    subtitle = "PDX models, passage and available material",
+    title = "PDXs", sheet = "INV_PDX_Models", icon = "PX",
+    subtitle = "PDX samples and PDX-derived cells: mouse passage, freeze passage and available material",
     xenograft_default = "Y"
   ),
   reagents = list(

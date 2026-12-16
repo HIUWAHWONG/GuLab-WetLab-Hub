@@ -183,6 +183,7 @@ asset_module_server <- function(id, store, definition, active = function() TRUE)
             if (is.null(selected_columns)) 
                 selected_columns <- inventory_core_columns(display, definition$title)
             options$columnDefs <- c(inventory_visibility_rules(names(display), selected_columns), options$columnDefs)
+            if (inventory_is_cell_pdx_table(display)) options$columnDefs <- c(options$columnDefs, list(list(targets = match("Item Name", names(display)) - 1L, className = "inv-item-name"), list(targets = match(intersect(c("Freeze Passage", "PDX Passage"), names(display)), names(display)) - 1L, className = "inv-passage")))
             location_col <- inventory_primary_location_column(display)
             if (!is.null(location_col)) {
                 codes <- unique(as.character(display[[location_col]]))
@@ -393,9 +394,14 @@ asset_module_server <- function(id, store, definition, active = function() TRUE)
                 values[["Stock Quantity"]] <- ""
                 values[["PC Status"]] <- "Requested"
             }
+            if (inventory_is_cell_pdx_table(df) && edit_mode() == "add" && "Unit" %in% names(df) && "VI" %in% inventory_unit_form_choices(control_list_values(store, "UOM"))) {
+                values <- df[rep(NA_integer_, 1), , drop = FALSE]
+                values[] <- ""
+                values$Unit <- "VI"
+            }
             if (identical(definition$sheet, "INV_PC")) 
                 return(pc_form_ui(ns, df, values, store))
-            row_form_ui(ns, df[, setdiff(names(df), c("Category", if (identical(definition$sheet, "INV_Equipment")) c("Stock Quantity", "Unit", "Expiration Date", "Received Date") else character())), drop = FALSE], values, locked_columns = "Item ID", select_choices = field_choices_for_columns(store, names(df), include_location_codes = TRUE))
+            row_form_ui(ns, df[, setdiff(names(df), c("Category", if (identical(definition$sheet, "INV_Equipment")) c("Stock Quantity", "Unit", "Expiration Date", "Received Date") else character())), drop = FALSE], values, locked_columns = "Item ID", locked_last = inventory_is_cell_pdx_table(df), select_choices = field_choices_for_columns(store, names(df), include_location_codes = TRUE))
         })
         observeEvent(input$save_record, {
             if (!has_permission(store, "Manage Inventory")) 
