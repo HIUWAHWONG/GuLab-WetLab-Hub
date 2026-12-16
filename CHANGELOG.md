@@ -8,6 +8,7 @@ Polish release: Find / Funding / Freezer layouts / LN2 fixes, one search-box sty
 - Funding Projects: the `Unassigned` row is gone from the Usage table; a small amber badge `N unassigned requests -> Assign` opens those requests.
 - LN2: the Find-a-vial search now covers Tank 1 and Tank 2 together, results show the full path (`Tank 1 · Rack D · Box 3 · Slot C4`, at most 6 per tank so one tank never hides the other); clicking a vial in the other tank switches tank, opens its box and pulses the slot. `All Lab` is now `All boxes`. Rack pills and box pills share one left edge; box pills show their progress bar and percentage again.
 - All search inputs share one style (`#F1F5F9` fill, `1px #CBD5E1` border, magnifier; white fill and a blue ring on hover/focus) in `www/gulab-core.css`.
+- Tests: new `tools/ERP_MOCK_RUNNER.R` (mock ERP host with correctly shaped records) so `tools/V150_UI_TEST.js` passes fully.
 - ERP credentials: one-line tip to set them first on the host via `http://localhost` (credentials dialog and Settings help). Optional LAN HTTPS helper `tools/Start_HTTPS_Proxy.ps1` (Caddy, not bundled) with `tools/HTTPS_LAN.md`; it needs a locally trusted certificate on each PC.
 
 ## v1.5.3 (2026-12-16)

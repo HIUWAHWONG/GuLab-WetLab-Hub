@@ -1,5 +1,5 @@
 // v1.5.0 browser checks (Playwright). Usage: NODE_PATH=$(npm root -g) node tools/V150_UI_TEST.js <admin_url> <member_url> [screenshot_dir]
-// admin server must run with GULAB_ERP_QUEUE_RUNNER_FILE=<R file setting options(gulab.erp_queue_runner=...)> (mock host, see CHANGELOG v1.5.0); member server with GULAB_ERP_QUEUE_HOST=0. SYNTHETIC data only.
+// admin server must run with GULAB_ERP_QUEUE_RUNNER_FILE=tools/ERP_MOCK_RUNNER.R (mock host); member server with GULAB_ERP_QUEUE_HOST=0. SYNTHETIC data only.
 const { chromium } = require('playwright');
 const [,, adminUrl, memberUrl, shots] = process.argv; let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
 (async () => {
