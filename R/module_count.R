@@ -47,6 +47,11 @@ physical_count_module_ui <- function(id, definitions) {
       "Stock Count",
       "Download a count sheet, enter observed quantities, validate changes and update inventory"
     ),
+    section_card(
+      "This week's spot check",
+      "Five to ten items, riskiest first: low stock, not verified for 90+ days, or newly received. Check the shelf, then tap one button. Taking something out also counts as a check.",
+      uiOutput(ns("micro_ui"))
+    ),
     div(
       class = "count-steps",
       div(class = "count-step is-active", span("1"), p("Download template")),
@@ -88,6 +93,34 @@ physical_count_module_server <- function(id, store, definitions) {
   moduleServer(id, function(input, output, session) {
     validated <- reactiveVal(NULL)
     stock_ledger_server(input, output, session, store, trigger = validated)
+
+    # ---- Phase 3: weekly smart micro-count -----------------------------------------------------------------------
+    micro_tick <- reactiveVal(0L)
+    micro_can <- function() has_permission(store, "Perform Physical Count") || has_permission(store, "Manage Inventory")
+    micro_rows <- reactive({
+      req(store$page_ready("physical_count")); micro_tick(); ensure_all_data_loaded(store)
+      micro_count_candidates(store, active_asset_definitions(store, definitions, physical_count_only = TRUE), n = 8L)
+    })
+    output$micro_ui <- renderUI({
+      d <- micro_rows()
+      if (!nrow(d)) return(div(class = "count-ready", "Nothing needs a spot check right now."))
+      send <- function(evt, d_i, extra = "") sprintf("Shiny.setInputValue('%s',{sheet:'%s',id:'%s'%s,t:Date.now()},{priority:'event'})", session$ns(evt), d$sheet[d_i], d$`Item ID`[d_i], extra)
+      div(class = "micro-grid", lapply(seq_len(nrow(d)), function(i) {
+        inp <- paste0("mc_qty_", i)
+        div(class = paste("micro-card", if (d$Reason[i] == "Low stock") "is-risk"),
+          div(class = "micro-name", d$Item[i]), div(class = "micro-meta", paste0(d$`Item ID`[i], if (nzchar(d$Location[i])) paste0(" \u00b7 ", d$Location[i]) else "")),
+          div(class = "micro-row", span(class = "micro-qty", paste0("Book: ", stock_fmt(d$Stock[i]))), span(class = "micro-why", d$Reason[i])),
+          if (micro_can()) div(class = "micro-actions",
+            tags$button(type = "button", class = "btn btn-sm btn-primary-soft", onclick = send("mc_ok", i), "\u2713 Book matches shelf"),
+            tags$input(type = "number", min = 0, step = "any", id = session$ns(inp), class = "micro-input", placeholder = "counted"),
+            tags$button(type = "button", class = "btn btn-sm btn-light", onclick = send("mc_fix", i, sprintf(",qty:document.getElementById('%s').value", session$ns(inp))), "Correct"),
+            tags$button(type = "button", class = "btn btn-sm btn-light", title = "Old sample of unclear origin: grey it out and stop asking", onclick = send("mc_legacy", i), "Legacy")))
+      }))
+    })
+    micro_act <- function(fn, msg) tryCatch({ if (!micro_can()) stop("You do not have permission to count."); fn(); micro_tick(micro_tick() + 1L); showNotification(msg, type = "message", duration = 4) }, error = function(e) showNotification(conditionMessage(e), type = "error"))
+    observeEvent(input$mc_ok, { x <- input$mc_ok; micro_act(function() { inventory_count_confirm(store, x$sheet, x$id, NULL, stock_user(store)); safe_append_audit_log(store, "Micro-count OK", x$sheet, x$id) }, "\u2713 Verified.") })
+    observeEvent(input$mc_fix, { x <- input$mc_fix; micro_act(function() { r <- inventory_count_confirm(store, x$sheet, x$id, x$qty, stock_user(store), "micro-count correction"); safe_append_audit_log(store, "Micro-count correction", x$sheet, x$id, field = "Stock Quantity", old_value = stock_fmt(r$old), new_value = stock_fmt(r$new)) }, "Quantity corrected and verified.") })
+    observeEvent(input$mc_legacy, { x <- input$mc_legacy; micro_act(function() { inventory_set_legacy(store, x$sheet, x$id, TRUE); safe_append_audit_log(store, "Marked Legacy / Unverified", x$sheet, x$id) }, "Marked Legacy / Unverified. It will not be asked again.") })
 
     output$category_selector <- renderUI({
       req(store$page_ready("physical_count"))

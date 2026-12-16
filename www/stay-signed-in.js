@@ -12,7 +12,7 @@
     if (!window.Shiny || !Shiny.addCustomMessageHandler) return;
     clearInterval(timer);
     Shiny.addCustomMessageHandler('gulab.keepSignedIn', function (m) { if (m && m.token) write(m.token); });
-    Shiny.addCustomMessageHandler('gulab.clearSignIn', function () { clear(); });
+    Shiny.addCustomMessageHandler('gulab.clearSignIn', function (_m) { clear(); });
     // fallback in case the start-up event was missed
     setTimeout(function () { if (Shiny.shinyapp && Shiny.shinyapp.isConnected && Shiny.shinyapp.isConnected()) send(); }, 2500);
   }, 50);

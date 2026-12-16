@@ -275,6 +275,7 @@ ln2_ui <- function(id, tank, label) {
   div(class = "gulab-ln2-page",
     tags$head(tags$link(rel = "stylesheet", href = paste0("ln2.css?v=", tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0"))), tags$script(src = paste0("ln2-tip.js?v=", tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0")), defer = NA)),
     uiOutput(ns("alerts")),
+    uiOutput(ns("owner_bar")),
     div(class = "ln2-head",
       div(class = "ln2-head-l",
         div(class = "ln2-title", h1(label), actionLink(ns("sop"), "Quick guide", class = "ln2-guide-pill")),
@@ -344,6 +345,10 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
     is_super <- function() identical(tryCatch(as.character(store$access_profile()$role), error = function(e) ""), "Super_Admin")
     defs <- function() active_asset_definitions(store, definitions)
     today <- function() format(Sys.Date(), "%Y-%m-%d")
+    # Phase 3: the slot file is the single source of truth; after any slot change the stock, location summary and dates of the touched Cell Line / PDX items are recomputed from it.
+    sync_items <- function(ids, verified = FALSE) tryCatch(ln2_sync_inventory(store, ids, verified = verified), error = function(e) showNotification(paste("Inventory sync failed:", conditionMessage(e)), type = "warning", duration = 8))
+    owner_f <- reactiveVal(NULL)   # NULL = not chosen yet (default: my boxes when I own any), "mine" or "all"
+    open_label <- label_dialog_server(input, output, session, store)
 
     ledger <- reactive({ req(active()); tick(); ln2_ledger(store, tank) })
     care <- reactive({ req(active()); tick(); d <- ln2_care_read(); d[d$Tank == tank, , drop = FALSE] })
@@ -404,6 +409,26 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
         if (can_manage()) span(class = paste("ln2-chip ln2-chip-quiet", if (late) "is-bad" else ""), if (late) paste0(due, " - check due") else due))
     })
 
+    # ---- Box Owner filter ("My boxes" / "All Lab") and rack occupancy bars -----------------------------------------------------
+    owner_keys <- reactive({ ln2_owner_keys(store, me()) })
+    box_owner <- reactive({ tick(); ln2_box_owners(slots(), boxnotes()) })
+    mine_keys <- reactive({ o <- box_owner(); names(o)[ln2_is_mine(o, owner_keys())] })
+    owner_mode <- reactive({ m <- owner_f(); if (is.null(m)) { if (length(mine_keys())) "mine" else "all" } else m })
+    show_box <- function(rack, box) { if (!identical(owner_mode(), "mine")) return(TRUE); k <- paste(rack, box, sep = "|"); k %in% mine_keys() || !(k %in% names(box_owner())) }   # empty boxes always stay visible
+    observeEvent(input$owner_pick, { owner_f(as.character(input$owner_pick)); pre_sel(NULL); box_f("all") }, ignoreInit = TRUE)
+    output$owner_bar <- renderUI({
+      req(active()); sl <- slots(); racks <- rack_labels(); m <- owner_mode()
+      pill <- function(val, txt) tags$button(type = "button", class = paste("ln2-owner-pill", if (identical(m, val)) "is-on"), onclick = sprintf("Shiny.setInputValue('%s','%s',{priority:'event'})", ns("owner_pick"), val), txt)
+      occ <- lapply(racks, function(r) { cap <- ln2_boxes_for(cfg(), racks, r) * 81L; n <- sum(sl$Rack == r); pct <- if (cap > 0L) as.integer(round(100 * n / cap)) else 0L
+        tags$button(type = "button", class = paste("ln2-occ", if (pct >= 90L) "is-full" else if (pct >= 70L) "is-high"), title = paste0("Rack ", r, ": ", n, " of ", cap, " slots (", pct, "%)"), onclick = sprintf("Shiny.setInputValue('%s','%s',{priority:'event'})", ns("rack_pick"), r),
+          span(class = "ln2-occ-l", r), span(class = "ln2-occ-b", span(style = sprintf("width:%d%%", pct))), span(class = "ln2-occ-p", paste0(pct, "%"))) })
+      div(class = "ln2-ownerbar", div(class = "ln2-owner-toggle", span(class = "ln2-owner-k", "Boxes"), pill("mine", "My boxes"), pill("all", "All Lab"),
+        if (identical(m, "mine") && !length(mine_keys())) span(class = "ln2-hint", "no box is registered to you yet")), div(class = "ln2-occs", span(class = "ln2-owner-k", "Occupancy"), occ))
+    })
+    # "View in Layout" from the inventory lists: jump to the rack / box of the item and highlight all of its vials
+    observeEvent(store$layout_focus, { f <- store$layout_focus; req(!is.null(f), identical(f$tank, tank))
+      owner_f("all"); pre_sel(NULL); rack_f(as.character(f$rack)); box_f(as.character(f$box))
+      updateTabsetPanel(session, "tab", selected = "map") }, ignoreInit = TRUE)
     observeEvent(active(), { if (isTRUE(active())) session$onFlushed(function() tryCatch(if (can_manage()) showTab("tab", "care", session = session) else hideTab("tab", "care", session = session), error = function(e) NULL), once = TRUE) }, ignoreInit = FALSE)
     output$diagram <- renderUI({
       sl <- slots(); racks <- rack_labels(); cnt <- table(sl$Rack)
@@ -412,7 +437,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
     output$diagram_big <- renderUI({
       sl <- slots(); cnt <- table(sl$Rack); rf <- rack_f()
       boxes <- if (rf %in% c("all", "__none")) div(class = "ln2-tm-empty", tags$b("Pick a rack"), span("click it on the tank picture, then pick a box here.")) else {
-        nb <- ln2_boxes_for(cfg(), rack_labels(), rf); sr <- sl[sl$Rack == rf, , drop = FALSE]; bx <- as.character(seq_len(nb)); bc <- table(factor(sr$Box, levels = bx))
+        nb <- ln2_boxes_for(cfg(), rack_labels(), rf); sr <- sl[sl$Rack == rf, , drop = FALSE]; bx <- as.character(seq_len(nb)); bx <- bx[vapply(bx, function(v) show_box(rf, v), TRUE)]; bc <- table(factor(sr$Box, levels = bx))
         div(style = paste0("--rk-h:", rk_hue(rf)),
           div(class = "ln2-tm-title", span(class = "ln2-rack-pill", paste0("Rack ", rf)), span(class = "ln2-hint", paste0(sum(bc), " vials")),
             tags$button(type = "button", class = "ln2-lvl-clear", onclick = sprintf("Shiny.setInputValue('%s','all',{priority:'event'})", ns("rack_pick")), "Show all racks")),
@@ -442,7 +467,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
     output$boxbar <- renderUI({
       rf <- rack_f(); if (rf %in% c("all", "__none")) return(NULL)
       nb <- ln2_boxes_for(cfg(), rack_labels(), rf); sl <- slots(); sl <- sl[sl$Rack == rf, , drop = FALSE]
-      bx <- as.character(seq_len(nb)); cnt <- table(factor(sl$Box, levels = bx))
+      bx <- as.character(seq_len(nb)); cnt <- table(factor(sl$Box, levels = bx)); bx <- bx[vapply(bx, function(v) show_box(rf, v), TRUE)]
       cell <- function(v) { n <- as.integer(cnt[[v]])
         tags$button(type = "button", class = paste("ln2-lvl", if (identical(box_f(), v)) "is-on" else if (n == 0L) "is-empty" else ""),
           onclick = sprintf("Shiny.setInputValue('%s','%s',{priority:'event'})", ns("box_pick"), v), title = paste0("Rack ", rf, ", Box ", v, ": ", n, " of 81 slots in use"),
@@ -648,6 +673,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
         if (kind == "in") { ln2_close_returns(store, tank, it, q, new_id); last_pos(list(rack = rk, box = bx)) }
         safe_append_audit_log(store, paste("LN2", switch(kind, out = "take out", `in` = "put in", move = "move")), "LN2", record_id = if (nzchar(it$id)) it$id else it$name,
           field = "Quantity", old_value = if (is.null(stock)) "" else stock_fmt(stock$old), new_value = if (is.null(stock)) "" else stock_fmt(stock$new), details = paste0(tank, if (nzchar(pos)) paste0(" ", pos) else "", ": ", note))
+        if (it$linked) sync_items(it$id, verified = identical(kind, "out"))
         removeModal(); tick(tick() + 1L)
         toast(paste0("Logged: ", it$name, if (kind == "move") paste0(" is now at ", pos) else paste0(" x", stock_fmt(q), if (!is.null(stock)) paste0(" (", stock_fmt(stock$new), " in stock now)") else " - an inventory manager will add it to the inventory")), new_id, if (is.null(msg)) "message" else "warning")
         if (!is.null(msg)) showNotification(msg, type = "warning", duration = 10)
@@ -678,7 +704,8 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       msg <- if (!length(ks)) "Click a slot" else if (nf && ne) "Select only filled or only empty slots" else paste0(if (length(ks) == 1L) "Slot " else "Slots ", lab, if (nf) " - filled" else " - empty")
       div(class = "ln2-actbar", span(class = paste("ln2-actmsg", if (nf && ne) "is-warn" else ""), msg),
         tags$button(type = "button", class = "btn btn-sm ln2-rowbtn ln2-out", disabled = if (!can_out) NA else NULL, title = "Take out the vial in the selected slot (needs a filled slot)", onclick = sprintf("Shiny.setInputValue('%s',Date.now(),{priority:'event'})", ns("act_take")), "Take out"),
-        tags$button(type = "button", class = "btn btn-sm ln2-rowbtn ln2-in", disabled = if (!can_in) NA else NULL, title = "Put a vial into the selected slot (needs an empty slot)", onclick = sprintf("Shiny.setInputValue('%s',Date.now(),{priority:'event'})", ns("act_put")), "Put in"))
+        tags$button(type = "button", class = "btn btn-sm ln2-rowbtn ln2-in", disabled = if (!can_in) NA else NULL, title = "Put a vial into the selected slot (needs an empty slot)", onclick = sprintf("Shiny.setInputValue('%s',Date.now(),{priority:'event'})", ns("act_put")), "Put in"),
+        tags$button(type = "button", class = "btn btn-sm ln2-rowbtn", disabled = if (!(nf > 0L)) NA else NULL, title = "Print a Dymo label for each selected filled slot", onclick = sprintf("Shiny.setInputValue('%s',Date.now(),{priority:'event'})", ns("act_label")), "Print label"))
     })
     output$map_guide <- renderUI({
       rf <- rack_f(); bf <- box_f(); if (!(rf %in% c("all", "__none") || bf == "all")) return(NULL)
@@ -710,6 +737,12 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
           footer = tagList(modalButton("Cancel"), actionButton(ns("sl_put"), "Put in", class = "btn btn-primary"))))
       }
     }
+    observeEvent(input$act_label, {
+      rf <- rack_f(); bf <- box_f(); ks <- as.character(unlist(input$slot_sel)); sl <- slots(); s0 <- sl[sl$Rack == rf & sl$Box == bf & sl$Slot %in% ks, , drop = FALSE]
+      if (!nrow(s0)) return(showNotification("Select filled slots first.", type = "warning"))
+      s0 <- s0[order(as.integer(s0$Slot)), , drop = FALSE]
+      open_label(lapply(seq_len(nrow(s0)), function(i) label_lines(s0$Material[i], s0$Passage[i], s0$Date[i], label_position_text(tank, s0$Rack[i], s0$Box[i], s0$Slot[i]), s0$Person[i])))
+    }, ignoreInit = TRUE)
     observeEvent(input$act_take, open_act("take"), ignoreInit = TRUE)
     observeEvent(input$act_put, open_act("put"), ignoreInit = TRUE)
     output$boxgrid <- renderUI({
@@ -837,6 +870,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       if (!nzchar(tr) || !nzchar(tb)) stop("Pick the place to move the box to.")
       if (identical(c(tr, tb), c(rf, bf))) stop("That is where the box is now.")
       stamp <- format(Sys.time(), "%Y-%m-%d %H:%M"); swapped <- FALSE; moved <- 0L
+      touched <- { sl0 <- slots(); sl0[["Item ID"]][(sl0$Rack == rf & sl0$Box == bf) | (sl0$Rack == tr & sl0$Box == tb)] }
       ln2_slots_edit(function(d) {
         a <- d$Tank == tank & d$Rack == rf & d$Box == bf; b <- d$Tank == tank & d$Rack == tr & d$Box == tb
         moved <<- sum(a); swapped <<- any(b)
@@ -849,6 +883,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       what <- paste0("Box ", bf, " (Rack ", rf, ") ", if (swapped) "swapped with" else "moved to", " Rack ", tr, ", Box ", tb)
       log_entry("move", list(id = "", name = what, linked = FALSE, key = ""), NA_real_, "", list(Position = ln2_pos_compose(tr, tb, "")))
       safe_append_audit_log(store, "LN2 box move", "LN2", record_id = paste0(tank, " ", rf, "-", bf), details = what)
+      sync_items(touched)
       rack_f(tr); box_f(tb); pre_sel(NULL); removeModal(); tick(tick() + 1L)
       showNotification(paste0(what, "."), type = "message", duration = 6)
     }, error = function(e) showNotification(conditionMessage(e), type = "error")))
@@ -884,9 +919,10 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       div(class = "ln2-two ln2-passage-row", textInput(ns("sl_passage"), "Passage (P number)", if (is.null(r)) "" else r$Passage, placeholder = "e.g. P5", width = "100%"), textInput(ns("sl_amount"), "Amount", if (is.null(r)) "" else r$Amount, placeholder = "e.g. 10 x 10^6 cells", width = "100%")),
       div(class = "ln2-two", selectizeInput(ns("sl_person"), "Person", choices = people_choices(if (is.null(r)) "" else r$Person), selected = if (is.null(r)) person_name() else r$Person, width = "100%", options = list(create = TRUE, createOnBlur = TRUE)),
         suppressWarnings(dateInput(ns("sl_date"), "Date frozen", value = if (is.null(r) || !nzchar(r$Date) || is.na(suppressWarnings(as.Date(r$Date)))) Sys.Date() else as.Date(r$Date), width = "100%"))),
+      tags$details(class = "more-details", tags$summary("More details (Optional)"),
       div(class = "ln2-two", textInput(ns("sl_source"), "Source", if (is.null(r)) "" else r$Source, placeholder = "e.g. DSMZ", width = "100%"), textInput(ns("sl_cells"), "Cells per vial", if (is.null(r)) "" else r[["Cell Number"]], placeholder = "e.g. 5 x 10^6", width = "100%")),
       div(class = "ln2-two", textInput(ns("sl_fmed"), "Freezing medium", if (is.null(r)) "" else r[["Freeze Medium"]], placeholder = "e.g. 90% FBS + 10% DMSO", width = "100%"), textInput(ns("sl_batch"), "Freeze batch", if (is.null(r)) "" else r$Batch, placeholder = "e.g. B2026-03", width = "100%")),
-      div(class = "ln2-two", selectInput(ns("sl_myco"), "Mycoplasma tested at freeze", c("", "Negative", "Positive", "Not tested"), selected = if (is.null(r)) "" else r[["Myco Tested"]], width = "100%"), selectInput(ns("sl_legacy"), "Legacy status", c("", "Legacy", "Verified"), selected = if (is.null(r)) "" else r[["Legacy Status"]], width = "100%")),
+      div(class = "ln2-two", selectInput(ns("sl_myco"), "Mycoplasma tested at freeze", c("", "Negative", "Positive", "Not tested"), selected = if (is.null(r)) "" else r[["Myco Tested"]], width = "100%"), selectInput(ns("sl_legacy"), "Legacy status", c("", "Legacy", "Verified"), selected = if (is.null(r)) "" else r[["Legacy Status"]], width = "100%"))),
       textInput(ns("sl_note"), "Note (optional)", if (is.null(r)) "" else r$Note, width = "100%"))
     observeEvent(input$slot_click, {
       rf <- rack_f(); bf <- box_f(); k <- as.character(input$slot_click); sl <- slots(); r <- sl[sl$Rack == rf & sl$Box == bf & sl$Slot == k, , drop = FALSE]
@@ -902,6 +938,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
           footer = tagList(modalButton("Cancel"), actionButton(ns("sl_take"), "Take out", class = "btn ln2-out-btn"), actionButton(ns("sl_save"), "Save changes", class = "btn btn-primary"))))
       }
     })
+    slots_after_item <- function(r, b, k) { d <- ln2_slots_read(tank); v <- d[["Item ID"]][d$Rack == r & d$Box == b & d$Slot == k]; if (length(v)) v[1] else "" }
     sl_item <- function() { m <- trimws(input$sl_material %||% ""); if (!nzchar(m)) stop("Enter the material name.")
       if (m %in% ln2_cell_lines(store)[["Item ID"]]) return(resolve_item(m))   # picked from the Cell Line sheet: linked by Item ID
       chk <- tryCatch(nl_check(m), error = function(e) list(action = "use", name = m, suggestions = character())); if (identical(chk$action, "use")) m <- chk$name   # name library: spelling variants and aliases are saved under the approved name
@@ -933,6 +970,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
         if (!is.null(chk) && identical(chk$action, "confirm")) tryCatch(nl_record_pending(raw_m, paste(tank, "put in"), chk$suggestions, person), error = function(e) NULL) }
       new_id <- log_entry("in", it, n, trimws(input$sl_note %||% ""), list(`Will Return` = "N", Position = pos, `Book Quantity` = if (is.null(stock)) "" else stock_fmt(stock$old), `Counted Quantity` = if (is.null(stock)) "" else stock_fmt(stock$new)))
       slot_ops(list(id = new_id, ids = new_id, added = rows, removed = NULL))
+      if (it$linked) sync_items(it$id)
       safe_append_audit_log(store, "LN2 put in", "LN2", record_id = if (nzchar(it$id)) it$id else it$name, details = paste0(tank, " ", pos))
       pre_sel(NULL); removeModal(); tick(tick() + 1L); toast(paste0("Logged: ", it$name, " x", n, " in ", pos), new_id)
     }, error = function(e) showNotification(conditionMessage(e), type = "error")))
@@ -948,6 +986,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
         safe_append_audit_log(store, "LN2 take out", "LN2", record_id = if (nzchar(it$id)) it$id else it$name, details = paste0(tank, " ", pos)); lastname <- it$name
       }
       slot_ops(list(id = tail(ids, 1), ids = ids, added = NULL, removed = removed))
+      sync_items(removed[["Item ID"]], verified = TRUE)
       pre_sel(NULL); removeModal(); tick(tick() + 1L); toast(if (length(ids) == 1L && nrow(removed) == 1L) paste0("Logged: ", lastname, " taken out of ", ln2_slot_label(removed$Rack, removed$Box, removed$Slot)) else paste0("Logged: ", nrow(removed), " vials taken out"), ids)
     }, error = function(e) showNotification(conditionMessage(e), type = "error")))
     observeEvent(input$sl_rack, { r <- input$sl_rack %||% ""; if (nzchar(r)) updateSelectizeInput(session, "sl_box", choices = box_choices(r), selected = if ((input$sl_box %||% "") %in% box_choices(r)) input$sl_box else box_choices(r)[1]) }, ignoreInit = TRUE)
@@ -956,14 +995,16 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       pick <- if (m %in% ln2_cell_lines(store)[["Item ID"]]) resolve_item(m) else NULL; if (!is.null(pick)) m <- pick$name
       nr <- as.character(input$sl_rack %||% ss$rack); nb <- as.character(input$sl_box %||% ss$box); ns_ <- as.character(input$sl_slotno %||% ss$slot)
       moved <- !identical(c(nr, nb, ns_), c(ss$rack, ss$box, ss$slot))
-      d0 <- NULL
+      d0 <- NULL; old_item <- NULL
       ln2_slots_edit(function(d) {
         i <- which(d$Tank == tank & d$Rack == ss$rack & d$Box == ss$box & d$Slot == ss$slot); if (length(i) != 1L) stop("The slot changed. Refresh and try again.")
+        old_item <<- trimws(d[["Item ID"]][i])
         if (moved && any(d$Tank == tank & d$Rack == nr & d$Box == nb & d$Slot == ns_)) stop(paste0(ln2_slot_label(nr, nb, ns_), " is not empty."))
         if (!is.null(pick)) d[["Item ID"]][i] <- pick$id else if (!identical(m, d$Material[i])) d[["Item ID"]][i] <- tryCatch(resolve_item_name(m)$id, error = function(e) "")
         d[["Legacy Status"]][i] <- trimws(input$sl_legacy %||% "")
         d$Material[i] <- m; d$Passage[i] <- trimws(input$sl_passage %||% ""); d$Amount[i] <- trimws(input$sl_amount %||% ""); d$Source[i] <- trimws(input$sl_source %||% ""); d$Person[i] <- trimws(input$sl_person %||% ""); d$Date[i] <- sl_when(); d$Note[i] <- trimws(input$sl_note %||% ""); d[["Freeze Medium"]][i] <- trimws(input$sl_fmed %||% ""); d[["Cell Number"]][i] <- trimws(input$sl_cells %||% ""); d$Batch[i] <- trimws(input$sl_batch %||% ""); d[["Myco Tested"]][i] <- trimws(input$sl_myco %||% "")
         d$Rack[i] <- nr; d$Box[i] <- nb; d$Slot[i] <- ns_; d$Updated[i] <- format(Sys.time(), "%Y-%m-%d %H:%M"); d[["Updated By"]][i] <- actor_id(); d })
+      sync_items(c(old_item, if (!is.null(pick)) pick$id else trimws(slots_after_item(nr, nb, ns_))))
       safe_append_audit_log(store, "LN2 slot edit", "LN2", record_id = m, details = paste0(tank, " ", ln2_slot_label(ss$rack, ss$box, ss$slot), if (moved) paste0(" -> ", ln2_slot_label(nr, nb, ns_)) else ""))
       removeModal(); tick(tick() + 1L); showNotification(if (moved) paste0("Moved to ", ln2_slot_label(nr, nb, ns_)) else "Saved.", type = "message", duration = 4)
       if (moved) { rack_f(nr); box_f(nb) }
@@ -992,6 +1033,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
         if (!is.null(so) && identical(so$id, le$id)) {
           if (!is.null(so$added)) ln2_slots_edit(function(d) d[!(paste(d$Tank, d$Rack, d$Box, d$Slot) %in% paste(so$added$Tank, so$added$Rack, so$added$Box, so$added$Slot)), , drop = FALSE])
           if (!is.null(so$removed)) ln2_slots_edit(function(d) { k <- paste(so$removed$Tank, so$removed$Rack, so$removed$Box, so$removed$Slot); keep <- !(paste(d$Tank, d$Rack, d$Box, d$Slot) %in% k); rbind(d[keep, , drop = FALSE], so$removed) })
+          sync_items(c(so$added[["Item ID"]], so$removed[["Item ID"]]))
           slot_ops(NULL); tick(tick() + 1L)
         }
         showNotification("Undone.", type = "message", duration = 3) }, error = function(e) showNotification(conditionMessage(e), type = "error"))

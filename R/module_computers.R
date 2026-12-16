@@ -48,7 +48,7 @@ classify_dell_device <- function(device_name) {
 # Computers task view 1.1.1. Asset Tag identifies the computer.
 pc_directory_types <- c('Laptop','Desktop','Desktop (All-in-One)')
 pc_directory_classes <- c('Regular','Workstation','High-Performance/Gaming')
-pc_directory_fields <- c('Asset Tag','Form Factor','Class','Assigned User','Location','Host Name','Manufacturer','Model','Configuration Summary','Operating System','PC Status','Application Date','Serial Number','Purchase Date','Warranty End Date','Notes')
+pc_directory_fields <- c('Asset Tag','Form Factor','Class','Assigned User','Location','Connected Instrument','Static IP / MAC','Software Licenses','Host Name','Manufacturer','Model','Configuration Summary','Operating System','PC Status','Application Date','Serial Number','Purchase Date','Warranty End Date','Notes')
 pc_directory_data <- function(store){
   d<-get_sheet(store,'INV_PC');before<-d
   for(pair in list(c('Asset Number','Asset Tag'),c('Storage Location','Location'),c('PC Type','Form Factor'))){
@@ -106,9 +106,9 @@ pc_directory_toolbar_ui <- function(id,can_manage=TRUE){ns<-shiny::NS(id);shiny:
   shiny::textInput(ns('search'),'Search',width='100%',placeholder='Asset tag, user, model, hostname or configuration'),
   shiny::selectInput(ns('location_filter'),'Location',c('All locations'='__ALL__'),width='100%'),
   shiny::selectInput(ns('pc_status_filter'),'Status',c('All statuses'='__ALL__'),width='100%'))}
-pc_directory_ui <- function(id,definition,can_manage=TRUE,show_toolbar=TRUE){ns<-shiny::NS(id);shiny::div(class='gulab-computers-page',
+pc_directory_ui <- function(id,definition,can_manage=TRUE,show_toolbar=TRUE,can_add=can_manage){ns<-shiny::NS(id);shiny::div(class='gulab-computers-page',
   page_header('Computers','Computer assets, users, configuration and location',shiny::div(class='pc-page-actions operational-actions',
-    if(can_manage)shiny::tagList(shiny::actionButton(ns('add'),'Add',class='btn-primary-soft'),pc_bulk_button(ns('pc_bulk_open'))),
+    if(can_add)shiny::tagList(shiny::actionButton(ns('add'),'Add',class='btn-primary-soft'),pc_bulk_button(ns('pc_bulk_open'))),
     shiny::span(class='pc-selection-tools',shiny::actionButton(ns('select_visible'),'Select all',class='btn-light'),shiny::actionButton(ns('select_none'),'Clear',class='btn-light'),
       if(can_manage)shiny::tagList(shiny::actionButton(ns('edit'),'Edit',class='btn-light',disabled=TRUE,title='Edit one checked computer'),shiny::actionButton(ns('delete_selected'),'Delete',class='btn-danger-soft',disabled=TRUE,title='Delete checked computers'))),
     shiny::downloadButton(ns('export_csv'),'Export CSV',class='btn-secondary-soft'),
@@ -160,13 +160,13 @@ pc_directory_server <- function(id,store,definition,active=function()TRUE){shiny
     if(!identical(old,value)){d[[column]][i]<-value;if(column=='Model'&&nzchar(value)){inferred<-classify_dell_device(paste(d[['Manufacturer']][i],value));d[['Class']][i]<-inferred$performance_class;if(inferred$form_factor!='Unknown')d[['Form Factor']][i]<-inferred$form_factor};pc_directory_write(store,d,as.character(d[['Item ID']][i]),paste('Edit',column),module_file_signature(module_disk_path(store,'INV_PC')));saved_notice('Computer updated.');refresh(refresh()+1L)}
   },error=function(e){refresh(refresh()+1L);fail(e)})})
   field_id<-function(column)paste0('pc_form_',match(column,pc_directory_fields))
-  open_editor<-function(mode){tryCatch({authorized();d<-pc_directory_data(store);i<-if(mode=='edit')which(as.character(d[['Item ID']])%in%selected())else integer();if(mode=='edit'&&length(i)!=1L)stop('Select one computer to edit.')
+  open_editor<-function(mode){tryCatch({authorized();if(mode=='add')inventory_require_add(store);d<-pc_directory_data(store);i<-if(mode=='edit')which(as.character(d[['Item ID']])%in%selected())else integer();if(mode=='edit'&&length(i)!=1L)stop('Select one computer to edit.')
     row<-if(mode=='edit')d[i,,drop=FALSE]else{r<-d[rep(NA_integer_,1),,drop=FALSE];r[]<-'';r[['PC Status']]<-'Requested';r}
     editing(list(mode=mode,row=row,signature=module_file_signature(module_disk_path(store,'INV_PC'))))
     make<-function(column){value<-pc_bulk_text(row[[column]]);id<-ns(field_id(column));if(column%in%c('Form Factor','Class','Assigned User','Location','PC Status','Operating System'))shiny::selectizeInput(id,column,pc_directory_choices(store,column,value),selected=value,options=list(create=identical(column,'Operating System')))else if(column%in%c('Configuration Summary','Notes'))shiny::textAreaInput(id,column,value,rows=3)else shiny::textInput(id,column,value)}
     modal<-shiny::modalDialog(title=if(mode=='edit')paste('Edit computer',pc_bulk_text(row[['Asset Tag']]))else'Add computer',size='l',easyClose=FALSE,
       if(mode=='add')pc_bulk_button(ns('pc_bulk_from_add')),
-      shiny::fluidRow(lapply(pc_directory_fields,function(column)shiny::column(if(column%in%c('Configuration Summary','Notes'))6 else 4,make(column)))),
+      shiny::fluidRow(lapply(pc_directory_fields,function(column)shiny::column(if(column%in%c('Configuration Summary','Notes','Software Licenses'))6 else 4,make(column)))),
       footer=shiny::tagList(shiny::modalButton('Cancel'),shiny::actionButton(ns('pc_form_save'),'Save computer',class='btn-primary')))
     modal<-htmltools::tagQuery(modal)$find('.modal-body')$addAttrs(style='max-height:calc(100vh - 190px);overflow-y:auto;')$allTags();shiny::showModal(modal)
   },error=fail)}

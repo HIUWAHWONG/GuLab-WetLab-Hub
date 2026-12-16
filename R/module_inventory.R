@@ -105,7 +105,7 @@ inventory_module_server <- function(id, store, definitions) {
                 return(inventory_all_ui(ns))
             if (!key %in% names(active)) 
                 key <- names(active)[1]
-            asset_module_ui(ns(paste0("asset_", key)), active[[key]], has_permission(store, "Manage Inventory"), show_toolbar = FALSE)
+            asset_module_ui(ns(paste0("asset_", key)), active[[key]], has_permission(store, "Manage Inventory"), show_toolbar = FALSE, can_add = inventory_can_add(store))
         })
         output$toolbar_ui <- renderUI({
             req(store$page_ready("inventory"))

@@ -35,6 +35,7 @@ source_site("R/ln2_cell_link.R")
 source_site("R/cell_pdx_split.R")
 source_site("R/namelib.R")
 source_site("R/module_ln2.R")
+source_site("R/phase3.R")
 source_site("R/module_protocols.R")
 source_site("R/module_upgrade.R")
 source_site("R/stay_signed_in.R")
@@ -52,6 +53,8 @@ env_or_default <- function(name, default) {
 APP_ROOT <- normalizePath(env_or_default("GULAB_APP_ROOT", getwd()), winslash = "/", mustWork = FALSE)
 DATA_ROOT <- normalizePath(env_or_default("GULAB_DATA_ROOT", file.path(APP_ROOT, "data")), winslash = "/", mustWork = FALSE)
 BACKUP_ROOT <- normalizePath(env_or_default("GULAB_BACKUP_ROOT", file.path(APP_ROOT, "backups")), winslash = "/", mustWork = FALSE)
+source("R/boot_guard.R", local = TRUE)
+tryCatch(gulab_boot_guard(APP_ROOT, DATA_ROOT), error = function(e) NULL)   # undo a silent update that cannot start
 
 DATA_FILES <- c(
   Requisitions = file.path("workflow", "Requisitions.xlsx"),
@@ -135,6 +138,7 @@ tryCatch(ln2_initialize_locations(DATA_ROOT,BACKUP_ROOT),error=function(e)warnin
 tryCatch(ln2_slots_seed(),error=function(e)warning("Tank box maps were not loaded: ",conditionMessage(e),call.=FALSE))
 tryCatch(inventory_category_initialize_data(DATA_ROOT,BACKUP_ROOT,asset_definitions),error=function(e)warning("Category column was not added: ",conditionMessage(e),call.=FALSE))
 tryCatch(cell_line_initialize_data(DATA_ROOT,BACKUP_ROOT),error=function(e)warning("Cell line columns were not added: ",conditionMessage(e),call.=FALSE))
+tryCatch(phase3_initialize_data(DATA_ROOT,BACKUP_ROOT),error=function(e)warning("Phase 3 columns were not added: ",conditionMessage(e),call.=FALSE))
 
 # Cross-module Quick Find used on the dashboard.
 # Every space-separated term must be present somewhere in the same record.
@@ -292,6 +296,8 @@ ui <- fluidPage(
     tags$link(rel="stylesheet", href=paste0("theme-tech.css?v=", tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0"))),
     tags$script(src="ui-polish.js?v=2"),
     tags$script(src="live-sync.js?v=1"),
+    tags$link(rel = "stylesheet", href = paste0("phase3.css?v=", tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0"))),
+    tags$script(src = "phase3.js?v=1", defer = NA),
     tags$script(HTML("Shiny.addCustomMessageHandler('gulab.clickWhenReady',function(id){var n=0,h=setInterval(function(){var b=document.getElementById(id);if(b||++n>50){clearInterval(h);if(b)b.click();}},100);});")),
     tags$script(src="list-focus.js?v=2",defer=NA),
     tags$script(HTML(
@@ -473,6 +479,7 @@ server <- function(input, output, session) {
   
   active_page <- reactiveVal(if (app_login_enabled) "login" else "dashboard")
   store$page_ready <- function(page) identical(active_page(), page)
+  tryCatch(gulab_auto_update_server(input, session, store), error = function(e) warning("Automatic update was not started: ", conditionMessage(e), call. = FALSE))
   overview_dirty <- reactiveVal(FALSE)
   store$overview_dirty <- overview_dirty
   store$inventory_task<-"all"
@@ -1401,9 +1408,18 @@ observeEvent(input$task_missing_locations, dash_view("missing"))
   observeEvent(input$dash_find_go, go_find(input$dash_find %||% ""), ignoreInit = TRUE)
   observeEvent(input$dash_find_enter, go_find(input$dash_find_enter %||% ""), ignoreInit = TRUE)
   pending_tank_search <- reactiveVal(NULL)
+  pending_tank_vsearch <- reactiveVal(NULL)
   observeEvent(input$go_tank, {
     g <- input$go_tank; pending_tank_search(list(page = paste0("ln2_", g$tank), q = as.character(g$q %||% ""))); go_to_page(paste0("ln2_", g$tank))
   }, ignoreInit = TRUE)
+  observeEvent(store$layout_focus, {   # Phase 3: "View in Layout" from an inventory list or drawer
+    f <- store$layout_focus; req(!is.null(f), nzchar(as.character(f$tank %||% "")))
+    pg <- paste0("ln2_", sub("^.*-", "", f$tank)); pending_tank_vsearch(list(page = pg, q = as.character(f$name %||% ""))); go_to_page(pg)
+  }, ignoreInit = TRUE)
+  observe({   # highlight the vials in the box map once the tank page has been drawn
+    t <- pending_tank_vsearch(); req(t, identical(active_page(), t$page), !is.null(input[[paste0(t$page, "-vsearch")]]))
+    session$onFlushed(function() updateTextInput(session, paste0(t$page, "-vsearch"), value = t$q), once = TRUE); pending_tank_vsearch(NULL)
+  })
   observe({
     t <- pending_tank_search(); req(t, identical(active_page(), t$page), !is.null(input[[paste0(t$page, "-search")]]))
     session$onFlushed(function() updateTextInput(session, paste0(t$page, "-search"), value = t$q), once = TRUE); pending_tank_search(NULL)
@@ -1496,7 +1512,8 @@ observeEvent(input$task_missing_locations, dash_view("missing"))
       return(asset_module_ui(
         paste0("asset_", key),
         asset_definitions[[key]],
-        has_permission(store, "Manage Inventory")
+        has_permission(store, "Manage Inventory"),
+        can_add = inventory_can_add(store)
       ))
     }
 
@@ -1510,6 +1527,7 @@ observeEvent(input$task_missing_locations, dash_view("missing"))
 }
 
 tryCatch(gulab_apply_list_overrides(), error = function(e) NULL)
+later::later(function() tryCatch(gulab_boot_confirm(APP_ROOT), error = function(e) NULL), 60)   # the program survived its first minute: an automatic update is confirmed
 shinyApp(ui, server)
 # GuLab UI toolkit 1.8.1 installed
 # GuLab task views 1.9.0 installed

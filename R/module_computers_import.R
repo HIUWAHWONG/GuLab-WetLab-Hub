@@ -1,6 +1,6 @@
 # GuLab Computers paste/TXT batch import 1.1.2
 GULAB_PC_BULK_VERSION <- '1.1.2'
-pc_bulk_columns <- c('Item Name','Form Factor','Class','Application Date','Configuration Summary','Asset Tag','Assigned User','Location','PC Status','Manufacturer','Model','Serial Number','Host Name','Operating System','Purchase Date','Warranty End Date','Stock Quantity','Unit','Notes')
+pc_bulk_columns <- c('Item Name','Form Factor','Class','Application Date','Configuration Summary','Asset Tag','Assigned User','Location','Connected Instrument','Static IP / MAC','Software Licenses','PC Status','Manufacturer','Model','Serial Number','Host Name','Operating System','Purchase Date','Warranty End Date','Stock Quantity','Unit','Notes')
 pc_bulk_text <- function(x){if(is.null(x)||!length(x)||is.na(x[1]))''else trimws(as.character(x[1]))}
 pc_bulk_key <- function(x){x<-tolower(trimws(as.character(x)));x[is.na(x)]<-'';x[x%in%c('n/a','na','none','unknown','not available','not specified','0','to be filled by o.e.m.')]<-'';x}
 pc_bulk_field <- function(x){
@@ -223,6 +223,7 @@ pc_bulk_plan <- function(raw,existing,store,defaults=list(),allow_similar=FALSE)
 pc_bulk_commit <- function(store,plan,selected,base_signature,source='pasted text',copy_file=file.copy){
   if(!has_permission(store,'Manage Inventory'))stop('Manage Inventory permission is required.')
   selected<-sort(unique(suppressWarnings(as.integer(selected))))
+  if(any(plan$outcome[selected]=='Ready',na.rm=TRUE))inventory_require_add(store)  # new computers are admin-only; reviewed updates stay open
   if(!length(selected)||anyNA(selected)||any(selected<1L|selected>nrow(plan$data)))stop('Select at least one ready computer or reviewed update.')
   if(any(!selected%in%plan$ready))stop('One selected row needs review, is unchanged or repeats an asset tag. Review the selection.')
   modules<-c('INV_PC','ID_Counters');paths<-vapply(modules,function(n)module_disk_path(store,n),character(1))
