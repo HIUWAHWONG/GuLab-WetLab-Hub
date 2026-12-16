@@ -26,6 +26,7 @@ source_site("R/module_help.R")  # gulab_help
 source_site("R/module_erp_flow.R")
 source_site("R/erp_credentials.R")
 source_site("R/erp_queue.R")
+source_site("R/erp_cred_command.R")
 source_site("R/module_equipment_directory.R")
 source_site("R/alarmform.R")
 source_site("R/module_funding_projects.R")
@@ -1554,7 +1555,8 @@ observeEvent(input$task_missing_locations, dash_view("missing"))
 
 tryCatch(gulab_apply_list_overrides(), error = function(e) NULL)
 later::later(function() tryCatch(gulab_boot_confirm(APP_ROOT), error = function(e) NULL), 60)   # the program survived its first minute: an automatic update is confirmed
-tryCatch(erp_queue_host_start(), error = function(e) NULL)   # host-side worker for queued "Sync via host" jobs (R/erp_queue.R)
+tryCatch(erp_queue_host_start(), error = function(e) NULL)
+tryCatch(erp_cmd_host_start(), error = function(e) NULL)   # host timer: one-time SET_CREDENTIALS commands from the web (R/erp_cred_command.R)   # host-side worker for queued "Sync via host" jobs (R/erp_queue.R)
 shinyApp(ui, server)
 # GuLab UI toolkit 1.8.1 installed
 # GuLab task views 1.9.0 installed

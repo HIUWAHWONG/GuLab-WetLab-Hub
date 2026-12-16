@@ -24,6 +24,7 @@ GULAB_POLICY <- list(
   `purchase.delete`       = list(rule = "all", perm = c("Manage Requisitions", "Manage Users"), note = "delete a requisition (Super Admin)"),
   `erp.sync`              = list(rule = "perm", perm = "Manage Requisitions", note = "Sync with ERP from the host session"),
   `erp.remote_trigger`    = list(rule = "admin_role", perm = character(), note = "queue a Sync with ERP from a remote browser (Super_Admin / Inventory_Manager only)"),
+  `erp.credentials`       = list(rule = "super_role", perm = character(), note = "set the ERP credentials on the host from the web (Super_Admin only)"),
   `funding.view`          = list(rule = "perm", perm = "View Funding Projects", note = "see funding projects"),
   `funding.manage`        = list(rule = "perm", perm = "Manage Funding Projects", note = "edit funding projects"),
   `reports.view`          = list(rule = "perm", perm = "View Reports", note = "see reports"),
@@ -52,6 +53,7 @@ policy_allows_profile <- function(profile, action) {
     perm = policy_profile_has(profile, r$perm[1]),
     all = all(vapply(r$perm, function(p) policy_profile_has(profile, p), logical(1))),
     admin_role = policy_is_admin_role(profile),
+    super_role = policy_role_key(profile$role) == "super_admin",
     admin_or_perm = policy_is_admin_role(profile) || policy_profile_has(profile, r$perm[1]),
     add_items = {
       if (!isTRUE(profile$permissions[["Manage Inventory"]])) FALSE

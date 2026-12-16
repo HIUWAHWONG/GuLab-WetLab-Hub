@@ -2023,7 +2023,46 @@ requisition_erp_sync_server <- function(input,output,session,store,df_all) {
     id<-q_job();if(is.null(id))return(NULL);j<-shiny::invalidateLater(2000,session);j<-erp_queue_job(id);if(is.null(j))return(NULL)
     steps<-c(PENDING="Queued",RUNNING="Host reading ERP",DONE="Finished",ERROR="Failed");cur<-match(j$status,names(steps));cur<-if(j$status=="ERROR")2L else cur
     shiny::div(class=paste("erp-queue",if(j$status=="ERROR")"is-error"),shiny::div(class="erp-queue-steps",lapply(seq_along(steps[1:3]),function(i)shiny::span(class=paste("erp-queue-step",if(i<cur)"is-done",if(i==cur)"is-now"),steps[[i]]))),
-      shiny::div(class="erp-queue-note",erp_queue_label(j),if(j$status=="RUNNING")paste0(" (",round(100*as.numeric(j$progress)),"%)")))
+      shiny::div(class="erp-queue-note",erp_queue_label(j),if(j$status=="RUNNING")paste0(" (",round(100*as.numeric(j$progress)),"%)"),
+        if(j$status=="ERROR"&&grepl("No ERP credentials",j$error,fixed=TRUE)&&policy_allows(store,"erp.credentials"))shiny::tagList(" ",shiny::actionLink(ns("erp_cred_open_link"),"Set credentials now \u2192"))))
+  })
+  # v1.5.2 web setup of the host's ERP credentials (R/erp_cred_command.R). Super_Admin only, checked again on the server for every action.
+  cred_rev<-shiny::reactiveVal(0L);cred_cmd<-shiny::reactiveVal(NULL);cred_t0<-NULL
+  cred_local<-function(){if(identical(Sys.getenv("GULAB_ERP_CRED_FORCE_QUEUE"),"1"))return(FALSE);a<-session$request$REMOTE_ADDR;is.character(a)&&length(a)==1L&&a%in%c("127.0.0.1","::1")&&is.null(session$request$HTTP_X_FORWARDED_FOR)}
+  output$erp_cred_btn<-shiny::renderUI({
+    if(!policy_allows(store,"erp.credentials"))return(NULL);cred_rev();st<-erp_cred_status()
+    shiny::actionButton(ns("erp_cred_open"),shiny::tagList("\U0001F510 Credentials ",shiny::span(class=paste("erp-cred-dot",if(st$set)"is-set"else"is-missing"),title=if(st$set)"Credentials set"else"Set credentials",style=paste0("display:inline-block;width:8px;height:8px;border-radius:50%;margin-left:4px;background:",if(st$set)"#1a9f5b"else"#e6a100"))),class="btn-light",title=if(st$set)"Credentials set"else"Set credentials",style="margin-right:6px")
+  })
+  cred_dialog<-function(note=NULL,busy_now=FALSE){
+    st<-erp_cred_status()
+    shiny::showModal(shiny::modalDialog(title="ERP credentials",size="s",easyClose=FALSE,
+      shiny::tags$style(shiny::HTML("#shiny-modal .modal-dialog{max-width:380px;margin-left:auto;margin-right:auto}.erp-cred-box .form-group{margin-bottom:12px}.erp-cred-st{font-size:12.5px;color:#667085;margin-bottom:12px}.erp-cred-err{font-size:12.5px;color:#b42318;margin-bottom:10px}")),
+      shiny::div(class="erp-cred-box",
+        shiny::div(class="erp-cred-st",if(st$set)paste0("Credentials set",if(nzchar(st$updated))paste0(" \u00b7 updated ",st$updated)else""," (",st$where,")")else"No credentials are stored on the host yet."),
+        if(!is.null(note))shiny::div(class="erp-cred-err",note),
+        shiny::textInput(ns("erp_cred_user"),"ERP Username",value="",width="100%"),
+        shiny::passwordInput(ns("erp_cred_pass"),"ERP Password",value="",width="100%"),
+        shiny::tags$small(style="color:#98a2b3","The password is encrypted on the host. It is never shown again.")),
+      footer=shiny::tagList(shiny::actionButton(ns("erp_cred_cancel"),"Cancel",class="btn-light"),if(busy_now)shiny::actionButton(ns("erp_cred_save"),"Sending to host...",class="btn-primary",disabled="disabled")else shiny::actionButton(ns("erp_cred_save"),"Save to Host Vault",class="btn-primary"))))
+  }
+  shiny::observeEvent(list(input$erp_cred_open,input$erp_cred_open_link),{if(!(isTRUE(input$erp_cred_open>0)||isTRUE(input$erp_cred_open_link>0)))return();if(policy_allows(store,"erp.credentials"))cred_dialog()else shiny::showNotification("Only Super_Admin can set the ERP credentials.",type="error")},ignoreInit=TRUE)
+  shiny::observeEvent(input$erp_cred_cancel,{cred_cmd(NULL);show()})
+  shiny::observeEvent(input$erp_cred_save,{
+    tryCatch({
+      policy_require(store,"erp.credentials","Only Super_Admin can set the ERP credentials.")
+      u<-trimws(input$erp_cred_user%||%"");p<-input$erp_cred_pass%||%""
+      if(!nzchar(u)||!nzchar(p))stop("Enter both the ERP username and the password.",call.=FALSE)
+      if(cred_local()){erp_cred_save(u,p);shiny::updateTextInput(session,"erp_cred_pass",value="");p<-NULL;cred_rev(cred_rev()+1L);show();shiny::showNotification("Saved to host vault",type="message",duration=6)}
+      else{id<-erp_cmd_submit(store,requisition_actor(store),u,p);p<-NULL;shiny::updateTextInput(session,"erp_cred_pass",value="");cred_t0<<-Sys.time();cred_cmd(id);cred_dialog(busy_now=TRUE)}
+    },error=function(e)cred_dialog(note=conditionMessage(e)))
+  })
+  shiny::observe({
+    id<-cred_cmd();if(is.null(id))return();shiny::invalidateLater(1000,session)
+    s<-erp_cmd_status(id)
+    if(!is.null(s)){erp_cmd_ack(id);cred_cmd(NULL)
+      if(identical(s$status,"DONE")){cred_rev(cred_rev()+1L);show();shiny::showNotification("Saved to host vault",type="message",duration=6)}
+      else cred_dialog(note=paste0("The host could not save: ",s$message))
+    }else if(as.numeric(difftime(Sys.time(),cred_t0,units="secs"))>30){erp_cmd_cancel(id);cred_cmd(NULL);cred_dialog(note="The host did not answer within 30 s. Is GuLab running on the host PC? Nothing was saved.")}
   })
   auto_go<-shiny::reactiveVal(NULL)
   shiny::observeEvent(auto_go(),do_read(),ignoreNULL=TRUE)
@@ -2166,7 +2205,7 @@ requisition_erp_sync_server <- function(input,output,session,store,df_all) {
     button<-shiny::actionButton(ns("erp_sync_save"),label,class="btn-primary");if(!n&&!u)button$attribs$disabled<-"disabled"
     amount<-function(x){l<-requisition_cost_ledger(x);sum(l$Amount[!l$Cancelled],na.rm=TRUE)}
     subtitle<-if(is.null(p))"Read ERP to compare with your records."else paste0("Funding change: ",currency_text(amount(p$data)-amount(d$base)),if(length(p$skipped))paste0(" · ",length(p$skipped)," selected order",if(length(p$skipped)>1L)"s"else""," not imported: ",paste(utils::head(unlist(p$skipped,use.names=FALSE),2),collapse=" | "))else" · Only the highlighted changes will be saved.")
-    shiny::div(class="erp-simple-footer",shiny::div(shiny::strong(paste(n,"new records ·",u,"existing records to update")),shiny::tags$small(title=subtitle,subtitle)),shiny::div(shiny::modalButton("Close"),button))
+    shiny::div(class="erp-simple-footer",shiny::div(shiny::strong(paste(n,"new records ·",u,"existing records to update")),shiny::tags$small(title=subtitle,subtitle)),shiny::div(shiny::uiOutput(ns("erp_cred_btn"),inline=TRUE),shiny::modalButton("Close"),button))
   })
   shiny::observeEvent(input$erp_sync_save,{
     if(busy)return();busy<<-TRUE;on.exit(busy<<-FALSE,add=TRUE)
