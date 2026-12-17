@@ -222,6 +222,58 @@ requisition_stock_after_change <- function(store, record_ids, old_status = "", n
   invisible(out)
 }
 
+# ---- v1.6.6 batch stock-in table (Link & add to inventory) ---------------------------------------------
+# Smart category for a NEW item: Oligo/Primer, Antibody, Cell/PDX, Plasmid, Kit, Consumables, Reagents keywords.
+stock_batch_category <- function(defs, txt) {
+  txt <- tolower(txt)
+  rules <- c(INV_Primers = "oligo|primer", INV_Antibodies = "antibod", INV_PDX_Models = "\\bpdx\\b", INV_Cell_Lines = "cell line|\\bcells?\\b|hek|hela",
+             INV_Plasmids = "plasmid", INV_Kits = "\\bkit", INV_Consumables = "consumable|\\btips?\\b|tube|plate|glove|pipet",
+             INV_Reagents = "reagent|buffer|medi(a|um)|serum|chemical|dmem|rpmi|fbs")
+  sheets <- vapply(defs, `[[`, "", "sheet")
+  for (sh in names(rules)) if (sh %in% sheets && grepl(rules[[sh]], txt)) return(sh)
+  d <- stock_guess_category(defs, txt); sheets[match(d, names(defs))]
+}
+# Existing inventory item matching an order: Catalog # first, then exact (case-insensitive) name. Returns list(sheet, id) or NULL.
+stock_batch_match <- function(invs, row) {
+  cat_no <- tolower(trimws(c(requisition_value(row, "Supplier Item #"), requisition_value(row, "Manufacturer Item #"))))
+  cat_no <- cat_no[nzchar(cat_no)]; nm <- tolower(trimws(requisition_value(row, "Item Description")))
+  for (pass in c("cat", "name")) for (sh in names(invs)) {
+    inv <- invs[[sh]]; if (is.null(inv) || !"Item ID" %in% names(inv)) next
+    col <- if (pass == "cat") find_col(inv, c("^Catalog Number$", "^Catalog #$", "^Catalog No")) else find_col(inv, c("^Item Name$", "^Name$"))
+    if (is.null(col)) next
+    v <- tolower(trimws(as.character(inv[[col]]))); v[is.na(v)] <- ""
+    hit <- if (pass == "cat") (if (length(cat_no)) which(nzchar(v) & v %in% cat_no) else integer()) else (if (nzchar(nm)) which(v == nm) else integer())
+    if (length(hit)) return(list(sheet = sh, id = as.character(inv[["Item ID"]][hit[1]])))
+  }
+  NULL
+}
+# Mark one received order as "not for inventory".
+requisition_stock_skip <- function(store, record_id, actor = "") {
+  df <- ensure_requisition_columns(get_sheet(store, "Requisitions")); idx <- which(as.character(df[["Record ID"]]) == record_id)
+  if (length(idx) != 1L) stop("Requisition ", record_id, " was not found.")
+  r <- df[idx, , drop = FALSE]; r[["Stocked Flag"]] <- "SKIP"
+  r <- requisition_add_history(r, actor, "Marked as not for inventory"); df[idx, names(r)] <- r
+  funding_save_requisitions(store, df, check_projects = FALSE)
+  safe_append_audit_log(store, "Stock Skip", "Requisitions", record_id, details = "Marked as not for inventory")
+  invisible(TRUE)
+}
+# Applies batch plan rows (data.frame: id, action = link|new|skip, sheet, item, qty). Each row is idempotent (ledger-based) and saved atomically
+# by requisition_stock_in; a failing row never blocks the others. Returns data.frame(id, ok, message).
+requisition_stock_apply_batch <- function(store, plan, actor = "") {
+  out <- lapply(seq_len(nrow(plan)), function(i) {
+    p <- plan[i, ]
+    tryCatch({
+      if (p$action == "skip") { requisition_stock_skip(store, p$id, actor); data.frame(id = p$id, ok = TRUE, message = "Not for inventory", stringsAsFactors = FALSE) }
+      else {
+        res <- requisition_stock_in(store, p$id, p$sheet, if (p$action == "link") p$item else "", if (p$action == "link") "existing" else "new",
+                                    new_name = p$name, mult = 1, qty = p$qty, actor = actor)
+        data.frame(id = p$id, ok = TRUE, message = paste0(p$action, " ", res$item_id), stringsAsFactors = FALSE)
+      }
+    }, error = function(e) data.frame(id = p$id, ok = FALSE, message = conditionMessage(e), stringsAsFactors = FALSE))
+  })
+  do.call(rbind, out)
+}
+
 requisition_stock_server <- function(input, output, session, store, selected, definitions, on_saved = function() NULL, df_all = NULL) {
   ns <- session$ns
   stock_target <- reactiveVal(NULL)
@@ -269,10 +321,78 @@ requisition_stock_server <- function(input, output, session, store, selected, de
                        actionButton(ns("stock_confirm"), "Add to inventory", class = "btn-primary"))))
   }
   observeEvent(input$stock_open, { row <- selected(); req(!is.null(row)); open_modal(row) })
+  batch_ids <- reactiveVal(character())
+  batch_n <- function() { ids <- batch_ids(); if (!length(ids)) 0L else sum(vapply(seq_along(ids), function(i) isTRUE(input[[paste0("bs_chk_", i)]]), logical(1))) }
   observeEvent(input$stock_banner_open, {
     req(is.function(df_all)); p <- requisition_stock_pending(df_all()); req(nrow(p) > 0)
-    p <- p[order(!vapply(seq_len(nrow(p)), function(i) requisition_stock_linked(p[i, , drop = FALSE]), logical(1))), , drop = FALSE]
-    open_modal(p[1, , drop = FALSE])
+    if (!can_stock()) return(showNotification("Adding to inventory needs both Manage Requisitions and Manage Inventory permission.", type = "error"))
+    d <- defs(); if (!length(d)) return(showNotification("No stockable inventory category is enabled.", type = "error"))
+    sheets <- vapply(d, `[[`, "", "sheet"); titles <- stats::setNames(vapply(d, `[[`, "", "title"), sheets)
+    invs <- stats::setNames(lapply(sheets, function(sh) tryCatch(get_sheet(store, sh), error = function(e) NULL)), sheets)
+    can_new <- inventory_can_add(store)
+    rows <- list(); keep <- character()
+    for (i in seq_len(nrow(p))) {
+      row <- p[i, , drop = FALSE]; rid <- requisition_value(row, "Record ID")
+      ordered <- stock_num(requisition_value(row, "Quantity")); if (is.na(ordered)) ordered <- 0
+      left <- max(ordered - requisition_stock_summary(store, row)$stocked, 0); if (left <= 0) next
+      keep <- c(keep, rid); k <- length(keep)
+      linked <- requisition_stock_linked(row) && requisition_value(row, "Stock Table") %in% sheets
+      m <- if (linked) list(sheet = requisition_value(row, "Stock Table"), id = requisition_value(row, "Stock Item ID")) else stock_batch_match(invs, row)
+      cat_sel <- stock_batch_category(d, paste(requisition_value(row, "Item Type"), requisition_value(row, "Request Category"), requisition_value(row, "Item Description")))
+      guess <- if (!is.null(m)) m$sheet else cat_sel
+      inv <- invs[[guess]]; item_choices <- character()
+      if (!is.null(inv) && "Item ID" %in% names(inv)) {
+        nm <- find_col(inv, c("^Item Name$", "^Name$")); ids <- as.character(inv[["Item ID"]]); ok <- !is.na(ids) & nzchar(ids)
+        ids <- utils::head(ids[ok], 400L); lab <- paste0(ids, if (!is.null(nm)) paste0(" - ", inv[[nm]][match(ids, as.character(inv[["Item ID"]]))]) else "")
+        item_choices <- stats::setNames(paste0(guess, "|", ids), lab)
+      }
+      if (!is.null(m) && !(paste0(m$sheet, "|", m$id) %in% item_choices)) item_choices <- c(stats::setNames(paste0(m$sheet, "|", m$id), paste0(m$id, " (match)")), item_choices)
+      act_choices <- c("Link to existing" = "link", if (can_new) c("Create new item" = "new"), "Not for inventory" = "skip")
+      act <- if (!is.null(m)) "link" else if (can_new) "new" else "skip"
+      cell <- function(...) tags$td(...)
+      rows[[k]] <- tags$tr(
+        cell(checkboxInput(ns(paste0("bs_chk_", k)), NULL, value = TRUE, width = "24px")),
+        cell(tags$strong(requisition_value(row, "Item Description")),
+             tags$div(class = "task-note", paste(c(if (nzchar(requisition_value(row, "Supplier Item #"))) paste0("Cat# ", requisition_value(row, "Supplier Item #")),
+                                                    requisition_value(row, "Supplier / Vendor"),
+                                                    if (nzchar(requisition_value(row, "Purchase Order(s)"))) paste0("PO ", requisition_value(row, "Purchase Order(s)"))), collapse = " | "))),
+        cell(selectInput(ns(paste0("bs_act_", k)), NULL, choices = act_choices, selected = act, width = "150px"),
+             selectInput(ns(paste0("bs_item_", k)), NULL, choices = c("Choose an item" = "", item_choices), selected = if (!is.null(m)) paste0(m$sheet, "|", m$id) else "", width = "150px")),
+        cell(selectInput(ns(paste0("bs_cat_", k)), NULL, choices = stats::setNames(sheets, titles), selected = cat_sel, width = "140px")),
+        cell(numericInput(ns(paste0("bs_qty_", k)), NULL, value = left, min = 0, step = 1, width = "80px")))
+    }
+    if (!length(keep)) return(showNotification("Everything received is already in inventory.", type = "message"))
+    batch_ids(keep)
+    showModal(modalDialog(title = "Link & add received orders to inventory", size = "l", easyClose = FALSE,
+      p(class = "task-note", "Everything is pre-selected. Review the action per row, then apply once."),
+      div(actionLink(ns("bs_all"), "Select all"), " / ", actionLink(ns("bs_none"), "Select none")),
+      div(style = "max-height:55vh;overflow:auto", tags$table(class = "table table-sm req-batch-stock",
+        tags$thead(tags$tr(tags$th(""), tags$th("Order"), tags$th("Action / item"), tags$th("Category (new)"), tags$th("Qty"))),
+        tags$tbody(rows))),
+      footer = tagList(modalButton("Cancel"), uiOutput(ns("bs_apply_ui"), inline = TRUE))))
+  })
+  output$bs_apply_ui <- renderUI(actionButton(ns("bs_apply"), paste0("Apply Selected (", batch_n(), " items)"), class = "btn-primary"))
+  observeEvent(input$bs_all, for (i in seq_along(batch_ids())) updateCheckboxInput(session, paste0("bs_chk_", i), value = TRUE))
+  observeEvent(input$bs_none, for (i in seq_along(batch_ids())) updateCheckboxInput(session, paste0("bs_chk_", i), value = FALSE))
+  observeEvent(input$bs_apply, {
+    if (!can_stock()) return()
+    ids <- batch_ids(); sel <- which(vapply(seq_along(ids), function(i) isTRUE(input[[paste0("bs_chk_", i)]]), logical(1))); req(length(sel) > 0)
+    tryCatch({
+      df <- ensure_requisition_columns(get_sheet(store, "Requisitions"))
+      plan <- do.call(rbind, lapply(sel, function(i) {
+        act <- input[[paste0("bs_act_", i)]] %||% "skip"; it <- input[[paste0("bs_item_", i)]] %||% ""
+        r <- df[which(as.character(df[["Record ID"]]) == ids[i]), , drop = FALSE]
+        sheet <- if (act == "link") sub("\\|.*$", "", it) else input[[paste0("bs_cat_", i)]]
+        data.frame(id = ids[i], action = act, sheet = sheet %||% "", item = if (act == "link") sub("^[^|]*\\|", "", it) else "",
+                   name = requisition_value(r, "Item Description"), qty = suppressWarnings(as.numeric(input[[paste0("bs_qty_", i)]])), stringsAsFactors = FALSE)
+      }))
+      bad <- plan$action != "skip" & (is.na(plan$qty) | plan$qty <= 0 | (plan$action == "link" & !nzchar(plan$item)))
+      if (any(bad)) stop("Check quantity and item for: ", paste(plan$id[bad], collapse = ", "))
+      res <- requisition_stock_apply_batch(store, plan, stock_user(store))
+      removeModal(); on_saved()
+      showNotification(paste0(sum(res$ok), " of ", nrow(res), " orders applied.", if (any(!res$ok)) paste0(" Failed: ", paste(res$id[!res$ok], res$message[!res$ok], collapse = "; "))),
+                       type = if (all(res$ok)) "message" else "warning", duration = 12)
+    }, error = function(e) showNotification(conditionMessage(e), type = "error", duration = 8))
   })
   observeEvent(list(input$stock_category, input$stock_mode), {
     d <- defs(); k <- input$stock_category; req(!is.null(k), k %in% names(d))

@@ -21,7 +21,9 @@ requisition_channel_help <- c(
   "Special Request" = "For an item or service that cannot be found in COH Item Master or the available hosted / web catalogs. The buyer will complete the supplier, item or quote details needed for the non-catalog request.")
 requisition_types <- c("Standard", "Amount Only", "Bill Only")
 requisition_completed <- c("Received","PO(s) Completed")
-requisition_tracking_columns <- c("Linked Orders","Lead Time Days","Lead Time Basis","ERP Buyer","ERP Ship To","ERP Item Category","ERP Requisition Date","ERP Requisition Name","ERP Requester","ERP Budget Status","ERP Requisition Total","Total Price", "Import Key", "Import Source", "Imported At", "ERP Business Unit", "Created By", "History Revisions", "Request Category", "Supplier", "Physical State", "Approval Date",
+requisition_operator_manual <- "Zhilian Jia"   # v1.6.6: web / manual form saves
+requisition_operator_erp <- "Xiaohua Huang"    # v1.6.6: Sync with ERP creates and updates
+requisition_tracking_columns <- c("Request Operator","Linked Orders","Lead Time Days","Lead Time Basis","ERP Buyer","ERP Ship To","ERP Item Category","ERP Requisition Date","ERP Requisition Name","ERP Requester","ERP Budget Status","ERP Requisition Total","Total Price", "Import Key", "Import Source", "Imported At", "ERP Business Unit", "Created By", "History Revisions", "Request Category", "Supplier", "Physical State", "Approval Date",
   "Status Updated At", "Status Note", "Status History", "Item Type", "Purchase Channel",
   "Item Master ID", "Package / Specification", "Needed By", "Deliver To", "Delivery Location",
   "Ship To", "Quote / Document Link", "Rush Requested", "Rush Reason", "ERP Requisition ID",
@@ -783,6 +785,7 @@ requisitions_module_server <- function(id, store) {
         row[["Record ID"]] <- next_stable_id(store, "Requisitions")
         row[["Request Date"]] <- if(nzchar(fields[["Request Date"]])) fields[["Request Date"]] else as.character(Sys.Date()); row[["Created By"]] <- actor
         row[["Status"]] <- "Requested"
+        row[["Request Operator"]] <- requisition_operator_manual
         row <- requisition_snapshot_fill(row)  # read-only "Original Request" snapshot, written once
         row[[".row_id"]] <- if (nrow(df)) max(df$.row_id, na.rm = TRUE) + 1L else 1L
         budget_warning <- funding_validate_request_change(store, row)
@@ -816,6 +819,7 @@ requisitions_module_server <- function(id, store) {
         budget_warning <- funding_validate_request_change(store, row, old)
         row <- funding_note_reassignment(row, old, requisition_actor(store))
         row <- requisition_add_history(row, requisition_actor(store), if (identical(requisition_value(old, "Status"), "Needs Info")) paste0("Requester answered the Needs Info question and resubmitted. Question: ", requisition_value(old, "Status Note")) else "End user / tracker creator updated the request")
+        row[["Request Operator"]] <- requisition_operator_manual
         df[idx, ] <- row
         funding_save_requisitions(store, df)
         safe_append_audit_log(store, "Update Own Request", "Requisitions", requisition_value(row, "Record ID"),
@@ -860,6 +864,7 @@ requisitions_module_server <- function(id, store) {
         row <- funding_note_reassignment(row, old, requisition_actor(store))
         row <- requisition_add_history(row, requisition_actor(store), paste(requisition_value(row,"Status Note"),
           if(!identical(requisition_value(row,"Expected Delivery"),requisition_value(old,"Expected Delivery"))) paste0("Expected Delivery updated to ",requisition_value(row,"Expected Delivery"),". Lead time: ",requisition_value(row,"Lead Time Days")," ",requisition_value(row,"Lead Time Basis"),"; order date: ",requisition_value(row,"Order Date"),". Reviewed date; actual receipt unchanged.") else ""))
+        row[["Request Operator"]] <- requisition_operator_manual
         df[idx, ] <- row
         funding_save_requisitions(store, df)
         changed <- names(row)[vapply(names(row), function(nm) !identical(old[[nm]], row[[nm]]), logical(1))]
@@ -1163,7 +1168,7 @@ requisition_capture_server <- function(input,output,session,store,df_all,duplica
       changed<-names(row)[!vapply(names(row),function(n)identical(old[[n]],row[[n]]),logical(1))]
       if(!length(changed))stop("No changed fields were selected.")
       details<-paste0("Confirmed ERP import update (",requisition_text(pending$parsed$source_kind,"text / screenshot"),"). ",paste(vapply(changed,function(n)paste0(n,": ",requisition_value(old,n)," -> ",requisition_value(row,n)),character(1)),collapse="; "))
-      row<-requisition_add_history(row,requisition_actor(store),details);df[index,names(row)]<-row
+      row[["Request Operator"]]<-requisition_operator_manual;row<-requisition_add_history(row,requisition_actor(store),details);df[index,names(row)]<-row
       funding_save_requisitions(store,df)
       safe_append_audit_log(store,"Update Requisition from Reviewed Import","Requisitions",pending$id,details=details)
       pending_update(NULL);draft(NULL);shiny::removeModal();saved_notice("Existing requisition updated. Funding usage refreshed.")
@@ -1220,7 +1225,7 @@ requisition_capture_server <- function(input,output,session,store,df_all,duplica
       details<-paste0("Reviewed ERP capture. Source amount=",reviewed$source_amount," USD; basis=",reviewed$price_basis,"; line total=",reviewed$total,
         ". ",reviewed$estimate_note,if(reviewed$order_fallback)". Order date used Request date fallback."else "",if(length(duplicates$related))paste0(". User confirmed a distinct purchase/line despite possible matches: ",paste(duplicates$related,collapse=", "))else "")
       row<-requisition_add_history(row,requisition_actor(store),details)
-      funding_save_requisitions(store,dplyr::bind_rows(df,row));safe_append_audit_log(store,"Import Reviewed ERP Item","Requisitions",requisition_value(row,"Record ID"),details=details)
+      row[["Request Operator"]]<-requisition_operator_manual;funding_save_requisitions(store,dplyr::bind_rows(df,row));safe_append_audit_log(store,"Import Reviewed ERP Item","Requisitions",requisition_value(row,"Record ID"),details=details)
       draft(NULL);shiny::removeModal();saved_notice("Requisition added from ERP.");if(length(warning))shiny::showNotification(warning,type="warning",duration=10)
     },error=function(e)shiny::showNotification(conditionMessage(e),type="error",duration=10))
   })

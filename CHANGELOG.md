@@ -1,5 +1,11 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.6.6 (2026-12-17)
+Batch stock-in table, Request Operator, wrapping Requisitions toolbar.
+- `Link & add to inventory` now opens one scrollable table of all unstocked Received orders: checkbox (all selected), order info, action (Link to existing / Create new item / Not for inventory; auto-matched by Catalog # then exact name), category for new items (keyword guess), quantity. `Apply Selected (N items)` applies every ticked row; each row is idempotent (ledger-based) and saved atomically with the existing per-save backup, a failing row does not block the others (R/module_stock_link.R, `requisition_stock_apply_batch`).
+- New `Request Operator` column (added to old workbooks automatically, available in `Columns`): `Sync with ERP` new/updated rows = Xiaohua Huang (an existing value on a matched request is kept; empty Requester/Operator are inherited from the matched request); web `+ New request`, `Order again`, edits and reviewed imports = Zhilian Jia.
+- CSS: Requisitions top bars wrap with flex gap on half-width windows.
+
 ## v1.6.5 (2026-12-17)
 Supplier ID is now a Requisitions column, and orders that already have a PO Number but no supplier are finally read.
 - Cause of the missed orders: `gulab_erp_flow_select` (scope "active") dropped any ERP order whose local row already had a PO Number unless the status was active, and `gulab_erp_supplier_candidates` only looked at the ERP record's own PO (never the local PO Number) and treated Supplier ID + Supplier Name as "complete" without checking Supplier / Vendor. Now any local row with a PO Number and an empty Supplier ID or Supplier / Vendor is selected and queued regardless of status or PO change (still capped at 15 per run).
