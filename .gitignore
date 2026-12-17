@@ -26,3 +26,5 @@ erp_sync_result_*.rds
 .gulab_erp_cmd.key
 .gulab_erp_cmd.pub
 tools/caddy/
+erp_browser_profile/
+erp_browser_profile.lock/

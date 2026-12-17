@@ -134,3 +134,38 @@ if (!exists(".gulab_erp_cred_keyring", inherits = FALSE) && exists("gulab_erp_cr
     if (!is.null(x)) x else erp_cred_load()
   }
 }
+
+# v1.6.1 compliance guardrails. (1) Rate limit: an automatic ERP sign-in is attempted at most once per ERP account every 5 minutes, so a
+# double click or a retry can never create bursts of login events in the institution's SSO log. (2) The sync never loops over several
+# accounts: it only ever uses the single credential stored on the host. (3) A still-valid browser session is read first (persistent host
+# browser profile in gulab_erp_sync_open); the sign-in form is only filled when ERP actually shows a sign-in page.
+ERP_AUTOLOGIN_COOLDOWN_SEC <- 300
+erp_autologin_file <- function() file.path(DATA_ROOT, "system", "erp_autologin_last.json")
+erp_autologin_key <- function(user) tolower(trimws(as.character(user)))
+erp_autologin_wait <- function(user, now = Sys.time()) {
+  f <- erp_autologin_file(); if (!file.exists(f)) return(0)
+  x <- tryCatch(jsonlite::fromJSON(f, simplifyVector = FALSE), error = function(e) list())
+  t <- x[[erp_autologin_key(user)]]; if (is.null(t)) return(0)
+  t0 <- tryCatch(as.POSIXct(t, format = "%Y-%m-%dT%H:%M:%S%z"), error = function(e) NA)
+  if (is.na(t0)) return(0)
+  max(0, ERP_AUTOLOGIN_COOLDOWN_SEC - as.numeric(difftime(now, t0, units = "secs")))
+}
+erp_autologin_stamp <- function(user) {
+  f <- erp_autologin_file(); dir.create(dirname(f), recursive = TRUE, showWarnings = FALSE)
+  x <- tryCatch(jsonlite::fromJSON(f, simplifyVector = FALSE), error = function(e) list()); if (!is.list(x)) x <- list()
+  x[[erp_autologin_key(user)]] <- erp_q_now()
+  jsonlite::write_json(x, f, auto_unbox = TRUE)
+}
+if (!exists(".gulab_erp_autologin_try_orig", inherits = FALSE) && exists("gulab_erp_autologin_try", mode = "function")) {
+  .gulab_erp_autologin_try_orig <- gulab_erp_autologin_try
+  gulab_erp_autologin_try <- function(browser) {
+    cred <- tryCatch(gulab_erp_cred(), error = function(e) NULL); if (is.null(cred)) return(FALSE)
+    user <- cred$user; cred <- NULL
+    if (erp_autologin_wait(user) > 0) return(FALSE)   # cooling down: do not sign in again; the user can sign in by hand in the open window
+    ok <- .gulab_erp_autologin_try_orig(browser)
+    if (!identical(attr(browser$owner, "gulab_erp_autologin_stamped"), TRUE)) {
+      tries <- attr(browser$owner, "gulab_erp_autologin_tries"); if (!is.null(tries) && tries > 0L) { try(erp_autologin_stamp(user), silent = TRUE); attr(browser$owner, "gulab_erp_autologin_stamped") <- TRUE }
+    }
+    ok
+  }
+}
