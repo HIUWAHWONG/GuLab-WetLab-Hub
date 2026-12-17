@@ -1,5 +1,11 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.6.9 (2026-12-17)
+Unified minimalist design tokens (CSS only).
+- `www/gulab-core.css` defines `--bg-sidebar #F9F9F8`, `--bg-canvas #FFFFFF`, `--bg-subtle #F3F4F6`, `--border-hairline #E5E7EB`, `--text-primary #111827`, `--text-muted #6B7280`, `--btn-primary #111827`; older `--gc-*` / `--gl-*` variables now alias them.
+- Sidebar (warm gray), top bar, table rows/headers, filter capsules, progress tracks and all modals use the tokens with 1px hairlines instead of shadows; primary buttons are black; tabular-nums everywhere.
+- `www/ln2.css` no longer exists (it was merged into `gulab-core.css` in v1.5.0), so there was nothing to de-duplicate there.
+
 ## v1.6.8 (2026-12-17)
 Requisition Category, equipment stock-in, wrapping toolbar.
 - New `Category` column on Requisitions (Reagents, Consumables, Antibodies, Primers & Oligos, Cell Lines & PDXs, Equipment, Non-inventory / Service) with a dropdown in `+ New request` and Request details. Old workbooks gain the column automatically.
