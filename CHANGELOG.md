@@ -1,5 +1,12 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.6.1 (2026-12-17)
+ERP sync compliance guardrails (avoid SSO anomaly alerts). No multi-account "All accounts (Sequential sync)" feature exists in this codebase; the sync uses the single credential stored on the host, and a test now guards against a sequential multi-account option ever being added.
+- 5-minute sign-in cooldown (`R/erp_queue.R`): an automatic ERP sign-in is attempted at most once per account per 5 minutes (state in `system/erp_autologin_last.json`); during the cooldown the sync waits for a manual sign-in instead of re-submitting the form.
+- Session reuse: the host ERP browser now keeps a persistent profile (`erp_browser_profile/`, gitignored, falls back to a temporary profile if in use), and the sign-in form is only filled when ERP actually shows a sign-in page, so a still-valid session is read directly.
+- Credentials dialog: light-gray notice "Only store credentials you are authorized to use on this workstation."
+- Test: `tools/ERP_QUEUE_TEST.R`.
+
 ## v1.6.0 (2026-12-17)
 Requisitions: funding capsule with a usage fill and a compact status filter. New: supplier columns, first-dispatch / first-receipt timestamps, Reports > Supplier Lead Time.
 - Funding capsule (top right of Requisitions): the pill fills left to right with the project's usage; under 70% light blue, 70-90% light amber, over 90% light red. Text stays on top in tabular monospace digits.

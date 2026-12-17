@@ -2049,6 +2049,7 @@ requisition_erp_sync_server <- function(input,output,session,store,df_all) {
     shiny::showModal(shiny::modalDialog(title="ERP credentials",size="s",easyClose=FALSE,
       shiny::tags$style(shiny::HTML("#shiny-modal .modal-dialog{max-width:380px;margin-left:auto;margin-right:auto}.erp-cred-box .form-group{margin-bottom:12px}.erp-cred-st{font-size:12.5px;color:#667085;margin-bottom:12px}.erp-cred-err{font-size:12.5px;color:#b42318;margin-bottom:10px}")),
       shiny::div(class="erp-cred-box",
+        shiny::div(class="erp-cred-compliance",style="font-size:12px;color:#98a2b3;margin-bottom:8px","Only store credentials you are authorized to use on this workstation."),
         shiny::div(class="erp-cred-st",if(st$set)paste0("Credentials set",if(nzchar(st$updated))paste0(" \u00b7 updated ",st$updated)else""," (",st$where,")")else"No credentials are stored on the host yet."),
         if(!is.null(note))shiny::div(class="erp-cred-err",note),
         shiny::textInput(ns("erp_cred_user"),"ERP Username",value="",width="100%"),

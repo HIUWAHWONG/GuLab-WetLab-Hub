@@ -61,4 +61,12 @@ check("credential files are owner-only", { if (.Platform$OS.type == "windows") T
 check(".gitignore keeps the credential files and queue out of git", { g <- readLines(file.path(owd, ".gitignore"), warn = FALSE); all(c(".gulab_erp_cred.enc", ".gulab_erp_cred.key", "erp_sync_queue.json") %in% g) })
 sys.source(file.path(owd, "R", "erp_queue.R"), e)  # re-source: wrapper must not double wrap
 erp_cred_remove(); check("remove deletes the credentials", is.null(erp_cred_load()))
+# v1.6.1 sign-in cooldown
+check("no cooldown before any auto sign-in", erp_autologin_wait("lab.user") == 0)
+erp_autologin_stamp("Lab.User")
+check("5-minute cooldown applies to the same account (case-insensitive)", { w <- erp_autologin_wait("lab.user"); w > 290 && w <= 300 })
+check("another account is not blocked by the first", erp_autologin_wait("other") == 0)
+check("cooldown ends after 5 minutes", erp_autologin_wait("lab.user", now = Sys.time() + 301) == 0)
+check("no multi-account / sequential option exists", !any(grepl("Sequential sync|All accounts", unlist(lapply(file.path(owd, c("R/module_requisitions.R", "R/erp_queue.R")), readLines, warn = FALSE)))))
+check("credentials dialog shows the compliance notice", any(grepl("Only store credentials you are authorized to use on this workstation.", readLines(file.path(owd, "R/module_requisitions.R"), warn = FALSE), fixed = TRUE)))
 cat("\nAll", passed, "ERP queue / permission checks passed.\n")

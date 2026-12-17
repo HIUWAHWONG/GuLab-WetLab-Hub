@@ -83,8 +83,12 @@ gulab_erp_sync_open <- function ()
     path <- gulab_erp_sync_setup()
     if (!requireNamespace("processx", quietly = TRUE) || !requireNamespace("httpuv", quietly = TRUE)) 
         stop("ERP browser dependencies are missing. Enable ERP browser support first.")
-    profile <- tempfile("gulab_erp_visible_")
-    dir.create(profile)
+    # v1.6.1 session reuse: keep ONE persistent browser profile on the host so a still-valid ERP/SSO session is read directly
+    # instead of signing in again. If another reader holds it (lock), fall back to a throw-away profile.
+    persist_lock <- file.path(Sys.getenv("GULAB_APP_ROOT", getwd()), "erp_browser_profile.lock")
+    persistent <- tryCatch({ gulab_acquire_lock(persist_lock, wait = 0, stale = 3600); TRUE }, error = function(e) FALSE)
+    profile <- if (persistent) file.path(Sys.getenv("GULAB_APP_ROOT", getwd()), "erp_browser_profile") else tempfile("gulab_erp_visible_")
+    dir.create(profile, showWarnings = FALSE, recursive = TRUE)
     port <- httpuv::randomPort(host = "127.0.0.1")
     process <- processx::process$new(path, args = gulab_erp_visible_args(port, profile), stdout = NULL, stderr = NULL, cleanup = TRUE, 
         cleanup_tree = TRUE, windows_hide_window = FALSE)
@@ -93,7 +97,7 @@ gulab_erp_sync_open <- function ()
     on.exit(if (!complete) {
         try(if (!is.null(raw_owner)) raw_owner$close(), silent = TRUE)
         try(process$kill_tree(), silent = TRUE)
-        unlink(profile, recursive = TRUE)
+        if (persistent) unlink(persist_lock, recursive = TRUE) else unlink(profile, recursive = TRUE)
     }, add = TRUE)
     ready <- FALSE
     deadline <- unname(proc.time()[["elapsed"]]) + 15
@@ -124,7 +128,7 @@ gulab_erp_sync_open <- function ()
         closed <<- TRUE
         try(raw_owner$close(), silent = TRUE)
         try(process$kill_tree(), silent = TRUE)
-        unlink(profile, recursive = TRUE)
+        if (persistent) unlink(persist_lock, recursive = TRUE) else unlink(profile, recursive = TRUE)
         invisible(NULL)
     }
     targets <- owner$Target$getTargets()$targetInfos
