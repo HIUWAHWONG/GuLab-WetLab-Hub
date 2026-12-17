@@ -407,6 +407,15 @@ requisitions_module_server <- function(id, store) {
       update <- requisition_prepare_status(store,current$row,requisition_text(event$status),note,received,received_date,operator,linked)
       if(!is.null(po)&&nzchar(trimws(requisition_text(po)))) update$row[["Purchase Order(s)"]] <- trimws(requisition_text(po))
       df <- current$df;df[current$index,names(update$row)] <- update$row
+      if(identical(requisition_text(event$status),"Merged")){ # v1.6.7: target orders inherit Requester / Request Operator from the original request
+        keys<-requisition_link_split(linked);ok<-requisition_order_key(df);tgt<-which(ok%in%keys&seq_len(nrow(df))!=current$index)
+        if(length(tgt)){
+          rq<-requisition_value(update$row,"Requester");op<-requisition_value(update$row,"Request Operator")
+          for(f in c("Requester","Request Operator"))if(!f%in%names(df))df[[f]]<-""
+          if(nzchar(rq))df[["Requester"]][tgt]<-rq
+          if(nzchar(op))df[["Request Operator"]][tgt]<-op
+        }
+      }
       funding_save_requisitions(store,df)
       safe_append_audit_log(store,"Update Request Status","Requisitions",requisition_value(update$row,"Record ID"),
         field="Status",old_value=requisition_value(current$row,"Status"),new_value=requisition_value(update$row,"Status"),details="Requisitions status dropdown")

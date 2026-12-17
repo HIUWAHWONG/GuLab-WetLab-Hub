@@ -1,5 +1,10 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.6.7 (2026-12-17)
+Linked orders dropdown reformat; batch stock-in modal width.
+- `Mark handled / merge` > `Linked orders` options now start with the Item Description, e.g. `UCLA Proteomics | 30000/9300317998 · Project 2014233 · PO(s) Dispatched`. Saving the link copies the request's `Requester` and `Request Operator` onto the target order rows.
+- Batch stock-in table keeps a readable width (Order column no longer wraps per letter) at half-screen.
+
 ## v1.6.6 (2026-12-17)
 Batch stock-in table, Request Operator, wrapping Requisitions toolbar.
 - `Link & add to inventory` now opens one scrollable table of all unstocked Received orders: checkbox (all selected), order info, action (Link to existing / Create new item / Not for inventory; auto-matched by Catalog # then exact name), category for new items (keyword guess), quantity. `Apply Selected (N items)` applies every ticked row; each row is idempotent (ledger-based) and saved atomically with the existing per-save backup, a failing row does not block the others (R/module_stock_link.R, `requisition_stock_apply_batch`).
