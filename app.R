@@ -23,6 +23,7 @@ source_site("R/module_stock_link.R")
 source_site("R/requisition_phase2.R")
 source_site("R/order_service.R")
 source_site("R/comp_table.R")
+source_site("R/domain_requisitions.R")
 source_site("R/module_requisitions.R")
 source_site("R/module_help.R")  # gulab_help
 source_site("R/module_erp_flow.R")
