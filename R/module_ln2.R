@@ -143,9 +143,12 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
         div(class = "ln2-owner-toggle", pill("mine", "My boxes"), pill("all", "All boxes")),
         div(class = paste("ln2-p4-racks", if (length(racks) > 8L) "is-dense"), pills))
     })
+    ctx_nbox <- function() { r <- rack_labels(); stats::setNames(vapply(r, function(x) ln2_boxes_for(cfg(), r, x), 1L), r) }
+    spatial_owner_server(input, session, store, list(tank = function() tank, racks = rack_labels, nbox = ctx_nbox, cur_rack = function() { rf <- rack_f(); if (rf %in% c("all", "__none")) rack_labels()[1] else rf },
+      cur_box = box_f, boxes = boxnotes, after = function() { tick(tick() + 1L) }))
     output$p4_status <- renderUI({
-      req(active()); o <- out_rows()
-      div(class = "ln2-p4-status", span(class = paste("ln2-p4-stat", if (nrow(o)) "is-warn"), paste0(nrow(items_all()), " items · Out: ", nrow(o))),
+      req(active()); o <- out_rows(); rf <- rack_f(); ro <- if (rf %in% c("all", "__none")) "" else spatial_rack_owner(boxnotes(), rf, ctx_nbox()[[rf]] %||% 0L)
+      div(class = "ln2-p4-status", if (inventory_can_add(store)) tags$button(type = "button", class = "ln2-own-btn", title = "Assign rack / box owners (admin)", onclick = sprintf("Shiny.setInputValue('%s',Date.now(),{priority:'event'})", ns("own_open")), paste0("\U0001F464 Owner: ", if (nzchar(ro)) ro else "Assign")), span(class = paste("ln2-p4-stat", if (nrow(o)) "is-warn"), paste0(nrow(items_all()), " items · Out: ", nrow(o))),
         actionLink(ns("sop"), tagList(icon("circle-question"), "Quick guide"), class = "ln2-guide-pill"))
     })
     # v1.5.1: circular tank radar, 84 px, far left. Sector fill = occupancy; clicking a sector picks that rack (same input as the rack pills, so both stay in step).
@@ -430,6 +433,8 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       note <- if (nrow(nt) && nzchar(nt$Note[1])) nt$Note[1] else ""; upd <- if (nrow(nt) && nzchar(nt$Updated[1])) paste0("updated ", nt$Updated[1]) else ""
       div(class = "ln2-map-title", style = paste0("--rk-h:", rk_hue(rf)), span(class = "ln2-rack-pill", paste0("Rack ", rf, " / Box ", bf)),
         span(class = "ln2-map-sub", title = paste(c(paste0(n, " of 81 slots in use"), note, upd), collapse = " - "), paste0(n, "/81")),
+        { ow <- spatial_owner_of(box_owner(), rf, bf); lab <- paste0("Box Owner: ", if (nzchar(ow)) ow else "Unassigned")
+          if (inventory_can_add(store)) tags$button(type = "button", class = "ln2-own-tag is-admin", title = "Change this box's owner", onclick = sprintf("Shiny.setInputValue('%s',Date.now(),{priority:'event'})", ns("own_open_box")), lab) else span(class = "ln2-own-tag", lab) },
         if (nzchar(note)) span(class = "ln2-map-note", title = note, note),
         if (can_manage()) actionLink(ns("box_note"), "Note", class = "ln2-guide", title = "Box note"),
         if (can_manage()) actionLink(ns("box_move"), "Move", class = "ln2-guide", title = "Move or swap this box"))
@@ -660,7 +665,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
     })
     observeEvent(input$bn_ok, tryCatch({
       rk <- rack_f(); bx <- box_f(); nt <- trimws(input$bn_text %||% ""); up <- if (length(input$bn_date) && !is.na(input$bn_date)) as.character(input$bn_date) else ""
-      ln2_boxes_edit(function(d) { d <- d[!(d$Tank == tank & d$Rack == rk & d$Box == bx), , drop = FALSE]; rbind(d, data.frame(Tank = tank, Rack = rk, Box = bx, Note = nt, Updated = up, stringsAsFactors = FALSE)) })
+      ln2_boxes_edit(function(d) { ow <- d$Owner[d$Tank == tank & d$Rack == rk & d$Box == bx]; ow <- if (length(ow)) ow[1] else ""; d <- d[!(d$Tank == tank & d$Rack == rk & d$Box == bx), , drop = FALSE]; rbind(d, data.frame(Tank = tank, Rack = rk, Box = bx, Note = nt, Updated = up, Owner = ow, stringsAsFactors = FALSE)) })
       removeModal(); tick(tick() + 1L)
     }, error = function(e) showNotification(conditionMessage(e), type = "error")))
 
