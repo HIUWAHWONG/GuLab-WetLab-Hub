@@ -23,7 +23,7 @@ requisition_types <- c("Standard", "Amount Only", "Bill Only")
 requisition_completed <- c("Received","PO(s) Completed")
 requisition_operator_manual <- "Zhilian Jia"   # v1.6.6: web / manual form saves
 requisition_operator_erp <- "Xiaohua Huang"    # v1.6.6: Sync with ERP creates and updates
-requisition_tracking_columns <- c("Request Operator","Linked Orders","Lead Time Days","Lead Time Basis","ERP Buyer","ERP Ship To","ERP Item Category","ERP Requisition Date","ERP Requisition Name","ERP Requester","ERP Budget Status","ERP Requisition Total","Total Price", "Import Key", "Import Source", "Imported At", "ERP Business Unit", "Created By", "History Revisions", "Request Category", "Supplier", "Physical State", "Approval Date",
+requisition_tracking_columns <- c("Category","Request Operator","Linked Orders","Lead Time Days","Lead Time Basis","ERP Buyer","ERP Ship To","ERP Item Category","ERP Requisition Date","ERP Requisition Name","ERP Requester","ERP Budget Status","ERP Requisition Total","Total Price", "Import Key", "Import Source", "Imported At", "ERP Business Unit", "Created By", "History Revisions", "Request Category", "Supplier", "Physical State", "Approval Date",
   "Status Updated At", "Status Note", "Status History", "Item Type", "Purchase Channel",
   "Item Master ID", "Package / Specification", "Needed By", "Deliver To", "Delivery Location",
   "Ship To", "Quote / Document Link", "Rush Requested", "Rush Reason", "ERP Requisition ID",
@@ -68,6 +68,7 @@ requisition_request_form <- function(ns, prefix = "request", row = NULL, recipie
       requisition_person_input(id("operator"), "Order operator", val("Requisition Originator", site_cfg("default_operator","")), store,optional=TRUE),
       requisition_date_input(id("request_date"), "Request date", val("Request Date", as.character(Sys.Date()))),
       textInput(id("item"), "Item / service description (or paste a product link below)", val("Item Description")),
+      selectInput(id("item_category"), "Category", c(requisition_categories), selected = { c0 <- val("Category"); if (nzchar(c0)) c0 else if (is.null(row)) "Reagents" else requisition_guess_category(val("Item Description")) }),
       selectInput(id("category"), "Request type", category_choices, selected = category),
       conditionalPanel(sprintf("input['%s'] === 'Buyer to determine'", id("category")),
         selectInput(id("kind"), "Item type", requisition_choices(c("Goods", "Service"), kind, !is.null(row)), selected = kind)),
@@ -597,7 +598,7 @@ requisitions_module_server <- function(id, store) {
           p("Reporting project: ", requisition_project_info(row)$Project,
             if (nzchar(requisition_project_info(row)[["Project Issue"]])) paste0(" - ", requisition_project_info(row)[["Project Issue"]])),
           h3("Files"), uiOutput(ns("req_files")), req_att_drawer(ns, row, store),
-          h3("Request"), requisition_detail_fields(row, c("Item Description", "Request Category", "Item Type", "Purchase Channel", "Request Type", "Quantity", "Unit of Measure (UOM)",
+          h3("Request"), requisition_detail_fields(row, c("Item Description", "Category", "Request Category", "Item Type", "Purchase Channel", "Request Type", "Quantity", "Unit of Measure (UOM)",
             "Package / Specification", "Total Price", "Price Per UOM", "Requester", "Priority",
             "Supplier / Vendor", "Supplier ID", "Supplier Name", "Supplier", "Physical State", "Supplier Item #", "Item Link", "Quote / Document Link", "Header Comments", "Notes"), store),
           if (any(!requisition_blank(unlist(row[1L, intersect(requisition_snapshot_columns, names(row)), drop = TRUE]))))

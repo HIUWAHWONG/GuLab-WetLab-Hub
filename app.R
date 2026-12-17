@@ -150,6 +150,7 @@ tryCatch(ln2_initialize_locations(DATA_ROOT,BACKUP_ROOT),error=function(e)warnin
 tryCatch(ln2_slots_seed(),error=function(e)warning("Tank box maps were not loaded: ",conditionMessage(e),call.=FALSE))
 tryCatch(inventory_category_initialize_data(DATA_ROOT,BACKUP_ROOT,asset_definitions),error=function(e)warning("Category column was not added: ",conditionMessage(e),call.=FALSE))
 tryCatch(cell_line_initialize_data(DATA_ROOT,BACKUP_ROOT),error=function(e)warning("Cell line columns were not added: ",conditionMessage(e),call.=FALSE))
+tryCatch(requisition_category_initialize(DATA_ROOT,BACKUP_ROOT),error=function(e)warning("Requisition Category was not backfilled: ",conditionMessage(e),call.=FALSE))
 tryCatch(phase3_initialize_data(DATA_ROOT,BACKUP_ROOT),error=function(e)warning("Phase 3 columns were not added: ",conditionMessage(e),call.=FALSE))
 
 # Cross-module Quick Find used on the dashboard.

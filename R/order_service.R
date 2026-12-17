@@ -96,6 +96,43 @@ requisition_date <- function(x) {
   stop("Choose a valid date, for example 2026-10-29.")
 }
 
+# v1.6.8: purchase Category (what the item is) - distinct from "Request Category" (ERP request type).
+requisition_categories <- c("Reagents", "Consumables", "Antibodies", "Primers & Oligos", "Cell Lines & PDXs", "Equipment", "Non-inventory / Service")
+requisition_guess_category <- function(text) {
+  t <- tolower(paste(text, collapse = " "))
+  if (grepl("freezer|centrifuge", t)) "Equipment"
+  else if (grepl("antibod|hrp", t)) "Antibodies"
+  else if (grepl("primer|oligo", t)) "Primers & Oligos"
+  else if (grepl("proteomics|sequencing", t)) "Non-inventory / Service"
+  else "Reagents"
+}
+# Fills only EMPTY Category cells (idempotent); never touches a value that is already set.
+requisition_category_backfill <- function(df) {
+  if (!"Category" %in% names(df)) df[["Category"]] <- rep("", nrow(df))
+  cur <- as.character(df[["Category"]]); cur[is.na(cur)] <- ""
+  empty <- which(!nzchar(trimws(cur)))
+  if (length(empty)) {
+    desc <- if ("Item Description" %in% names(df)) as.character(df[["Item Description"]]) else rep("", nrow(df))
+    cur[empty] <- vapply(desc[empty], function(x) requisition_guess_category(if (is.na(x)) "" else x), character(1))
+    df[["Category"]] <- cur
+  }
+  df
+}
+# One-time startup migration: backs up Requisitions.xlsx to backups/ before filling empty Category cells.
+requisition_category_initialize <- function(data_root, backup_root) {
+  path <- file.path(data_root, "workflow", "Requisitions.xlsx"); if (!file.exists(path)) return(invisible(FALSE))
+  df <- strip_internal_columns(read_first_sheet(path))
+  has_col <- "Category" %in% names(df)
+  cur <- if (has_col) as.character(df[["Category"]]) else character(nrow(df)); cur[is.na(cur)] <- ""
+  if (has_col && !any(!nzchar(trimws(cur)))) return(invisible(FALSE))
+  if (!nrow(df) && has_col) return(invisible(FALSE))
+  stamp <- paste0(format(Sys.time(), "%Y%m%d_%H%M%S"), "_", sample.int(999999, 1))
+  dir.create(file.path(backup_root, "requisition_category", stamp), recursive = TRUE, showWarnings = FALSE)
+  file.copy(path, file.path(backup_root, "requisition_category", stamp, basename(path)), overwrite = TRUE)
+  write_module_file(requisition_category_backfill(df), path, "Requisitions")
+  invisible(TRUE)
+}
+
 ensure_requisition_columns <- function(df) {
   if (!is.data.frame(df)) stop("Requisitions data must be a data frame.")
   df <- requisition_archive_po(df)
@@ -109,6 +146,7 @@ ensure_requisition_columns <- function(df) {
   if (!".row_id" %in% names(df)) df$.row_id <- seq_len(nrow(df))
   df <- requisition_snapshot_backfill(df)
   df <- requisition_lifecycle_backfill(df)
+  df <- requisition_category_backfill(df)
   df
 }
 
@@ -290,7 +328,10 @@ requisition_collect_request <- function(input, prefix = "request", previous = NU
   if (nzchar(project) && !grepl("^[0-9]{7}$", project) &&
       (is.null(previous) || project != requisition_value(previous, "Project")))
     stop("Enter the 7-digit Project number, for example 2014364, or leave it blank if unknown.")
-  fields <- list("Request Category" = category,
+  item_cat <- text("item_category"); if (!nzchar(item_cat) && !is.null(previous)) item_cat <- requisition_value(previous, "Category")
+  if (nzchar(item_cat) && !item_cat %in% requisition_categories && (is.null(previous) || item_cat != requisition_value(previous, "Category"))) stop("Select a supported Category.")
+  if (!nzchar(item_cat)) item_cat <- requisition_guess_category(item_text)
+  fields <- list("Category" = item_cat, "Request Category" = category,
     "Supplier" = if (special) retained("supplier", "Supplier") else existing("Supplier"),
     "Supplier Location" = if (special) retained("supplier_location", "Supplier Location") else existing("Supplier Location"),
     "UNSPSC Category" = if (special) retained("category_name", "UNSPSC Category") else existing("UNSPSC Category"),
