@@ -20,18 +20,35 @@ erp_cred_key <- function(create = FALSE) {
   if (!create) return(NULL)
   k <- sodium::random(32L); writeBin(k, kf); try(Sys.chmod(kf, "0600"), silent = TRUE); k
 }
+# v1.6.2: the Windows Credential Manager entry (keyring service "GuLab_ERP", read by gulab_erp_cred()) and the host vault are kept in step.
+# Saving writes the vault AND mirrors to keyring when that package is installed; either one is enough, so a missing 'sodium' (hard to compile
+# off Windows) no longer blocks saving when keyring works. Only when neither can store the secret does saving fail.
+erp_cred_keyring_ok <- function() requireNamespace("keyring", quietly = TRUE)
+erp_cred_keyring_save <- function(user, pass) {
+  if (!erp_cred_keyring_ok()) return(FALSE)
+  tryCatch({
+    for (u in tryCatch(keyring::key_list("GuLab_ERP")$username, error = function(e) character())) if (!identical(u, user)) try(keyring::key_delete("GuLab_ERP", u), silent = TRUE)
+    keyring::key_set_with_value("GuLab_ERP", user, pass); TRUE
+  }, error = function(e) FALSE)
+}
 erp_cred_save <- function(user, pass) {
   if (!nzchar(user) || !nzchar(pass)) stop("User name and password are both required.")
   payload <- jsonlite::toJSON(list(user = user, pass = pass), auto_unbox = TRUE)
-  if (erp_cred_is_windows()) {
-    blob <- erp_cred_dpapi("enc", as.character(payload)); if (!nzchar(blob)) stop("Windows could not encrypt the credentials (DPAPI).")
-    writeLines(c("dpapi", blob), erp_cred_file())
-  } else {
-    if (!requireNamespace("sodium", quietly = TRUE)) stop("Package 'sodium' is needed: install.packages('sodium').")
-    n <- sodium::random(24L); ct <- sodium::data_encrypt(charToRaw(as.character(payload)), erp_cred_key(TRUE), n)
-    writeLines(c("sodium", sodium::bin2hex(n), sodium::bin2hex(ct)), erp_cred_file())
-  }
-  try(Sys.chmod(erp_cred_file(), "0600"), silent = TRUE); invisible(TRUE)
+  vault <- tryCatch({
+    if (erp_cred_is_windows()) {
+      blob <- erp_cred_dpapi("enc", as.character(payload)); if (!nzchar(blob)) stop("Windows could not encrypt the credentials (DPAPI).")
+      writeLines(c("dpapi", blob), erp_cred_file())
+    } else {
+      if (!requireNamespace("sodium", quietly = TRUE)) stop("Package 'sodium' is needed: install.packages('sodium').")
+      n <- sodium::random(24L); ct <- sodium::data_encrypt(charToRaw(as.character(payload)), erp_cred_key(TRUE), n)
+      writeLines(c("sodium", sodium::bin2hex(n), sodium::bin2hex(ct)), erp_cred_file())
+    }
+    try(Sys.chmod(erp_cred_file(), "0600"), silent = TRUE); NULL
+  }, error = function(e) e)
+  kr <- erp_cred_keyring_save(user, pass)
+  if (inherits(vault, "error") && !kr) stop(conditionMessage(vault), " (keyring is not available either).", call. = FALSE)
+  if (inherits(vault, "error")) unlink(c(erp_cred_file(), erp_cred_keyfile()))  # never leave a half-written vault next to a working keyring entry
+  invisible(TRUE)
 }
 erp_cred_load <- function() {
   f <- erp_cred_file(); if (!file.exists(f)) return(NULL)

@@ -2663,7 +2663,7 @@ gulab_erp_read_pos <- function(browser, df, progress = function(v, d) NULL) {
   targets <- gulab_erp_project_targets(browser); if (!length(targets)) stop("No ERP tab is open. Use Reconnect ERP.")
   site <- sub("^https://@@erp_host_rx@@/ps[cp]/([A-Za-z0-9_]+)/.*$", "\\1", as.character(targets[[1L]]$url), perl = TRUE)
   if (!grepl("^[A-Za-z0-9_]+$", site)) site <- "@@erp_site@@"
-  js <- "(()=>{const m=[['PO Number','PV_PO_REQV_VW2_PO_ID'],['PO Date','PV_PO_REQV_VW2_PO_DT'],['PO Status','PV_PO_REQV_VW2_PO_STATUS'],['Terms','PV_PO_REQV_VW2_PYMNT_TERMS_CD'],['Buyer','PV_PO_REQV_VW2_BUYER_ID'],['Supplier ID','PV_PO_REQV_VW2_VENDOR_ID'],['Supplier Name','VENDOR_NAME1']];const ds=[document];for(const f of document.querySelectorAll('iframe')){try{ds.push(f.contentDocument)}catch(e){}}const t=[];for(const d of ds){if(!d)continue;if(d.body)t.push(d.body.innerText);const all=Array.from(d.querySelectorAll('[id]'));for(const p of m){for(const e of all){if(e.id.indexOf(p[1]+'$')===0){const v=(e.textContent||'').trim();if(v)t.push(p[0]+'\\t'+v)}}}}return t.join('\\n')})()"
+  js <- gulab_erp_po_extract_js
   item_of <- function(key) { p <- strsplit(key, "/", fixed = TRUE)[[1L]]; i <- which(bu == p[1L] & id == p[2L])[1L]; if (is.na(i)) "" else as.character(df[["Item Description"]][i]) }
   found <- list(); rows <- list(); dbg_n <- 0L
   add <- function(key, result, r = NULL) {
