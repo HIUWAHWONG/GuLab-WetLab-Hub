@@ -1,5 +1,9 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.6.10 (2026-12-17)
+Midnight blue sidebar (CSS only).
+- `--bg-sidebar` is now `#0F172A`; group headings `#94A3B8`, nav text `#CBD5E1`, hover `rgba(255,255,255,.08)`, active `rgba(56,189,248,.16)` with `#38BDF8` indicator and white text; GL badge and bottom status card adapted. Main canvas stays white.
+
 ## v1.6.9 (2026-12-17)
 Unified minimalist design tokens (CSS only).
 - `www/gulab-core.css` defines `--bg-sidebar #F9F9F8`, `--bg-canvas #FFFFFF`, `--bg-subtle #F3F4F6`, `--border-hairline #E5E7EB`, `--text-primary #111827`, `--text-muted #6B7280`, `--btn-primary #111827`; older `--gc-*` / `--gl-*` variables now alias them.

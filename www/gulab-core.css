@@ -1,6 +1,6 @@
-/* v1.6.9 minimalist design tokens: the single source for sidebar / canvas / hairline / text / primary button colours */
+/* v1.6.10 midnight sidebar; v1.6.9 minimalist design tokens: the single source for sidebar / canvas / hairline / text / primary button colours */
 :root {
-  --bg-sidebar: #F9F9F8; --bg-canvas: #FFFFFF; --bg-subtle: #F3F4F6; --border-hairline: #E5E7EB;
+  --bg-sidebar: #0F172A; --bg-canvas: #FFFFFF; --bg-subtle: #F3F4F6; --border-hairline: #E5E7EB;
   --text-primary: #111827; --text-muted: #6B7280; --btn-primary: #111827;
 }
 /* gulab-core.css (v1.5.0): the ONE stylesheet of the app. Sections keep the cascade order the old files had at runtime,
@@ -3065,16 +3065,20 @@ html body .ln2-own-modal .shiny-options-group { margin-bottom: 4px; }
   --gl-bg: var(--bg-canvas); --gl-line: var(--border-hairline); --gl-ink: var(--text-primary); --gl-muted: var(--text-muted); --gl-hover: var(--bg-subtle);
   --gl-accent: var(--btn-primary); --gl-accent-hover: #000; --line: var(--border-hairline); --ink: var(--text-primary); }
 html body, html body #main_page, html body .main-content, html body .content-wrap { background: var(--bg-canvas); color: var(--text-primary); }
-/* sidebar: warm gray, hairline, dark text */
-html body .sidebar, html body #sidebar, html body .app-sidebar { background: var(--bg-sidebar) !important; border-right: 1px solid var(--border-hairline); box-shadow: none; }
-html body .sidebar-brand, html body .sidebar-footer { border-color: var(--border-hairline); }
-html body .sidebar-footer small { color: var(--text-muted); }
-html body .nav-link-btn.btn { color: var(--text-muted) !important; }
-html body .nav-link-btn.btn:hover { background: var(--bg-subtle) !important; color: var(--text-primary) !important; }
-html body .nav-link-btn.btn.is-active, html body .sidebar .nav-link.active, html body .sidebar a.active { background: var(--bg-subtle) !important; color: var(--text-primary) !important; box-shadow: none; }
-html body .nav-icon { background: transparent; color: var(--text-muted); }
-html body .nav-link-btn.is-active .nav-icon { background: var(--border-hairline); color: var(--text-primary); }
-html body .sidebar-scroll::-webkit-scrollbar-thumb { background: var(--border-hairline); }
+/* sidebar: v1.6.10 midnight blue (canvas stays white) */
+html body .sidebar, html body #sidebar, html body .app-sidebar { background: var(--bg-sidebar) !important; border-right: 1px solid rgba(255,255,255,.06); box-shadow: none; color: #CBD5E1; }
+html body .sidebar-brand, html body .sidebar-footer { border-color: rgba(255,255,255,.08); }
+html body .brand-name { color: #FFFFFF; } html body .version-label { color: #94A3B8; }
+html body .brand-mark { background: rgba(56,189,248,.16); color: #38BDF8; border: 1px solid rgba(56,189,248,.45); box-shadow: none; }
+html body .nav-section-label { color: #94A3B8; }
+html body .sidebar-footer { color: #CBD5E1; }
+html body .sidebar-footer small { color: #94A3B8; }
+html body .nav-link-btn.btn { color: #CBD5E1 !important; }
+html body .nav-link-btn.btn:hover { background: rgba(255,255,255,.08) !important; color: #FFFFFF !important; }
+html body .nav-link-btn.btn.is-active, html body .sidebar .nav-link.active, html body .sidebar a.active { background: rgba(56,189,248,.16) !important; color: #FFFFFF !important; box-shadow: inset 3px 0 0 #38BDF8 !important; }
+html body .nav-icon { background: rgba(255,255,255,.06); color: #94A3B8; }
+html body .nav-link-btn.is-active .nav-icon { background: rgba(56,189,248,.28); color: #38BDF8; }
+html body .sidebar-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,.16); }
 /* top bar */
 html body .topbar { background: var(--bg-canvas); border-bottom: 1px solid var(--border-hairline); box-shadow: none; }
 html body .topbar-title { color: var(--text-primary); } html body .topbar-eyebrow { color: var(--text-muted); }
