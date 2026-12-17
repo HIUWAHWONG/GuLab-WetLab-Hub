@@ -26,3 +26,35 @@
     if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(v).then(done,function(){fallbackCopy(v);done();});}else{fallbackCopy(v);done();}
   },true);
 })();
+
+// v1.6.0 Requisitions status filter: compact count button + vertical checkbox popover that mirrors / drives the hidden selectize.
+(function(){
+  var ACTIVE=['Requested','Needs Info','Open','Pending','Approved','PO(s) Created','PO(s) Dispatched','Partially Dispatched','Partially Received','PO(s) Partially Completed'];
+  function sz(root){var s=root.querySelector('.req-sf-native select');return s&&s.selectize;}
+  function sync(root){var z=sz(root);if(!z)return;var v=z.items.filter(function(x){return x!=='All requests';});
+    root.querySelectorAll('.req-sf-opt input').forEach(function(cb){cb.checked=v.indexOf(cb.value)>-1;});
+    var b=root.querySelector('.req-sf-btn');b.querySelector('.req-sf-label').textContent=v.length?('Status: '+v.length+' selected'):'Status: All';b.classList.toggle('has-sel',v.length>0);}
+  function setVal(root,arr){var z=sz(root);if(!z)return;z.setValue(arr);sync(root);}
+  function close(root){root.classList.remove('is-open');root.querySelector('.req-sf-panel').style.display='none';}
+  function open(root){sync(root);root.classList.add('is-open');root.querySelector('.req-sf-panel').style.display='block';}
+  document.addEventListener('click',function(e){
+    var root=e.target.closest&&e.target.closest('.req-sf');
+    document.querySelectorAll('.req-sf.is-open').forEach(function(r){if(r!==root)close(r);});
+    if(!root)return;
+    if(e.target.closest('.req-sf-btn')){root.classList.contains('is-open')?close(root):open(root);return;}
+    var q=e.target.closest('.req-sf-quick button');
+    if(q){var k=q.getAttribute('data-q');
+      if(k==='active')setVal(root,ACTIVE);
+      else if(k==='clear')setVal(root,[]);
+      else setVal(root,Array.prototype.map.call(root.querySelectorAll('.req-sf-opt input'),function(c){return c.value;}).filter(function(v){return v!=='My requests'&&ALLVIEWS.indexOf(v)<0;}));}
+  });
+  var ALLVIEWS=['My requests','Orders handled by me','Project needs review','Legacy records','Unfulfilled requisitions','My unfulfilled requisitions','Delivery follow-up','Missing expected delivery'];
+  document.addEventListener('change',function(e){
+    var cb=e.target;if(!(cb.matches&&cb.matches('.req-sf-opt input')))return;var root=cb.closest('.req-sf');
+    var v=Array.prototype.filter.call(root.querySelectorAll('.req-sf-opt input'),function(c){return c.checked;}).map(function(c){return c.value;});
+    setVal(root,v);});
+  document.addEventListener('keydown',function(e){if(e.key==='Escape')document.querySelectorAll('.req-sf.is-open').forEach(close);});
+  if(window.jQuery)jQuery(document).on('change','.req-sf-native select',function(){var r=this.closest('.req-sf');if(r)sync(r);});
+  function boot(){document.querySelectorAll('.req-sf').forEach(sync);}
+  setInterval(boot,1500);
+})();

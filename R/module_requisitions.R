@@ -25,7 +25,7 @@ requisition_tracking_columns <- c("Linked Orders","Lead Time Days","Lead Time Ba
   "Status Updated At", "Status Note", "Status History", "Item Type", "Purchase Channel",
   "Item Master ID", "Package / Specification", "Needed By", "Deliver To", "Delivery Location",
   "Ship To", "Quote / Document Link", "Rush Requested", "Rush Reason", "ERP Requisition ID",
-  "ERP Line", "Supplier Order Number", "Purchase Order(s)", "Attachments", "PO Date", "PO Status", "PO Supplier ID", "PO Supplier Name",
+  "ERP Line", "Supplier Order Number", "Purchase Order(s)", "Attachments", "PO Date", "PO Status", "PO Supplier ID", "PO Supplier Name", "Supplier ID", "Supplier Name", "PO Dispatched At", "Received At",
   "Expected Delivery", "Quantity Received", "GL Business Unit", "Account", "Fund", "Department",
   "Operating Unit", "PC Business Unit", "Project", "Activity", "Contract ID", "Serial Number",
   # v1.4.47 (Phase 2): read-only original-request snapshot, split / merge links and the stock-in link. All are added to old workbooks automatically.
@@ -249,8 +249,10 @@ requisitions_module_server <- function(id, store) {
       act <- if (!is.null(sm) && nrow(sm)) sm[sm$Status == "Active", , drop = FALSE] else NULL
       if (is.null(act) || !nrow(act)) return(NULL)
       div(class = "req-budgets", lapply(seq_len(nrow(act)), function(i) { pct <- suppressWarnings(as.numeric(act$Utilization[i])); if (is.na(pct)) pct <- 0
-        span(class = paste("req-budget", if (pct >= 1) "is-over" else if (pct >= .8) "is-high"), title = paste(act$Period[i], "- fulfilled + pending, canceled excluded"),
-          paste0(act[["Project ID"]][i], ": ", currency_text(act[["Used / committed"]][i]), " / ", currency_text(act[["Cycle Limit"]][i]), " (", as.integer(round(100 * pct)), "%)")) }))
+        lvl <- if (pct > .9) "red" else if (pct >= .7) "amber" else "blue"
+        span(class = paste("req-budget req-budget-bar", paste0("lvl-", lvl), if (pct >= 1) "is-over" else if (pct >= .8) "is-high"), style = sprintf("--pct:%d%%", as.integer(min(100, max(0, round(100 * pct))))), title = paste(act$Period[i], "- fulfilled + pending, canceled excluded"),
+          span(class = "req-budget-fill"),
+          span(class = "req-budget-txt", paste0(act[["Project ID"]][i], ": ", currency_text(act[["Used / committed"]][i]), " / ", currency_text(act[["Cycle Limit"]][i]), " (", as.integer(round(100 * pct)), "%)"))) }))
     })
     output$metrics <- renderUI({
       status <- as.character(df_all()$Status)
@@ -1832,7 +1834,7 @@ gulab_erp_sync_plan <- function(df,records,defaults,store) {
 }
 gulab_erp_diff<-new.env()
 
-gulab_erp_review_default_fields <- c("Item Description","Status","ERP Business Unit","ERP Requisition ID","ERP Line","ERP Requisition Name","ERP Requisition Date","ERP Requester","ERP Budget Status","ERP Requisition Total","Total Price","Quantity","Unit of Measure (UOM)","Project","Expected Delivery","Lead Time Days","ERP Ship To","Supplier / Vendor","Supplier Item #","Manufacturer","Manufacturer Item #","Fund","Department","PC Business Unit","Activity","Purchase Order(s)","PO Date","PO Status","PO Supplier ID","PO Supplier Name","ERP Buyer")
+gulab_erp_review_default_fields <- c("Item Description","Status","ERP Business Unit","ERP Requisition ID","ERP Line","ERP Requisition Name","ERP Requisition Date","ERP Requester","ERP Budget Status","ERP Requisition Total","Total Price","Quantity","Unit of Measure (UOM)","Project","Expected Delivery","Lead Time Days","ERP Ship To","Supplier / Vendor","Supplier Item #","Manufacturer","Manufacturer Item #","Fund","Department","PC Business Unit","Activity","Purchase Order(s)","PO Date","PO Status","Supplier ID","Supplier Name","ERP Buyer")
 
 gulab_erp_options_css <- r"---(.erp-simple-read-buttons>.erp-opts{flex:1 1 100%;width:100%;margin-top:4px}
 .erp-opts>summary{cursor:pointer;font-weight:600;font-size:13px;color:var(--primary,#3157d5);padding:4px 0}
