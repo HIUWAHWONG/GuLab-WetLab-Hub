@@ -140,3 +140,93 @@ requisition_claim_candidates <- function(df) {
   stats::setNames(as.character(d[["Record ID"]]), lab)
 }
 requisition_merged_group_id <- function(unit, id) paste0("MG-", if (nzchar(unit)) paste0(unit, "-") else "", id)
+
+# ---- v1.6.0: supplier lead time ------------------------------------------------------------------------------------
+# PO Dispatched At / Received At are written once, the first time a request reaches the matching status (any path: Sync with ERP,
+# status dropdown, full editor). Existing values are never overwritten. Lead Time (Days) is derived, never stored.
+requisition_dispatched_states <- c("PO(s) Dispatched")
+requisition_received_states <- c("Received", "PO(s) Completed")
+requisition_lifecycle_columns <- c("Supplier ID", "Supplier Name", "PO Dispatched At", "Received At")
+
+requisition_parse_stamp <- function(x) {
+  x <- trimws(as.character(x)); x[is.na(x)] <- ""
+  out <- as.POSIXct(rep(NA_real_, length(x)), origin = "1970-01-01", tz = "UTC")
+  for (fmt in c("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d", "%m/%d/%Y")) {
+    todo <- is.na(out) & nzchar(x)
+    if (!any(todo)) break
+    out[todo] <- suppressWarnings(as.POSIXct(x[todo], format = fmt, tz = "UTC"))
+  }
+  out
+}
+
+# Lead Time (Days) = as.numeric(difftime(Received At, PO Dispatched At, units = "days")); NA when either stamp is missing.
+requisition_lead_time_days <- function(df) {
+  if (!is.data.frame(df) || !nrow(df)) return(numeric())
+  col <- function(n) if (n %in% names(df)) df[[n]] else rep("", nrow(df))
+  d <- requisition_parse_stamp(col("PO Dispatched At")); r <- requisition_parse_stamp(col("Received At"))
+  round(as.numeric(difftime(r, d, units = "days")), 1)
+}
+
+# Old workbooks: fill the four columns from what already exists (blank cells only; idempotent).
+requisition_lifecycle_backfill <- function(df) {
+  if (!is.data.frame(df) || !nrow(df)) return(df)
+  col <- function(n) { v <- if (n %in% names(df)) as.character(df[[n]]) else rep("", nrow(df)); v[is.na(v)] <- ""; trimws(v) }
+  for (nm in requisition_lifecycle_columns) if (!nm %in% names(df)) df[[nm]] <- rep("", nrow(df))
+  st <- col("Status")
+  fill <- function(target, from, rows) { cur <- col(target); src <- col(from); h <- rows & !nzchar(cur) & nzchar(src); df[[target]][h] <<- src[h] }
+  fill("Supplier ID", "PO Supplier ID", rep(TRUE, nrow(df))); fill("Supplier Name", "PO Supplier Name", rep(TRUE, nrow(df)))
+  reached <- st %in% c(requisition_dispatched_states, "Partially Dispatched", "Partially Received", "PO(s) Partially Completed", requisition_received_states)
+  fill("PO Dispatched At", "PO Date", reached); fill("PO Dispatched At", "Order Date", reached)
+  done <- st %in% requisition_received_states
+  fill("Received At", "Received Date", done)
+  su <- col("Status Updated At"); cur <- col("Received At"); h <- done & !nzchar(cur) & nzchar(su); df[["Received At"]][h] <- su[h]
+  df
+}
+
+# Compare with the stored sheet and stamp first-time transitions. `old` and `new` are Requisitions data frames keyed by Record ID.
+requisition_stamp_lifecycle <- function(new, old = NULL, now = Sys.time()) {
+  if (!is.data.frame(new) || !nrow(new) || !"Status" %in% names(new)) return(new)
+  for (nm in c("PO Dispatched At", "Received At")) if (!nm %in% names(new)) new[[nm]] <- rep("", nrow(new))
+  stamp <- format(now, "%Y-%m-%d %H:%M:%S")
+  st <- trimws(as.character(new$Status)); st[is.na(st)] <- ""
+  ids <- as.character(new[["Record ID"]])
+  prev <- rep("", nrow(new))
+  if (is.data.frame(old) && nrow(old) && all(c("Record ID", "Status") %in% names(old))) {
+    m <- match(ids, as.character(old[["Record ID"]])); prev <- ifelse(is.na(m), "", trimws(as.character(old$Status[m]))); prev[is.na(prev)] <- ""
+  }
+  blank <- function(nm) { v <- as.character(new[[nm]]); is.na(v) | !nzchar(trimws(v)) }
+  hit <- st %in% requisition_dispatched_states & st != prev & blank("PO Dispatched At"); new[["PO Dispatched At"]][hit] <- stamp
+  hit <- st %in% requisition_received_states & st != prev & blank("Received At"); new[["Received At"]][hit] <- stamp
+  new
+}
+
+# Reports > Supplier Lead Time. Detail = one row per completed order with both stamps; summary = grouped by supplier.
+supplier_lead_time_detail <- function(df, range = "All time", query = "", today = Sys.Date()) {
+  empty <- data.frame(`PO Number` = character(), `Supplier ID` = character(), `Supplier Name` = character(), `Item Description` = character(), `PO Dispatched At` = character(), `Received At` = character(), `Lead Time (Days)` = numeric(), check.names = FALSE, stringsAsFactors = FALSE)
+  if (!is.data.frame(df) || !nrow(df)) return(empty)
+  df <- requisition_lifecycle_backfill(df)
+  col <- function(n) { v <- if (n %in% names(df)) as.character(df[[n]]) else rep("", nrow(df)); v[is.na(v)] <- ""; trimws(v) }
+  lead <- requisition_lead_time_days(df); recv <- requisition_parse_stamp(col("Received At"))
+  keep <- col("Status") %in% requisition_received_states & is.finite(lead) & lead >= 0
+  days <- switch(as.character(range), "Last 30 days" = 30, "Last 90 days" = 90, Inf)
+  if (is.finite(days)) keep <- keep & !is.na(recv) & as.Date(recv) >= (today - days)
+  out <- data.frame(`PO Number` = col("Purchase Order(s)"), `Supplier ID` = col("Supplier ID"), `Supplier Name` = col("Supplier Name"), `Item Description` = col("Item Description"),
+    `PO Dispatched At` = col("PO Dispatched At"), `Received At` = col("Received At"), `Lead Time (Days)` = lead, check.names = FALSE, stringsAsFactors = FALSE)[keep, , drop = FALSE]
+  q <- tolower(trimws(as.character(query %||% "")))
+  if (nzchar(q) && nrow(out)) out <- out[grepl(q, tolower(paste(out[["Supplier Name"]], out[["Supplier ID"]], out[["PO Number"]], out[["Item Description"]])), fixed = TRUE), , drop = FALSE]
+  out <- out[order(out[["Received At"]], decreasing = TRUE), , drop = FALSE]
+  rownames(out) <- NULL
+  out
+}
+
+supplier_lead_time_summary <- function(detail) {
+  cols <- c("Supplier Name", "Supplier ID", "Orders", "Avg Days", "Median Days", "Min Days", "Max Days", "Last Received")
+  if (!is.data.frame(detail) || !nrow(detail)) return(stats::setNames(data.frame(character(), character(), integer(), numeric(), numeric(), numeric(), numeric(), character(), stringsAsFactors = FALSE), cols))
+  key <- paste(ifelse(nzchar(detail[["Supplier Name"]]), detail[["Supplier Name"]], "(Unknown supplier)"), detail[["Supplier ID"]], sep = "\r")
+  rows <- lapply(split(seq_len(nrow(detail)), key), function(ix) {
+    l <- detail[["Lead Time (Days)"]][ix]; nm <- detail[["Supplier Name"]][ix[1]]
+    data.frame(`Supplier Name` = if (nzchar(nm)) nm else "(Unknown supplier)", `Supplier ID` = detail[["Supplier ID"]][ix[1]], Orders = length(ix), `Avg Days` = round(mean(l), 1), `Median Days` = round(stats::median(l), 1),
+      `Min Days` = round(min(l), 1), `Max Days` = round(max(l), 1), `Last Received` = as.character(max(as.Date(requisition_parse_stamp(detail[["Received At"]][ix])))), check.names = FALSE, stringsAsFactors = FALSE)
+  })
+  out <- do.call(rbind, rows); out <- out[order(-out$Orders, out[["Supplier Name"]]), , drop = FALSE]; rownames(out) <- NULL; out
+}

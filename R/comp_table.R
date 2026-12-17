@@ -18,7 +18,21 @@ requisition_person_input <- function(id, label, value = "", store = NULL, option
 # One status per line, several can be ticked together (empty = all requests).
 requisition_queue_choices <- function() list(Status = as.list(requisition_statuses), View = as.list(requisition_queue_views))
 
-requisition_queue_input <- function(id, selected = NULL) selectizeInput(id, NULL, choices = requisition_queue_choices(), selected = selected, multiple = TRUE, width = "100%",
+# Compact "Status: N selected" button + full vertical checkbox popover (www/req-extras.js). The selectize below stays in the page, hidden, as the
+# single source of truth: every server-side reader / updateSelectizeInput keeps working, the popover only mirrors and drives it.
+requisition_queue_input <- function(id, selected = NULL) {
+  box <- function(v) tags$label(class = "req-sf-opt", tags$input(type = "checkbox", value = v), span(v))
+  div(class = "req-sf",
+    tags$button(type = "button", class = "req-sf-btn", `aria-haspopup` = "true", span(class = "req-sf-label", "Status: All"), span(class = "req-sf-caret", HTML("&#9662;"))),
+    div(class = "req-sf-panel", style = "display:none",
+      div(class = "req-sf-quick", tags$button(type = "button", `data-q` = "active", "Active"), tags$button(type = "button", `data-q` = "all", "All"), tags$button(type = "button", `data-q` = "clear", "Clear")),
+      div(class = "req-sf-list",
+        div(class = "req-sf-h", "Status"), lapply(requisition_statuses, box),
+        div(class = "req-sf-h", "View"), lapply(requisition_queue_views, box))),
+    div(class = "req-sf-native", requisition_queue_selectize(id, selected)))
+}
+
+requisition_queue_selectize <- function(id, selected = NULL) selectizeInput(id, NULL, choices = requisition_queue_choices(), selected = selected, multiple = TRUE, width = "100%",
   options = list(placeholder = "All requests", plugins = list("remove_button"), closeAfterSelect = FALSE))
 
 # Tooltip text for the "!" flag on the Status cell (reason for Canceled / Denied, target orders for Merged).
@@ -133,6 +147,7 @@ gulab_copy_button <- function(value, label = "") tags$button(type = "button", cl
   HTML('<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><rect x="5.5" y="5.5" width="8" height="9" rx="1.3"/><path d="M10.5 3.5V3a1.3 1.3 0 0 0-1.3-1.3H3.8A1.3 1.3 0 0 0 2.5 3v8.2a1.3 1.3 0 0 0 1.3 1.3H4"/></svg>'))
 
 requisition_detail_fields <- function(row, fields, store = NULL) {
+  if ("Lead Time (Days)" %in% fields && is.data.frame(row) && nrow(row) == 1L) { ld <- requisition_lead_time_days(row); row[["Lead Time (Days)"]] <- if (is.finite(ld)) format(ld, nsmall = 1) else "" }
   fields <- intersect(fields, names(row))
   items <- lapply(fields, function(nm) {
     value <- requisition_value(row, nm)
@@ -400,7 +415,7 @@ window.gulabCopyPath=function(a){var p=a.getAttribute('data-path'),o=a.getAttrib
 window.gulabCopyOnly=function(a){var p=a.getAttribute('data-path'),o=a.textContent;window.gulabCopy(p,function(){a.textContent='Path copied';setTimeout(function(){a.textContent=o},1800)});return false};)-"
   tagList(
     tags$script(HTML(js)),
-    div(style = "margin-top:8px", requisition_detail_fields(row, c("Purchase Order(s)", "PO Date", "PO Status", "PO Supplier ID", "PO Supplier Name"))),
+    div(style = "margin-top:8px", requisition_detail_fields(row, c("Purchase Order(s)", "PO Date", "PO Status", "Supplier ID", "Supplier Name", "PO Dispatched At", "Received At", "Lead Time (Days)"))),
     if (adm && nzchar(p)) div(class = "task-note", style = "margin-top:8px;word-break:break-all;font-size:12px", tags$b("Folder: "), p, " \u00b7 ",
       tags$a(href = "#", `data-path` = p, onclick = "return window.gulabCopyOnly(this);", "Copy path"), " \u00b7 ", req_folder_helper_link()),
     if (adm && nzchar(p)) div(id = "folder-hint", class = "task-note", style = "display:none;margin-top:8px",

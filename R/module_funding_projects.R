@@ -135,6 +135,7 @@ funding_save_projects <- function(store, projects) {
 }
 funding_save_requisitions <- function(store, requests, check_projects = TRUE) {
   requests <- requisition_fill_order_dates(requests)
+  requests <- requisition_stamp_lifecycle(requests, tryCatch(get_sheet(store, "Requisitions"), error = function(e) NULL))
   requests <- requests[,setdiff(names(requests),c("ERP Status","ERP Receipt Status")),drop=FALSE]
   save <- function() funding_with_file_lock(module_disk_path(store, "Requisitions"), function() {
     assert_module_current(store, "Requisitions")

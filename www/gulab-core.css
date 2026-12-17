@@ -2997,3 +2997,31 @@ html body .ln2-nv-r2r .shiny-input-container { width: 112px !important; }
 html body .ln2-nv-r2r .ln2-sbox input.form-control { padding-left: 28px !important; padding-right: 4px !important; font-size: 12px; }
 html body .ln2-nv-r1c .ln2-p4-racks, html body .ln2-nv-r1c .ln2-p4-racks.is-dense { gap: 2px; }
 html body .ln2-nv-r1c .ln2-p4-racks .ln2-rk, html body .ln2-nv-r1c .ln2-p4-racks.is-dense .ln2-rk { padding: 0 3px; font-size: 10.5px; min-width: 0; }
+
+/* v1.6.0 Requisitions: funding capsule with a usage fill, compact status filter with a full vertical popover */
+html body .req-budget.req-budget-bar { position:relative; overflow:hidden; background:#f4f6f9; color:#1f2937; border:1px solid #e3e7ee; padding:3px 11px; line-height:1.45; }
+html body .req-budget-bar .req-budget-fill { position:absolute; left:0; top:0; bottom:0; width:var(--pct,0%); background:#dbe8fb; }
+html body .req-budget-bar.lvl-amber .req-budget-fill { background:#fde9bd; }
+html body .req-budget-bar.lvl-red .req-budget-fill { background:#f9d0d0; }
+html body .req-budget-bar .req-budget-txt { position:relative; z-index:1; font-variant-numeric:tabular-nums; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:11.5px; letter-spacing:-.1px; }
+html body .req-budget.req-budget-bar.is-high, html body .req-budget.req-budget-bar.is-over { background:#f4f6f9; color:#1f2937; }
+.req-sf { position:relative; flex:0 0 180px; min-width:150px; }
+.req-sf-native { display:none!important; }
+.req-sf-btn { width:100%; height:34px; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:0 12px; border:1px solid #d9dee8; border-radius:12px; background:#fff; color:#1f2937; font-size:13px; cursor:pointer; white-space:nowrap; }
+.req-sf-btn:hover, .req-sf.is-open .req-sf-btn { border-color:#9aa6bd; }
+.req-sf-btn.has-sel { background:#eef3fd; border-color:#c6d5f5; color:#27408b; }
+.req-sf-caret { font-size:11px; color:#6b7686; }
+.req-sf-panel { position:absolute; left:0; top:38px; z-index:1060; width:260px; background:#fff; border:1px solid #d9dee8; border-radius:12px; box-shadow:0 12px 32px rgba(15,23,42,.16); padding:8px 0; }
+.req-sf-quick { display:flex; gap:6px; padding:0 10px 8px; border-bottom:1px solid #eef0f4; }
+.req-sf-quick button { flex:1; height:26px; border:1px solid #e1e5ec; border-radius:8px; background:#fff; font-size:12px; color:#374151; cursor:pointer; }
+.req-sf-quick button:hover { background:#f4f6f9; }
+.req-sf-list { max-height:min(60vh,440px); overflow-y:auto; padding:4px 0; }
+.req-sf-h { padding:8px 14px 3px; font-size:10.5px; letter-spacing:.06em; text-transform:uppercase; color:#8a94a6; }
+.req-sf-opt { display:flex; align-items:center; gap:9px; margin:0; padding:5px 14px; font-size:13px; font-weight:400; color:#1f2937; cursor:pointer; white-space:nowrap; }
+.req-sf-opt:hover { background:#f6f8fb; }
+.req-sf-opt input { margin:0; accent-color:#3157d5; }
+.slt-toolbar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:4px 0 8px; }
+.slt-toolbar .shiny-input-container { margin:0!important; }
+.slt-toolbar .form-control, .slt-toolbar .form-select { height:34px; min-height:34px; padding-top:4px; padding-bottom:4px; }
+.slt-export { margin-left:auto; display:flex; gap:8px; }
+.slt-h { margin:16px 0 6px; font-size:12px; letter-spacing:.06em; text-transform:uppercase; color:#6b7686; font-weight:600; }

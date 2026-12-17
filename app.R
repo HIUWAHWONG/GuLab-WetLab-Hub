@@ -287,7 +287,7 @@ ui <- fluidPage(
       href = "favicon.ico"
       ),
     tags$script(src="notices.js?v=1"),
-    tags$script(src="req-extras.js?v=2"),
+    tags$script(src="req-extras.js?v=3"),
     tags$script(src="field-tips.js?v=1"),
     tags$script(src="cell-clip.js?v=1"),
     tags$script(src="settings-align.js?v=1"),

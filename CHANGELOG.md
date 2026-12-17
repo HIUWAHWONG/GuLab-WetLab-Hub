@@ -1,5 +1,15 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.6.0 (2026-12-17)
+Requisitions: funding capsule with a usage fill and a compact status filter. New: supplier columns, first-dispatch / first-receipt timestamps, Reports > Supplier Lead Time.
+- Funding capsule (top right of Requisitions): the pill fills left to right with the project's usage; under 70% light blue, 70-90% light amber, over 90% light red. Text stays on top in tabular monospace digits.
+- Status filter: a 34 px button (`Status: All` / `Status: 4 selected`) opens a white popover with every status and view as a vertical checkbox list plus `Active`, `All` and `Clear`. The old selectize is kept hidden as the single source of truth, so chips, defaults and Dashboard shortcuts behave as before.
+- New request columns, added to old workbooks automatically and idempotently: `Supplier ID`, `Supplier Name`, `PO Dispatched At`, `Received At`. Supplier ID / Name are read in the same ERP purchase-order step as `PO Number` (the existing `PO Supplier *` columns are still filled) and shown in the ERP review list and the request detail.
+- `PO Dispatched At` is stamped the first time a request reaches `PO(s) Dispatched`, `Received At` the first time it reaches `Received` or `PO(s) Completed`; any path (Sync with ERP, status dropdown, editor) because the stamp is applied in the single Requisitions save. An existing stamp is never overwritten. Older completed orders are backfilled from PO Date / Order Date, Received Date or Status Updated At (blank cells only).
+- `Lead Time (Days)` = `as.numeric(difftime(Received At, PO Dispatched At, units = "days"))`, derived (not stored), shown in the request detail.
+- Reports > `Supplier Lead Time`: Last 30 / 90 days / All time + supplier search, CSV and Excel export, a by-supplier table (Orders, Avg, Median, Min / Max Days, Last Received) and an order table (PO Number, Supplier, Item, PO Dispatched At, Received At, Lead Time).
+- Test: `tools/V160_TEST.R`.
+
 ## v1.5.7 (2026-12-17)
 LN2 top bar rebuilt as a 4-column grid for Tank 1 and Tank 2 (replaces the v1.5.6 wrapping approach). CSS only.
 - Columns: 64 px radar | 68 px stack with `My boxes` over `All boxes` (28 px each, 4 px gap) | racks row over boxes row (`1fr`, `min-width: 0`, scrolls inside only if the screen is extremely narrow) | right tools (status + Quick guide, Box map | List | Tank care + Find a vial) with a 10 px gap, so they can never cover the last box.
