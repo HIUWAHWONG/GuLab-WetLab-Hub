@@ -1,5 +1,11 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.5.7 (2026-12-17)
+LN2 top bar rebuilt as a 4-column grid for Tank 1 and Tank 2 (replaces the v1.5.6 wrapping approach). CSS only.
+- Columns: 64 px radar | 68 px stack with `My boxes` over `All boxes` (28 px each, 4 px gap) | racks row over boxes row (`1fr`, `min-width: 0`, scrolls inside only if the screen is extremely narrow) | right tools (status + Quick guide, Box map | List | Tank care + Find a vial) with a 10 px gap, so they can never cover the last box.
+- Racks and boxes are single `nowrap` rows on one shared left edge; box pills are compact (`B1 25%`) with the bottom progress bar. All 13 boxes of Tank 1 and all 12 racks / 12 boxes of the sandbox Tank 2 fit on one row at 1366 px and 1920 px without scrolling.
+- Test: `tools/V156_UI_TEST.js` measures bounding boxes (one row, shared left edge, 68 x 28 stacked buttons, gap >= 10 px, no overlap, no scroll). The sandbox Tank 2 config has 12 boxes per rack, not 10.
+
 ## v1.5.6 (2026-12-16)
 LN2 top bar: slim toggle, every box visible. CSS only.
 - `My boxes | All boxes` is now a compact 26 px segmented control (light selected state instead of a big dark pill), vertically centered with the rack pills.

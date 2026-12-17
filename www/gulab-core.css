@@ -2837,7 +2837,6 @@ html body .ln2-nv-r2c { grid-area: r2c; min-width: 0; } html body .ln2-nv-r2r { 
 html body .ln2-nv-r1c .ln2-p4-row1 { min-height: 30px; flex-wrap: nowrap; gap: 8px; }
 html body .ln2-nv-r1c .ln2-p4-racks { flex-wrap: nowrap; overflow: hidden; }
 html body .ln2-nv-r1c .ln2-rk { height: 30px; padding: 0 10px; flex: 0 1 auto; white-space: nowrap; }
-html body .ln2-nv-r1c .ln2-owner-pill { height: 30px; }
 html body .ln2-nv-r2c .ln2-bxwrap { display: flex; flex-wrap: nowrap; gap: 3px; overflow-x: auto; scrollbar-width: none; align-items: center; height: 30px; }
 html body .ln2-nv-r2c .ln2-bxwrap::-webkit-scrollbar { display: none; }
 html body .ln2-nv-r2c .ln2-bx { height: auto; padding: 3px 8px; font-size: 12px; line-height: 20px; flex: 0 0 auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -2937,10 +2936,7 @@ html body .funding-unassigned-badge { display: inline-flex; align-items: center;
 html body .funding-unassigned-badge:hover { background: #FEF3C7; color: #78350F; }
 
 /* ==== v1.5.4 LN2: rack pills and box pills share one left edge; box pills get the progress bar + percentage back ============ */
-html body .ln2-nv-r1c .ln2-p4-row1 .ln2-owner-toggle { flex: 0 0 152px; width: 152px; display: grid; grid-template-columns: 1fr 1fr; gap: 0; }
-html body .ln2-nv-r1c .ln2-p4-row1 .ln2-owner-pill { white-space: nowrap; padding: 0 6px; text-align: center; }
 html body .ln2-nv-r1c .ln2-p4-racks { justify-content: flex-start; }
-html body .ln2-nv-r2c { padding-left: 160px; box-sizing: border-box; }
 html body .ln2-nv-r2c .ln2-bxwrap { justify-content: flex-start; margin-left: 0; padding-left: 0; }
 html body .ln2-nv-r2c .ln2-bx { position: relative; height: 28px; padding: 0 7px 3px; display: inline-flex; align-items: center; gap: 4px; overflow: hidden; }
 html body .ln2-bx-t { font-weight: 600; }
@@ -2962,16 +2958,42 @@ html body .freezer-empty strong { color: #0F172A; }
 html body .freezer-layout .ln2-toolbar { flex-wrap: wrap; }
 html body .freezer-wizard-slot { flex: 0 0 auto; }
 
-/* ==== v1.5.6 LN2 top bar: slim My boxes / All boxes segmented control, every box visible (wraps), no overlap with the right column ==== */
-html body .gulab-ln2-page .ln2-p4-nav { height: auto; min-height: 88px; row-gap: 3px; padding-top: 4px; padding-bottom: 4px; align-items: start; }
-html body .ln2-nv-radar { align-self: center; }
-html body .ln2-nv-r1c .ln2-p4-row1 { align-items: center; }
-html body .ln2-nv-r1c .ln2-p4-row1 .ln2-owner-toggle { flex: 0 0 128px; width: 128px; height: 26px; display: grid; grid-template-columns: 1fr 1fr; gap: 0; border: 1px solid #CBD5E1; border-radius: 7px; overflow: hidden; background: #fff; align-self: center; }
-html body .ln2-nv-r1c .ln2-p4-row1 .ln2-owner-pill { height: 24px; padding: 0 4px; border: 0; border-radius: 0; background: transparent; color: #64748B; font-size: 11.5px; font-weight: 500; line-height: 24px; }
-html body .ln2-nv-r1c .ln2-p4-row1 .ln2-owner-pill.is-on { background: #E2E8F0; color: #0F172A; font-weight: 600; border: 0; }
-html body .ln2-nv-r2c { padding-left: 136px; min-width: 0; }
-html body .ln2-nv-r2c .ln2-bxwrap { flex-wrap: wrap; overflow: visible; height: auto; row-gap: 3px; gap: 3px; align-items: center; }
-html body .ln2-nv-r2c .ln2-bx { height: 24px; padding: 0 6px 2px; font-size: 11.5px; gap: 3px; }
+/* ==== v1.5.7 LN2 top bar (Tank 1 and Tank 2): 4-column grid, one row of racks + one row of boxes on a shared left edge, never wraps ====
+   col 1 radar | col 2 stacked My boxes / All boxes (68 px) | col 3 rack row + box row (1fr, min-width 0, scrolls inside if too narrow) | col 4 right tools (auto). */
+html body .gulab-ln2-page .ln2-p4-nav { display: grid; grid-template-columns: 92px 68px minmax(0, 1fr) auto; grid-template-areas: "radar own r1c r1r" "radar own r2c r2r"; column-gap: 10px; row-gap: 4px; align-items: center; height: 88px; min-height: 0; padding: 2px 10px 2px 4px; box-sizing: border-box; overflow: visible; }
+html body .ln2-nv-r1c, html body .ln2-nv-r1c > .shiny-html-output, html body .ln2-nv-r1c .ln2-p4-row1 { display: contents; }
+html body .ln2-nv-r1c .ln2-owner-toggle { grid-area: own; display: flex; flex-direction: column; gap: 4px; width: 68px; height: 60px; margin: 0; border: 0; background: none; overflow: visible; align-self: center; }
+html body .ln2-nv-r1c .ln2-owner-pill { display: block; width: 68px; height: 28px; padding: 0 4px; border: 1px solid #CBD5E1; border-radius: 6px; background: #fff; color: #64748B; font-size: 11.5px; font-weight: 500; line-height: 26px; text-align: center; white-space: nowrap; }
+html body .ln2-nv-r1c .ln2-owner-pill.is-on { background: #E2E8F0; color: #0F172A; font-weight: 600; border-color: #94A3B8; }
+html body .ln2-nv-r1c .ln2-p4-racks { grid-area: r1c; display: flex; flex-wrap: nowrap; justify-content: flex-start; gap: 4px; align-items: center; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+html body .ln2-nv-r1c .ln2-p4-racks::-webkit-scrollbar { display: none; }
+html body .ln2-nv-r1c .ln2-p4-racks .ln2-rk, html body .ln2-nv-r1c .ln2-p4-racks.is-dense .ln2-rk { flex: 0 0 auto; height: 28px; padding: 0 7px; font-size: 11.5px; white-space: nowrap; }
+html body .ln2-nv-r2c { grid-area: r2c; padding-left: 0; min-width: 0; overflow: hidden; }
+html body .ln2-nv-r2c .ln2-p4-boxes { display: block; min-width: 0; }
+html body .ln2-nv-r2c .ln2-bxwrap { display: flex; flex-wrap: nowrap; justify-content: flex-start; gap: 4px; align-items: center; height: 30px; margin: 0; padding: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; row-gap: 0; }
+html body .ln2-nv-r2c .ln2-bxwrap::-webkit-scrollbar { display: none; }
+html body .ln2-nv-r2c .ln2-bx { flex: 0 0 auto; height: 26px; padding: 0 6px 2px; font-size: 11.5px; white-space: nowrap; }
+html body .ln2-nv-r1r { grid-area: r1r; justify-self: end; flex-shrink: 0; align-self: center; }
+html body .ln2-nv-r2r { grid-area: r2r; justify-self: end; align-self: center; flex-shrink: 0; flex-wrap: nowrap; }
+/* v1.5.7: 64 px radar and tighter pills so all 13 boxes fit one row at 1366 px */
+html body .gulab-ln2-page .ln2-p4-nav { grid-template-columns: 68px 68px minmax(0, 1fr) auto; column-gap: 10px; }
+html body .ln2-nv-radar { width: 68px; height: 64px; }
+html body .ln2-nv-radar .ln2-svg { width: 64px; height: 64px; }
+html body .ln2-nv-radar .ln2-sec-l { font-size: 22px; }
+html body .ln2-nv-r2c .ln2-bxwrap, html body .ln2-nv-r1c .ln2-p4-racks { gap: 3px; }
+html body .ln2-nv-r2c .ln2-bx { padding: 0 4px 2px; font-size: 11px; gap: 3px; }
 html body .ln2-nv-r2c .ln2-bx-p { font-size: 10px; }
-html body .ln2-nv-r2r { align-self: start; flex-wrap: nowrap; }
-html body .ln2-nv-r1c .ln2-rk { padding: 0 7px; font-size: 12px; }
+html body .ln2-nv-r1c .ln2-p4-racks .ln2-rk, html body .ln2-nv-r1c .ln2-p4-racks.is-dense .ln2-rk { padding: 0 6px; font-size: 11px; }
+html body .ln2-nv-r2r .p4-vsearch, html body .ln2-nv-r2r .ln2-search { width: 104px; flex: 0 0 104px; }
+html body .ln2-nv-r2r .shiny-input-container { width: 104px !important; }
+html body .ln2-nv-r2r { gap: 6px; }
+html body .ln2-nv-r2r .ln2-tabbtn { padding: 0 9px; font-size: 12px; }
+html body .ln2-nv-r2c .ln2-bx { padding: 0 3px 2px; font-size: 10.5px; gap: 2px; }
+html body .ln2-nv-r2c .ln2-bx-p { font-size: 9.5px; }
+html body .ln2-nv-r2c .ln2-bxwrap { gap: 2px; }
+html body .ln2-nv-r2r .ln2-tabbtn { padding: 0 7px; font-size: 11.5px; }
+html body .ln2-nv-r2r .p4-vsearch, html body .ln2-nv-r2r .ln2-search { width: 112px; flex: 0 0 112px; }
+html body .ln2-nv-r2r .shiny-input-container { width: 112px !important; }
+html body .ln2-nv-r2r .ln2-sbox input.form-control { padding-left: 28px !important; padding-right: 4px !important; font-size: 12px; }
+html body .ln2-nv-r1c .ln2-p4-racks, html body .ln2-nv-r1c .ln2-p4-racks.is-dense { gap: 2px; }
+html body .ln2-nv-r1c .ln2-p4-racks .ln2-rk, html body .ln2-nv-r1c .ln2-p4-racks.is-dense .ln2-rk { padding: 0 3px; font-size: 10.5px; min-width: 0; }
