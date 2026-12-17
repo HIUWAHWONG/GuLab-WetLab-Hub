@@ -17,6 +17,11 @@ const detailA = `<h3>PO information</h3><table>
 <tr><td>Supplier Name</td><td><span id="VENDOR_NAME1$0">NEW ENGLAND BIOLABS INC</span></td></tr></table>`;
 const detailPlain = `<h3>Requisition Lines</h3><table><tr><td>Line Number</td><td>2</td></tr></table><h3>PO information</h3><table>
 <tr><td>PO Number</td><td>3000342474</td></tr><tr><td>PO Date</td><td>12/17/2026</td></tr><tr><td>Supplier ID</td><td>0000007189</td></tr><tr><td>Supplier Name</td><td>NEW ENGLAND BIOLABS INC</td></tr></table>`;
+const detailFluid = `<h3>PO information</h3><div class="ps_box-group"><div class="ps_box-edit"><label class="ps_box-label">PO Number</label><span class="ps_box-value">3000342474</span></div>
+<div class="ps_box-edit"><label class="ps_box-label">PO Date</label><span class="ps_box-value">12/17/2026</span></div>
+<div class="ps_box-control"><span class="ps_box-label">Supplier ID</span><span class="ps_box-value">0000007189</span></div>
+<div class="ps_box-control"><span class="ps_box-label">Supplier Name</span><span class="ps_box-value">NEW ENGLAND BIOLABS INC</span></div></div>`;
+const detailLines = `<div>Requisition: 30000/9300317816</div><div>PO information</div><div>PO Number</div><div>3000342474</div><div>PO Date</div><div>12/17/2026</div><div>Supplier ID</div><div>0000007189</div><div>Supplier Name</div><div>NEW ENGLAND BIOLABS INC</div>`;
 const formB = `<html><body><div id="list"><table><tr><th>Request Line</th><th>PO Number</th><th>Supplier Name</th><th></th></tr>
 <tr><td>1</td><td>3000111111</td><td>MSE SUPPLIES LLC</td><td><img src="/cs/x/PT_NUI_CHEVRON.png" data-po="3000111111" onclick="openD(this)"></td></tr>
 <tr><td>2</td><td>3000222222</td><td>FISHER SCIENTIFIC CO</td><td><img src="/cs/x/PT_NUI_CHEVRON.png" data-po="3000222222" onclick="openD(this)"></td></tr>
@@ -37,6 +42,8 @@ const run = (name, text, want) => { const f = path.join(os.tmpdir(), `v162_${nam
   run('formA', a, 'OUT|3000342474|12/17/2026|0000007189|NEW ENGLAND BIOLABS INC|1');
   await p.setContent(frame(`<html><body>${detailPlain}</body></html>`)); const a2 = await ev();
   run('formA_plain', a2, 'OUT|3000342474|12/17/2026|0000007189|NEW ENGLAND BIOLABS INC|2');
+  await p.setContent(frame(`<html><body>${detailFluid}</body></html>`)); run('formFluid', await ev(), 'OUT|3000342474|12/17/2026|0000007189|NEW ENGLAND BIOLABS INC|1');
+  await p.setContent(frame(`<html><body>${detailLines}</body></html>`)); run('formLines', await ev(), 'OUT|3000342474|12/17/2026|0000007189|NEW ENGLAND BIOLABS INC|1');
   await p.setContent(`<html><body><div>Purchase Order Inquiry</div><iframe id="ptifrmtgtframe" srcdoc='${formB.replace(/'/g, '&#39;')}'></iframe></body></html>`);
   const bt = await ev(); const clicks = await p.evaluate(() => window.__clicks);
   run('formB', bt, 'OUT|3000111111,3000222222|12/10/2026,12/12/2026|0000011111,0000022222|MSE SUPPLIES LLC,FISHER SCIENTIFIC CO|1,2,3');

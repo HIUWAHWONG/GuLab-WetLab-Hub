@@ -20,8 +20,12 @@ const inactive=()=>docs().some(d=>/tab is inactive/i.test((d.body&&d.body.innerT
 // value written next to a label: the next cell / sibling / next leaf element in document order
 const adjacent=(d,label)=>{const want=label.toLowerCase();const leaves=Array.from(d.querySelectorAll('td,th,span,label,div,b,strong,dt,dd')).filter(e=>(!e.querySelector('td,th,div,table')||e.children.length===0)&&e.getClientRects().length>0&&!e.closest('th'));for(let i=0;i<leaves.length;i++){if(norm(tx(leaves[i]))!==want)continue;const cell=leaves[i].closest('td,th');let n=cell&&cell.nextElementSibling;while(n&&!tx(n))n=n.nextElementSibling;if(n&&norm(tx(n))!==want)return tx(n);let s=leaves[i].nextElementSibling;while(s&&!tx(s))s=s.nextElementSibling;if(s)return tx(s);for(let j=i+1;j<Math.min(i+4,leaves.length);j++){const t=tx(leaves[j]);if(t&&!leaves[i].contains(leaves[j])&&!leaves[j].contains(leaves[i]))return t;}}return '';};
 const byId=(d,prefix)=>{for(const e of d.querySelectorAll('[id]')){if(e.id.indexOf(prefix+'$')===0){const v=tx(e);if(v)return v;}}return '';};
+// v1.6.5 Fluid layouts: label/value pairs inside .ps_box-edit / .ps_box-control wrappers (div/span, no table), then an innerText line fallback inside the "PO information" block
+const fluid=(d,label)=>{const want=label.toLowerCase();for(const w of d.querySelectorAll('.ps_box-edit,.ps_box-control,.ps_box-group,.ps_box-value')){const l=w.querySelector('label,.ps_box-label,span.ps-label');if(!l||norm(tx(l))!==want)continue;const box=w.closest('.ps_box-edit,.ps_box-control,.ps_box-group')||w;const v=box.querySelector('.ps_box-value,.ps-text,input,textarea,select');if(v){const t=tx(v)||(v.value||'').trim();if(t&&norm(t)!==want)return t;}const t=tx(box).replace(new RegExp('^\\s*'+label.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\s*:?\\s*','i'),'').trim();if(t&&norm(t)!==want)return t;}return '';};
+const LABELS=['po number','po date','po status','terms','buyer','supplier id','supplier name','change order','requisition id','line number','line status'];
+const byLines=(d,label)=>{const raw=((d.body&&d.body.innerText)||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);const want=label.toLowerCase();let from=raw.findIndex(x=>/^po information$/i.test(x));if(from<0)from=0;for(let i=from;i<raw.length;i++){const x=raw[i];const same=x.toLowerCase().replace(/:$/,'');if(same===want){const n=raw[i+1];if(n&&!LABELS.includes(n.toLowerCase().replace(/:$/,'')))return n;}else if(x.toLowerCase().indexOf(want+':')===0){const t=x.slice(want.length+1).trim();if(t)return t;}}return '';};
 const info=()=>{const o={po:'',date:'',supplier_id:'',supplier:'',status:'',buyer:'',line:''};const key={po:['PO Number',0],date:['PO Date',1],status:['PO Status',2],buyer:['Buyer',4],supplier_id:['Supplier ID',5],supplier:['Supplier Name',6]};
- for(const d of docs()){for(const k in key){if(o[k])continue;o[k]=byId(d,IDS[key[k][1]][1])||adjacent(d,key[k][0]);}
+ for(const d of docs()){for(const k in key){if(o[k])continue;o[k]=byId(d,IDS[key[k][1]][1])||adjacent(d,key[k][0])||fluid(d,key[k][0])||byLines(d,key[k][0]);}
   if(!o.line){const v=adjacent(d,'Line Number');if(/^\d{1,4}$/.test(v))o.line=v;}}
  if(o.po&&!/^\d{6,}$/.test(o.po))o.po='';if(o.date&&!/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(o.date))o.date='';if(o.supplier_id&&!/^\d+$/.test(o.supplier_id))o.supplier_id='';
  return o;};
@@ -66,17 +70,23 @@ gulab_erp_supplier_has <- function(po) length(po$supplier_id) > 0L && any(nzchar
 
 # Orders (BU/REQ) that need a supplier read: PO known or ordering status, no Supplier ID/Name in the record or already stored in `df`. At most `limit`.
 gulab_erp_supplier_candidates <- function(records, df = NULL, limit = 15L) {
-  stored <- character()
+  # v1.6.5: a stored order is complete only when Supplier ID and Supplier / Vendor are both filled. Any local row with a PO Number and an empty
+  # Supplier ID or Supplier / Vendor is queued whatever its status, as is a PO known only from the ERP record.
+  complete <- character(); gap <- character()
   if (is.data.frame(df) && nrow(df) && all(c("ERP Business Unit", "ERP Requisition ID") %in% names(df))) {
     cl <- function(n) { v <- if (n %in% names(df)) as.character(df[[n]]) else rep("", nrow(df)); v[is.na(v)] <- ""; trimws(v) }
     key <- paste(cl("ERP Business Unit"), cl("ERP Requisition ID"), sep = "/")
-    stored <- unique(key[nzchar(cl("Supplier ID")) & nzchar(cl("Supplier Name"))])
+    ok <- nzchar(cl("Supplier ID")) & nzchar(cl("Supplier / Vendor"))
+    complete <- unique(key[nzchar(cl("Supplier ID")) & (nzchar(cl("Supplier Name")) | nzchar(cl("Supplier / Vendor")))]); gap <- unique(key[nzchar(cl("Purchase Order(s)")) & !ok])
+    complete <- setdiff(complete, gap)
   }
   seen <- character()
   for (r in records) {
     ref <- tryCatch(requisition_capture_reference(r$erp), error = function(e) list(unit = "", id = ""))
     key <- paste(ref$unit, ref$id, sep = "/")
-    if (!grepl("^[0-9]{5}/[0-9]{8,12}$", key) || key %in% stored || key %in% seen) next
+    if (!grepl("^[0-9]{5}/[0-9]{8,12}$", key) || key %in% seen) next
+    if (key %in% gap) { seen <- c(seen, key); next }
+    if (key %in% complete) next
     has_po <- length(r$po$po) > 0L && any(nzchar(r$po$po))
     if (gulab_erp_supplier_has(r$po)) next
     if (has_po || requisition_text(r$status) %in% gulab_erp_supplier_states) seen <- c(seen, key)

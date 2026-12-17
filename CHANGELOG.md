@@ -1,5 +1,11 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.6.5 (2026-12-17)
+Supplier ID is now a Requisitions column, and orders that already have a PO Number but no supplier are finally read.
+- Cause of the missed orders: `gulab_erp_flow_select` (scope "active") dropped any ERP order whose local row already had a PO Number unless the status was active, and `gulab_erp_supplier_candidates` only looked at the ERP record's own PO (never the local PO Number) and treated Supplier ID + Supplier Name as "complete" without checking Supplier / Vendor. Now any local row with a PO Number and an empty Supplier ID or Supplier / Vendor is selected and queued regardless of status or PO change (still capped at 15 per run).
+- Requisitions `Columns` menu: `Supplier ID` and `Supplier Name` appear right after `Supplier / Vendor` (off by default). The request detail shows both.
+- Extractor: added Fluid fallbacks for `.ps_box-edit` / `.ps_box-control` label/value pairs and an `innerText` line reader scoped to the `PO information` block (label line followed by its value line). Mock DOM tests cover both.
+
 ## v1.6.4 (2026-12-17)
 PO Inquiry (`PV_PO_LINE_INQ_FL`) extraction now handles both real page forms, and a real PO Date drives PO Dispatched At.
 - Extractor (`gulab_erp_po_extract_js`, now async and run with `awaitPromise`): walks the page and all same-origin iframes (nested too). Form A (opens on the `PO information` block): PO Number, PO Date, Supplier ID, Supplier Name by PeopleSoft element id, else by label-adjacent cell; Line Number from `Requisition Lines` (default 1). Form B (list with `Request Line` + `Supplier Name` headers): PO Number and Supplier Name read per row, then `img[src*="PT_NUI_CHEVRON"]` is clicked once per distinct PO to read Supplier ID + PO Date from the detail block, and Back restores the list. Output carries `@@LINE` JSON rows read by the new `gulab_erp_parse_po_lines()`; plain-text parsing is still the fallback.
