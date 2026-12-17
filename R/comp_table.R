@@ -172,7 +172,7 @@ requisition_detail_fields <- function(row, fields, store = NULL) {
 
 requisition_display <- function(df, store = NULL) {
   df <- requisition_fill_order_dates(df)
-  fields <- c("Record ID", "Request Date", "Item Description", "Project", "Total Price", "Quantity", "Requester", "Requisition Originator", "Status", "Priority",
+  fields <- c("Record ID", "Request Date", "Item Description", "Project", "Total Price", "Quantity", "Requester", "Requisition Originator", "Request Operator", "Status", "Priority",
     "Order Date", "Expected Delivery", "Received Date", "Request Category", "Purchase Channel", "Unit of Measure (UOM)", "Supplier / Vendor", "Supplier ID", "Supplier Name", "Ship To", "ERP Requisition ID", "Linked Orders", "Quantity Received", "Purchase Order(s)")
   display <- df[, intersect(fields, names(df)), drop = FALSE]
   display[] <- lapply(display, function(x) { x <- as.character(x); x[is.na(x)] <- ""; x })

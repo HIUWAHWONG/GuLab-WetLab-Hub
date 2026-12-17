@@ -3036,3 +3036,9 @@ html body .ln2-own-grid { display: grid; grid-template-columns: repeat(auto-fill
 html body .ln2-own-chk, html body .ln2-own-all { display: flex; align-items: center; gap: 6px; margin: 0; padding: 4px 8px; border: 1px solid var(--gl-line, #e5e7eb); border-radius: 6px; font-size: 12px; font-weight: 500; color: #374151; cursor: pointer; background: #fff; }
 html body .ln2-own-all { display: inline-flex; border-style: dashed; margin-top: 4px; }
 html body .ln2-own-modal .shiny-options-group { margin-bottom: 4px; }
+
+/* v1.6.6: Requisitions top bars wrap on narrow / half-width windows (funding capsules + action buttons never overlap) */
+#main_page .req-p4-bar1, #main_page .req-p4-bar2, #main_page .req-p4-actions { display: flex !important; flex-wrap: wrap !important; align-items: center; gap: 8px; }
+#main_page .req-p4-bar2 .req-toolbar-filters { flex: 1 1 200px; min-width: 0; }
+#main_page .req-p4-bar2 .req-toolbar-filters>.shiny-input-container:first-child { min-width: 180px; flex: 1 1 200px !important; }
+.req-batch-stock td { vertical-align: top; } .req-batch-stock .form-group, .req-batch-stock .checkbox { margin-bottom: 2px; }

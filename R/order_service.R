@@ -1342,7 +1342,7 @@ gulab_erp_sync_commit <- function(store,base,prepared,copy_file=file.copy) {
   environment(validate)<-list2env(list(get_sheet=function(s,n)if(n=="Requisitions")prospective else get_sheet(s,n)),parent=environment(funding_validate_request_change))
   for(entry in prepared$updates)warnings<-c(warnings,validate(store,entry$row,entry$old,historical=TRUE))
   for(entry in prepared$new)warnings<-c(warnings,validate(store,entry$row,old=NULL,ordering=nzchar(funding_request_project(entry$row))&&!entry$row$Status %in% c("Requested","Open")))
-  tables<-list()
+  tables<-list();new_ids<-character()
   if(length(prepared$new)) {
     counters<-get_sheet(store,"ID_Counters");allocation<-gulab_erp_sync_allocate(counters,current,length(prepared$new))
     tables$ID_Counters<-allocation$counters
@@ -1350,6 +1350,7 @@ gulab_erp_sync_commit <- function(store,base,prepared,copy_file=file.copy) {
       entry<-prepared$new[[i]];where<-which(as.character(prospective[["Record ID"]])==requisition_value(entry$row,"Record ID"))
       if(length(where)!=1L)stop("New-line identity is ambiguous; no changes saved.")
       prospective[["Record ID"]][where]<-allocation$ids[i]
+      new_ids<-c(new_ids,allocation$ids[i])
       detail<-paste0("One-click ERP browser import. ERP ",entry$source$erp,"; ",if(entry$source$kind=="header")"user confirmed one-item header total, counted once"else"item line total counted once", "; Order Date used ERP requisition date; unknown lab receipt dates remain blank.",if(length(entry$related))paste0(" Repeat purchase reviewed: ",paste(entry$related,collapse=", "))else"")
       prospective[where,]<-requisition_add_history(prospective[where,,drop=FALSE],actor,detail)
     }
@@ -1363,6 +1364,16 @@ gulab_erp_sync_commit <- function(store,base,prepared,copy_file=file.copy) {
     where<-which(as.character(prospective[["Record ID"]])==g$id)
     if(length(where)==1L)prospective[where,]<-requisition_add_history(prospective[where,,drop=FALSE],actor,paste0("Linked with the other requests of the same ERP order in Merged Group ",g$group))
   }
+  # v1.6.6: Sync with ERP stamps Request Operator; matched requests keep (or inherit) their Requester and Request Operator.
+  if(!"Request Operator"%in%names(prospective))prospective[["Request Operator"]]<-""
+  rid<-as.character(prospective[["Record ID"]]);op<-as.character(prospective[["Request Operator"]]);op[is.na(op)]<-""
+  op[rid%in%new_ids]<-requisition_operator_erp
+  for(entry in prepared$updates){
+    w<-which(rid==requisition_value(entry$old,"Record ID"));if(length(w)!=1L)next
+    if(!nzchar(trimws(op[w])))op[w]<-if(nzchar(requisition_value(entry$old,"Request Operator")))requisition_value(entry$old,"Request Operator")else requisition_operator_erp
+    if(!nzchar(trimws(requisition_text(prospective[["Requester"]][w]))))prospective[["Requester"]][w]<-requisition_value(entry$old,"Requester")
+  }
+  prospective[["Request Operator"]]<-op
   if(anyDuplicated(as.character(prospective[["Record ID"]])))stop("Duplicate internal Record ID; no changes saved.")
   prospective<-requisition_fill_order_dates(prospective)
   prospective<-prospective[,setdiff(names(prospective),c("ERP Status","ERP Receipt Status")),drop=FALSE]
