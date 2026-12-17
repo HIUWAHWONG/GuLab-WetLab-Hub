@@ -195,7 +195,16 @@ requisition_stamp_lifecycle <- function(new, old = NULL, now = Sys.time()) {
     m <- match(ids, as.character(old[["Record ID"]])); prev <- ifelse(is.na(m), "", trimws(as.character(old$Status[m]))); prev[is.na(prev)] <- ""
   }
   blank <- function(nm) { v <- as.character(new[[nm]]); is.na(v) | !nzchar(trimws(v)) }
-  hit <- st %in% requisition_dispatched_states & st != prev & blank("PO Dispatched At"); new[["PO Dispatched At"]][hit] <- stamp
+  # v1.6.3: a scraped PO Date is the real dispatch date and wins over the "now" fallback (first time the status became Dispatched).
+  pod <- if ("PO Date" %in% names(new)) requisition_parse_stamp(new[["PO Date"]]) else as.POSIXct(rep(NA_real_, nrow(new)), origin = "1970-01-01", tz = "UTC")
+  pod_txt <- format(pod, "%Y-%m-%d")
+  hit <- st %in% requisition_dispatched_states & st != prev & blank("PO Dispatched At"); new[["PO Dispatched At"]][hit] <- ifelse(is.na(pod[hit]), stamp, pod_txt[hit])
+  # An existing stamp is replaced only when it carries a time of day (written by the "now" fallback; a PO Date stamp is date-only, so this is idempotent
+  # and a hand-entered date is kept) and its date differs from the PO Date.
+  cur <- trimws(as.character(new[["PO Dispatched At"]])); cur[is.na(cur)] <- ""
+  fallback <- grepl("^[0-9]{4}-[0-9]{2}-[0-9]{2}[ T][0-9]{2}:[0-9]{2}", cur)
+  fix <- st %in% c(requisition_dispatched_states, "Partially Dispatched", "Partially Received", "PO(s) Partially Completed", requisition_received_states) & !is.na(pod) & fallback & substr(cur, 1L, 10L) != pod_txt
+  new[["PO Dispatched At"]][fix] <- pod_txt[fix]
   hit <- st %in% requisition_received_states & st != prev & blank("Received At"); new[["Received At"]][hit] <- stamp
   new
 }

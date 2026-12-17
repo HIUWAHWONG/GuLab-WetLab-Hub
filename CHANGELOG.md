@@ -1,5 +1,13 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.6.4 (2026-12-17)
+PO Inquiry (`PV_PO_LINE_INQ_FL`) extraction now handles both real page forms, and a real PO Date drives PO Dispatched At.
+- Extractor (`gulab_erp_po_extract_js`, now async and run with `awaitPromise`): walks the page and all same-origin iframes (nested too). Form A (opens on the `PO information` block): PO Number, PO Date, Supplier ID, Supplier Name by PeopleSoft element id, else by label-adjacent cell; Line Number from `Requisition Lines` (default 1). Form B (list with `Request Line` + `Supplier Name` headers): PO Number and Supplier Name read per row, then `img[src*="PT_NUI_CHEVRON"]` is clicked once per distinct PO to read Supplier ID + PO Date from the detail block, and Back restores the list. Output carries `@@LINE` JSON rows read by the new `gulab_erp_parse_po_lines()`; plain-text parsing is still the fallback.
+- Inactive tab: a "tab is inactive" page (or CDP error) makes the reader activate the background tab just for the read and re-activate the signed-in tab afterwards.
+- A supplier name alone (no Supplier ID) now counts as found, so Supplier / Vendor autofill works from the list. Orders with several suppliers keep each distinct one (comma-joined, as PO numbers already are).
+- PO Dispatched At (`requisition_stamp_lifecycle`): a PO Date, when present, is used as the stamp at the first Dispatched transition (fallback: that time, as before). An existing stamp is replaced only if it has a time of day (i.e. it was the "now" fallback), the order has reached a dispatched/received status, and its date differs from PO Date; date-only stamps (PO Date or hand-entered) are never changed, so this is idempotent.
+- Tests: `tools/V162_DOM_TEST.js` (mock form A with ids, form A plain cells, form B list + chevron + Back, inactive page), `tools/V162_TEST.R` (25 checks).
+
 ## v1.6.3 (2026-12-17)
 Bulk Rack / Box owner assignment for LN2 Tank 1, Tank 2 and every Freezer layout, wired into My boxes.
 - Spec vs code: there was no stored Rack/Box owner before. `ln2_box_owners()` already read an `Owner` column from `tanks/tank_boxes.csv`, but `ln2_box_cols` did not include it, so it could never be saved and "My boxes" only fell back to the person who put most vials in. There is no `comp_grid.R`-level owner code and Freezer layouts (`R/phase3.R`, `freezer_layout_server`) had no My boxes filter or top bar at all; they are not part of the two-row LN2 bar.
