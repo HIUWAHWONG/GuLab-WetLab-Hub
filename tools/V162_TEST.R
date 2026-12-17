@@ -45,6 +45,24 @@ shiny::isolate({
   b <- gulab_erp_apply_pos(mk("B", "Fisher Scientific"), found, "admin")$df
   check("autofill: an existing Supplier / Vendor is never overwritten there", identical(b[["Supplier / Vendor"]][1], "Fisher Scientific") && identical(b[["Supplier Name"]][1], "UNIVERSITY OF CALIFORNIA LOS ANG (UCLA)"))
   check("supplier read does not touch Original * snapshot fields", !any(grepl("^Original", names(f))))
+
+  # ---- v1.6.3: @@LINE rows (forms A / B), PO Date priority for PO Dispatched At ----
+  txtB <- paste0("Request Line\nSupplier Name\n@@LINE\t", '{"line":"1","po":"3000111111","date":"12/10/2026","supplier_id":"0000011111","supplier":"MSE SUPPLIES LLC"}',
+                 "\n@@LINE\t", '{"line":"2","po":"3000222222","date":"12/12/2026","supplier_id":"","supplier":"FISHER SCIENTIFIC CO"}')
+  pl <- gulab_erp_parse_po_lines(txtB)
+  check("parse lines: per-line PO / date / supplier kept as distinct values", identical(pl$po, c("3000111111", "3000222222")) && identical(pl$supplier, c("MSE SUPPLIES LLC", "FISHER SCIENTIFIC CO")) && identical(pl$supplier_id, "0000011111") && length(pl$lines) == 2L)
+  check("parse lines: text without @@LINE falls back to the plain parser", identical(gulab_erp_parse_po_lines(PO)$supplier_id, "0000008352"))
+  rb <- gulab_erp_sync_suppliers(NULL, recs[1], reader = function(url, key) txtB)
+  check("sync: a supplier name without Supplier ID (form B list only) still counts as found", rb$found == 1L && identical(rb$records[[1]]$po$supplier, c("MSE SUPPLIES LLC", "FISHER SCIENTIFIC CO")))
+  st <- function(df, old = NULL) requisition_stamp_lifecycle(df, old, now = as.POSIXct("2026-12-18 09:30:00", tz = "UTC"))[["PO Dispatched At"]]
+  mk2 <- function(status, podate, stamp) data.frame(`Record ID` = "R1", Status = status, `PO Date` = podate, `PO Dispatched At` = stamp, `Received At` = "", check.names = FALSE, stringsAsFactors = FALSE)
+  old0 <- mk2("Approved", "", "")
+  check("stamp: first Dispatched uses the scraped PO Date", identical(st(mk2("PO(s) Dispatched", "2026-12-10", ""), old0), "2026-12-10"))
+  check("stamp: no PO Date -> first-Dispatched time as before", identical(st(mk2("PO(s) Dispatched", "", ""), old0), "2026-12-18 09:30:00"))
+  check("stamp: PO Date replaces an earlier 'now' fallback stamp (has a time)", identical(st(mk2("PO(s) Dispatched", "2026-12-10", "2026-12-17 22:00:00"), mk2("PO(s) Dispatched", "", "2026-12-17 22:00:00")), "2026-12-10"))
+  check("stamp: a date-only (hand-entered or PO Date) stamp is kept", identical(st(mk2("PO(s) Dispatched", "2026-12-10", "2026-12-11"), mk2("PO(s) Dispatched", "", "2026-12-11")), "2026-12-11"))
+  check("stamp: not-yet-dispatched orders are not stamped from PO Date", identical(st(mk2("PO(s) Created", "2026-12-10", ""), old0), ""))
+  check("stamp: replacement is idempotent", identical(st(mk2("Received", "2026-12-10", "2026-12-10")), "2026-12-10"))
 })
 
 # credentials: the vault and the keyring mirror (stubbed) stay in step; sodium is not required when keyring works

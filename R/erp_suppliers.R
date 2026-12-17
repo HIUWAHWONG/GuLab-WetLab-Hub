@@ -3,8 +3,64 @@
 # "PO information" block is read (PO Number, PO Date, PO Status, Buyer, Supplier ID, Supplier Name) and the result is merged into the record's `po`
 # field, which gulab_erp_sync_fields() already turns into Supplier ID / Supplier Name / PO columns (and now Supplier / Vendor).
 gulab_erp_supplier_states <- c("PO(s) Created", "PO(s) Dispatched", "Partially Dispatched", "Partially Received", "Received", "PO(s) Partially Completed", "PO(s) Completed")
-# Same extractor as gulab_erp_read_pos: page text plus the PeopleSoft element ids (PO information block), page and same-origin iframes.
-gulab_erp_po_extract_js <- "(()=>{const m=[['PO Number','PV_PO_REQV_VW2_PO_ID'],['PO Date','PV_PO_REQV_VW2_PO_DT'],['PO Status','PV_PO_REQV_VW2_PO_STATUS'],['Terms','PV_PO_REQV_VW2_PYMNT_TERMS_CD'],['Buyer','PV_PO_REQV_VW2_BUYER_ID'],['Supplier ID','PV_PO_REQV_VW2_VENDOR_ID'],['Supplier Name','VENDOR_NAME1']];const ds=[document];for(const f of document.querySelectorAll('iframe')){try{ds.push(f.contentDocument)}catch(e){}}const t=[];for(const d of ds){if(!d)continue;if(d.body)t.push(d.body.innerText);const all=Array.from(d.querySelectorAll('[id]'));for(const p of m){for(const e of all){if(e.id.indexOf(p[1]+'$')===0){const v=(e.textContent||'').trim();if(v)t.push(p[0]+'\\t'+v)}}}}return t.join('\\n')})()"
+# v1.6.3 extractor, run inside the PO Inquiry tab (async: Runtime.evaluate(awaitPromise = TRUE)). It walks the page and every same-origin iframe (nested too) and
+# understands both renderings of PV_PO_LINE_INQ_FL:
+#  A) a single request line opens straight on the "PO information" block (PO Number / PO Date / Supplier ID / Supplier Name; Line Number from "Requisition Lines", default 1);
+#  B) a multi-row list with "Request Line" and "Supplier Name" headers: PO Number + Supplier Name are read from each row, then the row's chevron
+#     (img[src*="PT_NUI_CHEVRON"]) is clicked once per distinct PO to reach the same detail block (Supplier ID, PO Date), and the list is restored with Back.
+# Output: the page text (+ PeopleSoft element-id values) for gulab_erp_parse_po, then one "@@LINE\t{json}" per request line for gulab_erp_parse_po_lines.
+# "@@INACTIVE" is returned when PeopleSoft says "tab is inactive" (the R side then activates the tab briefly and restores the previous one).
+gulab_erp_po_extract_js <- r"----((async()=>{
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const IDS=[['PO Number','PV_PO_REQV_VW2_PO_ID'],['PO Date','PV_PO_REQV_VW2_PO_DT'],['PO Status','PV_PO_REQV_VW2_PO_STATUS'],['Terms','PV_PO_REQV_VW2_PYMNT_TERMS_CD'],['Buyer','PV_PO_REQV_VW2_BUYER_ID'],['Supplier ID','PV_PO_REQV_VW2_VENDOR_ID'],['Supplier Name','VENDOR_NAME1']];
+const docs=(d=document,acc=[],depth=0)=>{acc.push(d);if(depth>4)return acc;for(const f of d.querySelectorAll('iframe,frame')){try{if(f.contentDocument)docs(f.contentDocument,acc,depth+1)}catch(e){}}return acc;};
+const tx=e=>((e&&(e.innerText||e.textContent))||'').replace(/\s+/g,' ').trim();
+const norm=s=>tx({textContent:s}).replace(/:$/,'').toLowerCase();
+const inactive=()=>docs().some(d=>/tab is inactive/i.test((d.body&&d.body.innerText)||''));
+// value written next to a label: the next cell / sibling / next leaf element in document order
+const adjacent=(d,label)=>{const want=label.toLowerCase();const leaves=Array.from(d.querySelectorAll('td,th,span,label,div,b,strong,dt,dd')).filter(e=>(!e.querySelector('td,th,div,table')||e.children.length===0)&&e.getClientRects().length>0&&!e.closest('th'));for(let i=0;i<leaves.length;i++){if(norm(tx(leaves[i]))!==want)continue;const cell=leaves[i].closest('td,th');let n=cell&&cell.nextElementSibling;while(n&&!tx(n))n=n.nextElementSibling;if(n&&norm(tx(n))!==want)return tx(n);let s=leaves[i].nextElementSibling;while(s&&!tx(s))s=s.nextElementSibling;if(s)return tx(s);for(let j=i+1;j<Math.min(i+4,leaves.length);j++){const t=tx(leaves[j]);if(t&&!leaves[i].contains(leaves[j])&&!leaves[j].contains(leaves[i]))return t;}}return '';};
+const byId=(d,prefix)=>{for(const e of d.querySelectorAll('[id]')){if(e.id.indexOf(prefix+'$')===0){const v=tx(e);if(v)return v;}}return '';};
+const info=()=>{const o={po:'',date:'',supplier_id:'',supplier:'',status:'',buyer:'',line:''};const key={po:['PO Number',0],date:['PO Date',1],status:['PO Status',2],buyer:['Buyer',4],supplier_id:['Supplier ID',5],supplier:['Supplier Name',6]};
+ for(const d of docs()){for(const k in key){if(o[k])continue;o[k]=byId(d,IDS[key[k][1]][1])||adjacent(d,key[k][0]);}
+  if(!o.line){const v=adjacent(d,'Line Number');if(/^\d{1,4}$/.test(v))o.line=v;}}
+ if(o.po&&!/^\d{6,}$/.test(o.po))o.po='';if(o.date&&!/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(o.date))o.date='';if(o.supplier_id&&!/^\d+$/.test(o.supplier_id))o.supplier_id='';
+ return o;};
+const detail=()=>{const o=info();return !!(o.supplier_id||(o.po&&o.date))&&!listTable();};
+const listTable=()=>{for(const d of docs()){for(const t of d.querySelectorAll('table')){const hs=Array.from(t.querySelectorAll('th,td')).map(c=>norm(tx(c)));if(hs.includes('request line')&&hs.includes('supplier name')){const hr=Array.from(t.querySelectorAll('tr')).find(r=>{const c=Array.from(r.children).map(x=>norm(tx(x)));return c.includes('request line')&&c.includes('supplier name');});if(hr&&(t.getClientRects().length>0))return {t,hr};}}}return null;};
+const listRows=()=>{const L=listTable();if(!L)return [];const head=Array.from(L.hr.children).map(c=>norm(tx(c)));const ix=n=>head.indexOf(n);const out=[];let on=false;for(const r of L.t.querySelectorAll('tr')){if(r===L.hr){on=true;continue;}if(!on)continue;const c=Array.from(r.children);if(c.length<2||c.some(x=>x.querySelector&&x.querySelector('table')))continue;const line=tx(c[ix('request line')]);if(!/^\d{1,4}$/.test(line))continue;const poIx=head.findIndex(h=>h==='po number'||h==='po id'||h==='po');const po=poIx>=0?tx(c[poIx]):(tx(r).match(/\b\d{10}\b/)||[''])[0];out.push({line,po:/^\d{6,}$/.test(po)?po:'',supplier:tx(c[ix('supplier name')]),chev:r.querySelector('img[src*="PT_NUI_CHEVRON"]')});}return out;};
+const click=e=>{const t=e.closest('a,button,[onclick],[role=button]')||e;t.scrollIntoView&&t.scrollIntoView({block:'center'});t.click();};
+const backButton=()=>{for(const d of docs()){const e=d.querySelector('#PT_WORK_PT_BUTTON_BACK,[id$="PT_BUTTON_BACK"],[id*="PT_BACK"],a[title="Back"],button[title="Back"],[aria-label="Back"]');if(e)return e;}return null;};
+const until=async(fn,ms)=>{const t0=Date.now();while(Date.now()-t0<ms){let v=false;try{v=fn();}catch(e){}if(v)return true;await sleep(250);}return false;};
+const text=()=>{const t=[];for(const d of docs()){if(d.body)t.push(d.body.innerText);const all=Array.from(d.querySelectorAll('[id]'));for(const p of IDS){for(const e of all){if(e.id.indexOf(p[1]+'$')===0){const v=tx(e);if(v)t.push(p[0]+'\t'+v);}}}}return t.join('\n');};
+await until(()=>listTable()||info().po||info().supplier||inactive(),6000);
+if(inactive())return '@@INACTIVE';
+const lines=[];let raw=text();
+if(listTable()){
+ const rows=listRows();const done={};
+ for(let i=0;i<rows.length;i++){const r=rows[i];let d=r.po&&done[r.po];
+  if(!d){d={po:r.po,date:'',supplier_id:'',supplier:r.supplier};
+   const fresh=listRows()[i];const chev=fresh&&fresh.chev;
+   if(chev){click(chev);if(await until(detail,9000)){const o=info();d={po:o.po||r.po,date:o.date,supplier_id:o.supplier_id,supplier:o.supplier||r.supplier};raw+='\n'+text();}
+    else if(inactive())return '@@INACTIVE';
+    const b=backButton();if(b)click(b);else{try{history.back()}catch(e){}}
+    await until(()=>listTable()&&listRows().length>=rows.length,9000);}
+   if(r.po)done[r.po]=d;}
+  lines.push({line:r.line,po:d.po||r.po,date:d.date,supplier_id:d.supplier_id,supplier:d.supplier||r.supplier});}
+}else{const o=info();if(o.po||o.supplier||o.supplier_id)lines.push({line:o.line||'1',po:o.po,date:o.date,supplier_id:o.supplier_id,supplier:o.supplier});}
+return raw+'\n'+lines.map(l=>'@@LINE\t'+JSON.stringify(l)).join('\n');
+})())----"
+
+# Page text from the extractor -> list(po, date, status, buyer, supplier_id, supplier [, lines]). The "@@LINE" JSON rows (one per request line) win over
+# the plain-text parse for PO / date / supplier; status and buyer still come from the text. Several lines with different suppliers keep every distinct one.
+gulab_erp_parse_po_lines <- function(text) {
+  text <- as.character(text); p <- gulab_erp_parse_po(text)
+  rows <- grep("^@@LINE\t", unlist(strsplit(gsub("\r", "", text), "\n", fixed = TRUE)), value = TRUE)
+  ls <- lapply(sub("^@@LINE\t", "", rows), function(x) tryCatch(jsonlite::fromJSON(x), error = function(e) NULL)); ls <- Filter(Negate(is.null), ls)
+  if (!length(ls)) return(p)
+  pick <- function(n) { v <- trimws(unlist(lapply(ls, function(l) as.character(l[[n]] %||% "")))); unique(v[nzchar(v)]) }
+  for (n in c("po", "date", "supplier_id", "supplier")) { v <- pick(n); if (length(v)) p[[n]] <- v }
+  p$lines <- ls; p
+}
 
 gulab_erp_supplier_has <- function(po) length(po$supplier_id) > 0L && any(nzchar(po$supplier_id)) && length(po$supplier) > 0L && any(nzchar(po$supplier))
 
@@ -56,15 +112,20 @@ gulab_erp_sync_suppliers <- function(browser, records, df = NULL, limit = 15L, p
   if (is.null(reader)) {
     targets <- gulab_erp_project_targets(browser); if (!length(targets)) stop("ERP is not connected. Open ERP and finish login/MFA first.")
     base_url <- as.character(targets[[1L]]$url)
+    restore_id <- attr(browser$owner, "gulab_erp_last_target", exact = TRUE); if (is.null(restore_id)) restore_id <- browser$tab$get_target_id()
     reader <- function(url, key) {
       tid <- tryCatch(browser$owner$Target$createTarget(url = url, background = TRUE, timeout_ = 10)$targetId, error = function(e) NULL)
       if (is.null(tid)) return("")
-      on.exit(try(browser$owner$Target$closeTarget(targetId = tid, timeout_ = 3), silent = TRUE), add = TRUE)
+      activated <- FALSE
+      on.exit({ try(browser$owner$Target$closeTarget(targetId = tid, timeout_ = 3), silent = TRUE); if (activated) try(browser$owner$Target$activateTarget(targetId = restore_id), silent = TRUE) }, add = TRUE)
       text <- ""; req <- strsplit(key, "/", fixed = TRUE)[[1L]][2L]; tab <- gulab_erp_project_tab(browser, tid)
+      run <- function() tryCatch(as.character(tab$Runtime$evaluate(expression = gulab_erp_po_extract_js, awaitPromise = TRUE, returnByValue = TRUE, timeout_ = 90)$result$value), error = function(e) if (grepl("inactive", conditionMessage(e), ignore.case = TRUE)) "@@INACTIVE" else "")
       t0 <- gulab_erp_project_clock()
       repeat {
         Sys.sleep(0.6)
-        text <- tryCatch(as.character(tab$Runtime$evaluate(expression = gulab_erp_po_extract_js, returnByValue = TRUE, timeout_ = 5)$result$value), error = function(e) "")
+        text <- run()
+        # PeopleSoft refuses to render a background tab ("tab is inactive"): bring it to the front just for the read, then put the signed-in tab back
+        if (identical(trimws(text), "@@INACTIVE") && !activated) { try(browser$owner$Target$activateTarget(targetId = tid), silent = TRUE); activated <- TRUE; Sys.sleep(0.8); text <- run() }
         if (grepl(req, text, fixed = TRUE) && grepl("Supplier Name", text, fixed = TRUE)) break
         if (gulab_erp_project_clock() - t0 > page_seconds) break
       }
@@ -77,8 +138,8 @@ gulab_erp_sync_suppliers <- function(browser, records, df = NULL, limit = 15L, p
     part <- strsplit(keys[i], "/", fixed = TRUE)[[1L]]
     url <- gulab_erp_supplier_url(if (nzchar(base_url)) base_url else "https://erp.invalid/psc/SITE/", part[1L], part[2L])
     text <- tryCatch(reader(url, keys[i]), error = function(e) "")
-    p <- gulab_erp_parse_po(text)
-    if (gulab_erp_supplier_has(p)) found[[keys[i]]] <- p else out$failed <- c(out$failed, keys[i])
+    p <- gulab_erp_parse_po_lines(text)
+    if (length(p$supplier) && any(nzchar(p$supplier))) found[[keys[i]]] <- p else out$failed <- c(out$failed, keys[i])
   }
   out$records <- gulab_erp_supplier_merge(records, found); out$found <- length(found)
   out
