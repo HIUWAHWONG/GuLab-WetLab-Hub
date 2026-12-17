@@ -328,6 +328,70 @@ ln2_box_owners <- function(slots, boxes) {
   out
 }
 
+# ---- Rack / Box owner assignment (v1.6.3): shared by the LN2 tank pages and the Freezer layouts page --------------------------
+# Owner lives in tank_boxes.csv (column Owner, one row per box). A rack owner is simply "every box of the rack has the same owner".
+spatial_member_names <- function(store) {
+  dir <- tryCatch(inventory_user_directory(get_sheet(store, "User_Access")), error = function(e) NULL)
+  nm <- if (!is.null(dir) && nrow(dir)) dir$name else character()
+  kn <- tryCatch(site_cfg("known_users", NULL), error = function(e) NULL)
+  if (is.data.frame(kn) && "label" %in% names(kn)) nm <- c(nm, as.character(kn$label)) else if (is.character(kn)) nm <- c(nm, kn)
+  nm <- trimws(nm); sort(unique(nm[nzchar(nm)]))
+}
+# Set (or clear, owner = "") the owner of the listed boxes; keeps Note / Updated; drops rows that become completely empty. Returns the number of boxes changed.
+spatial_assign_owner <- function(tank, racks, boxes, owner) {
+  owner <- trimws(as.character(owner %||% "")); if (identical(tolower(owner), "unassigned")) owner <- ""
+  key <- paste(racks, boxes, sep = "|"); n <- length(unique(key))
+  ln2_boxes_edit(function(d) {
+    for (k in unique(key)) { rb <- strsplit(k, "|", fixed = TRUE)[[1]]; i <- which(d$Tank == tank & d$Rack == rb[1] & d$Box == rb[2])
+      if (length(i)) d$Owner[i] <- owner else if (nzchar(owner)) d <- rbind(d, data.frame(Tank = tank, Rack = rb[1], Box = rb[2], Note = "", Updated = "", Owner = owner, stringsAsFactors = FALSE)) }
+    d[!(d$Tank == tank & !nzchar(d$Owner) & !nzchar(d$Note) & !nzchar(d$Updated)), , drop = FALSE] })
+  n
+}
+# Owner shown on the button: the common owner of the rack's boxes, "Mixed" when they differ, "" when nobody owns any box.
+spatial_rack_owner <- function(boxes, rack, nbox) {
+  o <- vapply(as.character(seq_len(nbox)), function(b) { i <- which(boxes$Rack == rack & boxes$Box == b); if (length(i)) trimws(boxes$Owner[i[1]]) else "" }, "")
+  u <- unique(o); if (length(u) == 1L) u else if (all(!nzchar(u[u != ""])) && length(u) <= 1L) "" else "Mixed"
+}
+# The modal. racks = labels, nbox = boxes per rack (named by rack), mode = "racks" | "boxes".
+spatial_owner_modal <- function(ns, members, racks, nbox, cur_rack, cur_box, cur_owner, mode = "racks", boxes_only_current = FALSE) {
+  chk <- function(id, choices, sel, all_id, all_lbl) tagList(tags$label(class = "ln2-own-all", tags$input(type = "checkbox", id = ns(all_id), onclick = sprintf("var c=this.checked;document.querySelectorAll('#%s input[type=checkbox]').forEach(function(x){x.checked=c});Shiny.setInputValue('%s',c?%s:['__none'],{priority:'event'})", ns(paste0(id, "_wrap")), ns(id), jsonlite::toJSON(unname(choices)))), all_lbl),
+    tags$script(HTML(sprintf("Shiny.setInputValue('%s',%s,{priority:'event'})", ns(id), jsonlite::toJSON(if (length(sel)) as.character(sel) else "__none")))),
+    div(id = ns(paste0(id, "_wrap")), class = "ln2-own-grid", lapply(choices, function(v) tags$label(class = "ln2-own-chk", tags$input(type = "checkbox", value = v, checked = if (v %in% sel) NA else NULL,
+      onclick = sprintf("var w=document.getElementById('%s'),a=[];w.querySelectorAll('input:checked').forEach(function(x){a.push(x.value)});Shiny.setInputValue('%s',a.length?a:['__none'],{priority:'event'})", ns(paste0(id, "_wrap")), ns(id))), v))))
+  modalDialog(size = "m", easyClose = TRUE, title = "Assign owner", class = "ln2-own-modal",
+    selectInput(ns("own_to"), "Assign to", c("Unassigned", members), selected = if (nzchar(cur_owner) && cur_owner %in% members) cur_owner else "Unassigned", width = "100%"),
+    radioButtons(ns("own_mode"), NULL, c("By Racks (Bulk)" = "racks", "By Boxes in Current Rack" = "boxes"), selected = mode, inline = TRUE),
+    conditionalPanel(sprintf("input['%s'] == 'racks'", ns("own_mode")), chk("own_racks", racks, cur_rack, "own_racks_all", "Select all Racks")),
+    conditionalPanel(sprintf("input['%s'] == 'boxes'", ns("own_mode")), div(class = "ln2-hint", paste0("Boxes in Rack ", cur_rack)), chk("own_boxes", as.character(seq_len(nbox[[cur_rack]] %||% 0L)), cur_box, "own_boxes_all", "Select all Boxes")),
+    footer = tagList(modalButton("Cancel"), actionButton(ns("own_ok"), "Save Assignment", class = "btn btn-primary")))
+}
+
+# Owner of one box from the ln2_box_owners() vector ("" when the box is unknown / empty).
+spatial_owner_of <- function(o, rack, box) { v <- unname(o[paste(rack, box, sep = "|")]); if (!length(v) || is.na(v[1])) "" else trimws(v[1]) }
+
+# Server side of the owner button / modal. ctx: tank(), racks(), nbox() (named by rack), cur_rack(), cur_box(), boxes() (tank_boxes rows), after() (refresh), audit().
+spatial_owner_server <- function(input, session, store, ctx) {
+  ns <- session$ns; is_admin <- function() isTRUE(tryCatch(inventory_can_add(store), error = function(e) FALSE))
+  open_it <- function(mode) {
+    if (!is_admin()) return(showNotification("Only an inventory administrator (Super_Admin or Inventory_Manager) can assign owners.", type = "warning"))
+    rk <- ctx$cur_rack(); bx <- ctx$boxes(); nb <- ctx$nbox(); cb <- as.character(ctx$cur_box()); i <- which(bx$Rack == rk & bx$Box == cb)
+    cur <- if (identical(mode, "boxes")) (if (length(i)) trimws(bx$Owner[i[1]]) else "") else spatial_rack_owner(bx, rk, nb[[rk]] %||% 0L)
+    showModal(spatial_owner_modal(ns, spatial_member_names(store), ctx$racks(), nb, rk, if (identical(cb, "all")) character() else cb, cur, mode))
+  }
+  observeEvent(input$own_open, open_it("racks"), ignoreInit = TRUE)
+  observeEvent(input$own_open_box, open_it("boxes"), ignoreInit = TRUE)
+  observeEvent(input$own_ok, tryCatch({
+    if (!is_admin()) stop("Only an inventory administrator can assign owners.")
+    who <- input$own_to %||% "Unassigned"; mode <- input$own_mode %||% "racks"; nb <- ctx$nbox(); tank <- ctx$tank()
+    if (identical(mode, "racks")) { rk <- setdiff(as.character(unlist(input$own_racks)), "__none"); if (!length(rk)) stop("Tick at least one rack.")
+      rb <- do.call(rbind, lapply(rk, function(r) data.frame(r = r, b = as.character(seq_len(nb[[r]] %||% 0L)), stringsAsFactors = FALSE))) }
+    else { bs <- setdiff(as.character(unlist(input$own_boxes)), "__none"); if (!length(bs)) stop("Tick at least one box."); rb <- data.frame(r = ctx$cur_rack(), b = bs, stringsAsFactors = FALSE) }
+    n <- spatial_assign_owner(tank, rb$r, rb$b, who); removeModal(); ctx$after()
+    tryCatch(safe_append_audit_log(store, "Box owner assigned", "LN2", record_id = paste0(tank, " ", paste(unique(rb$r), collapse = ",")), details = paste0(n, " box(es) -> ", who)), error = function(e) NULL)
+    showNotification(paste0(n, " box", if (n != 1L) "es", " now ", if (identical(who, "Unassigned")) "unassigned" else paste0("owned by ", who), "."), type = "message", duration = 5)
+  }, error = function(e) showNotification(conditionMessage(e), type = "error")), ignoreInit = TRUE)
+}
+
 ln2_is_mine <- function(owner, keys) { o <- tolower(trimws(as.character(owner))); nzchar(o) & (o %in% keys | sub(" .*$", "", o) %in% keys) }
 
 # ---- 3. Dymo label printing (4 fixed lines) ---------------------------------------------------------------------------------

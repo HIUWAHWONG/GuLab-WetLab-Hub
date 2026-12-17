@@ -1,12 +1,21 @@
 # Gu Lab Wet Lab Hub changelog
 
-## v1.6.3 (2026-12-17)
+## v1.6.4 (2026-12-17)
 PO Inquiry (`PV_PO_LINE_INQ_FL`) extraction now handles both real page forms, and a real PO Date drives PO Dispatched At.
 - Extractor (`gulab_erp_po_extract_js`, now async and run with `awaitPromise`): walks the page and all same-origin iframes (nested too). Form A (opens on the `PO information` block): PO Number, PO Date, Supplier ID, Supplier Name by PeopleSoft element id, else by label-adjacent cell; Line Number from `Requisition Lines` (default 1). Form B (list with `Request Line` + `Supplier Name` headers): PO Number and Supplier Name read per row, then `img[src*="PT_NUI_CHEVRON"]` is clicked once per distinct PO to read Supplier ID + PO Date from the detail block, and Back restores the list. Output carries `@@LINE` JSON rows read by the new `gulab_erp_parse_po_lines()`; plain-text parsing is still the fallback.
 - Inactive tab: a "tab is inactive" page (or CDP error) makes the reader activate the background tab just for the read and re-activate the signed-in tab afterwards.
 - A supplier name alone (no Supplier ID) now counts as found, so Supplier / Vendor autofill works from the list. Orders with several suppliers keep each distinct one (comma-joined, as PO numbers already are).
 - PO Dispatched At (`requisition_stamp_lifecycle`): a PO Date, when present, is used as the stamp at the first Dispatched transition (fallback: that time, as before). An existing stamp is replaced only if it has a time of day (i.e. it was the "now" fallback), the order has reached a dispatched/received status, and its date differs from PO Date; date-only stamps (PO Date or hand-entered) are never changed, so this is idempotent.
 - Tests: `tools/V162_DOM_TEST.js` (mock form A with ids, form A plain cells, form B list + chevron + Back, inactive page), `tools/V162_TEST.R` (25 checks).
+
+## v1.6.3 (2026-12-17)
+Bulk Rack / Box owner assignment for LN2 Tank 1, Tank 2 and every Freezer layout, wired into My boxes.
+- Spec vs code: there was no stored Rack/Box owner before. `ln2_box_owners()` already read an `Owner` column from `tanks/tank_boxes.csv`, but `ln2_box_cols` did not include it, so it could never be saved and "My boxes" only fell back to the person who put most vials in. There is no `comp_grid.R`-level owner code and Freezer layouts (`R/phase3.R`, `freezer_layout_server`) had no My boxes filter or top bar at all; they are not part of the two-row LN2 bar.
+- `tank_boxes.csv` gains an `Owner` column (legacy files are upgraded in memory on read; Box Note saves keep the owner; box move/swap carries it). A rack owner is derived: all boxes of the rack share one owner (shown as "Mixed" otherwise). Assigning a rack writes every box of it, empty ones too.
+- `R/spatial_service.R`: `spatial_assign_owner`, `spatial_rack_owner`, `spatial_owner_of`, `spatial_member_names` (User_Access names + `site_config` `known_users`), the shared modal `spatial_owner_modal` and `spatial_owner_server`. Admin only (`inventory.add`: Super_Admin / Inventory_Manager). Audit log entry "Box owner assigned".
+- LN2 pages: `👤 Owner: <rack owner / Assign>` button (28 px) in top-bar row 1, left of `items - Out`; `Box Owner: <name / Unassigned>` tag in the box header (click, admin only, opens the modal on By Boxes for that box). Freezer layouts: the same button and tag, plus new My boxes / All boxes toggle that hides other people's boxes.
+- Modal: Assign to (members + Unassigned), By Racks (Bulk) with Select all Racks (current rack ticked), By Boxes in Current Rack with Select all Boxes (current box ticked), Save Assignment refreshes the bar and My boxes immediately.
+- Tests: `tools/V163_TEST.R` (14 logic checks), `tools/V163_UI_TEST.js` (Tank 1, Tank 2, Freezer layout; bulk racks, multi boxes, tag, My boxes, two-row bar kept).
 
 ## v1.6.2 (2026-12-17)
 Supplier ID / Name from the PO Inquiry page during Sync with ERP, Supplier / Vendor autofill, keyring-compatible credential saving. Most of the requested spec already existed (v1.6.0 columns, lifecycle stamps, Supplier Lead Time tab); only the gaps below were added.
