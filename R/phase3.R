@@ -236,13 +236,27 @@ freezer_layout_server <- function(id, store, active = function() TRUE) {
         shiny::selectInput(ns("box"), NULL, stats::setNames(as.character(seq_len(cf$boxes)), paste("Box", seq_len(cf$boxes))), selected = shiny::isolate(input$box %||% "1"), width = "110px"))
     })
     cell_lines <- shiny::reactive({ tick(); ln2_cell_lines(store) })
+    boxnotes <- shiny::reactive({ tick(); cf <- cur(); if (is.null(cf)) ln2_boxes_read()[0, ] else ln2_boxes_read(cf$id) })
+    owner_f <- shiny::reactiveVal(NULL)   # NULL = my boxes when I own any, else all
+    box_owner <- shiny::reactive({ cf <- cur(); if (is.null(cf)) return(character()); ln2_box_owners(slots(), boxnotes()) })
+    mine_keys <- shiny::reactive({ o <- box_owner(); names(o)[ln2_is_mine(o, ln2_owner_keys(store, me()))] })
+    owner_mode <- shiny::reactive({ m <- owner_f(); if (is.null(m)) { if (length(mine_keys())) "mine" else "all" } else m })
+    show_box <- function(r, b) { if (!identical(owner_mode(), "mine")) return(TRUE); k <- paste(r, b, sep = "|"); k %in% mine_keys() || !(k %in% names(box_owner())) }
+    shiny::observeEvent(input$owner_pick, owner_f(as.character(input$owner_pick)), ignoreInit = TRUE)
+    f_nbox <- function() { cf <- cur(); if (is.null(cf)) return(list()); stats::setNames(rep(as.integer(cf$boxes), cf$racks), as.character(seq_len(cf$racks))) }
+    spatial_owner_server(input, session, store, list(tank = function() cur()$id, racks = function() as.character(seq_len(cur()$racks)), nbox = f_nbox, cur_rack = function() input$rack %||% "1", cur_box = function() input$box %||% "1", boxes = boxnotes, after = function() tick(tick() + 1L)))
     output$summary <- shiny::renderUI({
       cf <- cur(); if (is.null(cf)) return(NULL); s <- slots(); cap <- cf$dims[1] * cf$dims[2]
       per_box <- table(factor(paste0(s$Rack, "|", s$Box), levels = as.vector(outer(seq_len(cf$boxes), seq_len(cf$racks), function(b, r) paste0(r, "|", b)))))
-      r <- input$rack %||% "1"
-      shiny::div(class = "ln2-chips", shiny::span(class = "ln2-chip", paste0(nrow(s), " vials in ", cf$name)),
-        lapply(seq_len(cf$boxes), function(b) { n <- as.integer(per_box[[paste0(r, "|", b)]]); shiny::tags$button(type = "button", class = paste("ln2-lvl", if (identical(input$box %||% "1", as.character(b))) "is-on" else if (n == 0L) "is-empty"), onclick = sprintf("Shiny.setInputValue('%s','%d',{priority:'event'})", ns("box_pick"), b), title = paste0("Box ", b, ": ", n, " of ", cap, " slots in use"),
-          shiny::span(class = "ln2-lvl-t", b), shiny::span(class = "ln2-lvl-n", if (n == 0L) "-" else n), shiny::span(class = "ln2-lvl-m", shiny::span(style = sprintf("width:%d%%", as.integer(round(100 * n / cap)))))) }))
+      r <- input$rack %||% "1"; m <- owner_mode(); bo <- box_owner(); cb <- input$box %||% "1"; ow <- spatial_owner_of(bo, r, cb); ro <- spatial_rack_owner(boxnotes(), r, cf$boxes)
+      pill <- function(val, txt) shiny::tags$button(type = "button", class = paste("ln2-owner-pill", if (identical(m, val)) "is-on"), onclick = sprintf("Shiny.setInputValue('%s','%s',{priority:'event'})", ns("owner_pick"), val), txt)
+      bxs <- Filter(function(b) show_box(r, as.character(b)) || identical(cb, as.character(b)), seq_len(cf$boxes))
+      shiny::div(class = "ln2-chips", shiny::span(class = "ln2-chip", paste0(nrow(s), " vials in ", cf$name)), shiny::div(class = "ln2-owner-toggle", pill("mine", "My boxes"), pill("all", "All boxes")),
+        lapply(bxs, function(b) { n <- as.integer(per_box[[paste0(r, "|", b)]]); shiny::tags$button(type = "button", class = paste("ln2-lvl", if (identical(cb, as.character(b))) "is-on" else if (n == 0L) "is-empty"), onclick = sprintf("Shiny.setInputValue('%s','%d',{priority:'event'})", ns("box_pick"), b), title = paste0("Box ", b, ": ", n, " of ", cap, " slots in use"),
+          shiny::span(class = "ln2-lvl-t", b), shiny::span(class = "ln2-lvl-n", if (n == 0L) "-" else n), shiny::span(class = "ln2-lvl-m", shiny::span(style = sprintf("width:%d%%", as.integer(round(100 * n / cap)))))) }),
+        if (isTRUE(inventory_can_add(store))) shiny::tags$button(type = "button", class = "ln2-own-btn", title = "Assign rack / box owners (admin)", onclick = sprintf("Shiny.setInputValue('%s',Date.now(),{priority:'event'})", ns("own_open")), paste0("\U0001F464 Owner: ", if (nzchar(ro)) ro else "Assign")),
+        if (isTRUE(inventory_can_add(store))) shiny::tags$button(type = "button", class = "ln2-own-tag is-admin", title = "Change this box's owner", onclick = sprintf("Shiny.setInputValue('%s',Date.now(),{priority:'event'})", ns("own_open_box")), paste0("Box Owner: ", if (nzchar(ow)) ow else "Unassigned"))
+        else shiny::span(class = "ln2-own-tag", paste0("Box Owner: ", if (nzchar(ow)) ow else "Unassigned")))
     })
     shiny::observeEvent(input$box_pick, shiny::updateSelectInput(session, "box", selected = as.character(input$box_pick)))
     shiny::observeEvent(list(input$cont, input$rack, input$box), sel(NULL), ignoreInit = TRUE)

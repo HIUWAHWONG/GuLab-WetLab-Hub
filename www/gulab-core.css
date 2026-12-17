@@ -3025,3 +3025,14 @@ html body .req-budget.req-budget-bar.is-high, html body .req-budget.req-budget-b
 .slt-toolbar .form-control, .slt-toolbar .form-select { height:34px; min-height:34px; padding-top:4px; padding-bottom:4px; }
 .slt-export { margin-left:auto; display:flex; gap:8px; }
 .slt-h { margin:16px 0 6px; font-size:12px; letter-spacing:.06em; text-transform:uppercase; color:#6b7686; font-weight:600; }
+
+/* v1.6.3: Rack / Box owner assignment (xook-style flat white / gray) */
+html body .ln2-own-btn { display: inline-flex; align-items: center; box-sizing: border-box; height: 28px; min-height: 28px; padding: 0 10px; border: 1px solid var(--gl-line, #e5e7eb); border-radius: 6px; background: #fff; color: #374151; font-size: 12px; line-height: 1; white-space: nowrap; cursor: pointer; }
+html body .ln2-own-btn:hover { background: #f9fafb; border-color: #d1d5db; }
+html body .ln2-own-tag { display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #6b7280; font-size: 12px; white-space: nowrap; }
+html body button.ln2-own-tag.is-admin { cursor: pointer; border-color: var(--gl-line, #e5e7eb); background: #fff; color: #374151; }
+html body button.ln2-own-tag.is-admin:hover { background: #f9fafb; }
+html body .ln2-own-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; margin: 6px 0 4px; }
+html body .ln2-own-chk, html body .ln2-own-all { display: flex; align-items: center; gap: 6px; margin: 0; padding: 4px 8px; border: 1px solid var(--gl-line, #e5e7eb); border-radius: 6px; font-size: 12px; font-weight: 500; color: #374151; cursor: pointer; background: #fff; }
+html body .ln2-own-all { display: inline-flex; border-style: dashed; margin-top: 4px; }
+html body .ln2-own-modal .shiny-options-group { margin-bottom: 4px; }
