@@ -3042,3 +3042,8 @@ html body .ln2-own-modal .shiny-options-group { margin-bottom: 4px; }
 #main_page .req-p4-bar2 .req-toolbar-filters { flex: 1 1 200px; min-width: 0; }
 #main_page .req-p4-bar2 .req-toolbar-filters>.shiny-input-container:first-child { min-width: 180px; flex: 1 1 200px !important; }
 .req-batch-stock td { vertical-align: top; } .req-batch-stock .form-group, .req-batch-stock .checkbox { margin-bottom: 2px; }
+
+/* v1.6.7: batch stock-in modal stays wide enough on half-screen windows; Order column keeps readable width */
+#shiny-modal:has(.req-batch-stock) .modal-dialog{width:min(980px,96vw);max-width:96vw}
+.req-batch-stock td:nth-child(2){min-width:220px}
+.req-batch-stock td .shiny-input-container{margin-bottom:4px}

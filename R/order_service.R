@@ -182,9 +182,9 @@ requisition_order_choices <- function(df, exclude_record = "") {
     i <- which(k == one)
     items <- unique(trimws(as.character(d[["Item Description"]][i]))); items <- items[nzchar(items)]
     p <- unique(proj[i]); p <- p[nzchar(p)]
-    txt <- paste0(one, if (length(p)) paste0(" | Project ", paste(p, collapse = ", ")) else "", " | ", as.character(d$Status[i[1]]),
-      " | ", length(i), if (length(i) == 1L) " line" else " lines",
-      if (length(items)) paste0(": ", substr(paste(items, collapse = "; "), 1, 70)) else "")
+    txt <- paste0(if (length(items)) paste(items, collapse = "; ") else "(no description)", " | ", one,
+      if (length(p)) paste0(" \u00b7 Project ", paste(p, collapse = ", ")) else "", " \u00b7 ", as.character(d$Status[i[1]]),
+      if (length(i) > 1L) paste0(" \u00b7 ", length(i), " lines") else "")
     txt
   }, character(1))
   stats::setNames(names(out), unname(out))[order(names(out), decreasing = TRUE)]
