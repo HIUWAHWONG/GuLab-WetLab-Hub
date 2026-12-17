@@ -1,5 +1,12 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.6.2 (2026-12-17)
+Supplier ID / Name from the PO Inquiry page during Sync with ERP, Supplier / Vendor autofill, keyring-compatible credential saving. Most of the requested spec already existed (v1.6.0 columns, lifecycle stamps, Supplier Lead Time tab); only the gaps below were added.
+- `R/erp_suppliers.R`: `gulab_erp_sync_suppliers(browser, records, df, limit = 15)` runs inside `gulab_erp_sync_read` right after `gulab_erp_sync_projects`. For orders with a PO (or status PO(s) Created / Dispatched / Partially Dispatched / Partially Received / Received / PO(s) Completed) and no Supplier ID + Name stored yet, it opens `PV_PO_LINE_INQ_FL` for that BU / requisition in a background tab of the signed-in session (same origin and `/psc/<site>/` as the open ERP tab, tab closed straight away), reads PO Number, PO Date, PO Status, Buyer, Supplier ID and Supplier Name from the page and its same-origin iframes, and merges them into the records. At most 15 orders per sync; a failure never blocks the sync. The page extractor is shared with `gulab_erp_read_pos` (`gulab_erp_po_extract_js`).
+- `Supplier / Vendor` is filled from the supplier name: only when blank in the PO auto-fill (`gulab_erp_apply_pos`), and offered as a normal reviewed field in Sync with ERP when it differs. `Original *` snapshots, Ship To, notes and Merged Group are not touched.
+- Credentials: `erp_cred_save` also mirrors to the Windows Credential Manager (keyring service `GuLab_ERP`, which `gulab_erp_cred()` reads first). Saving succeeds with either the vault or keyring, so a missing `sodium` no longer blocks it on a host that has keyring. The browser-to-host path (sealed box) still needs `sodium` on the host.
+- Tests: `tools/V162_TEST.R` (16), `tools/V162_DOM_TEST.js` (mock PV_PO_LINE_INQ_FL DOM with iframe).
+
 ## v1.6.1 (2026-12-17)
 ERP sync compliance guardrails (avoid SSO anomaly alerts). No multi-account "All accounts (Sequential sync)" feature exists in this codebase; the sync uses the single credential stored on the host, and a test now guards against a sequential multi-account option ever being added.
 - 5-minute sign-in cooldown (`R/erp_queue.R`): an automatic ERP sign-in is attempted at most once per account per 5 minutes (state in `system/erp_autologin_last.json`); during the cooldown the sync waits for a manual sign-in instead of re-submitting the form.

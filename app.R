@@ -26,6 +26,7 @@ source_site("R/comp_table.R")
 source_site("R/module_requisitions.R")
 source_site("R/module_help.R")  # gulab_help
 source_site("R/module_erp_flow.R")
+source_site("R/erp_suppliers.R")
 source_site("R/erp_credentials.R")
 source_site("R/erp_queue.R")
 source_site("R/erp_cred_command.R")

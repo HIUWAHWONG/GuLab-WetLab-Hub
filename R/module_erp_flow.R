@@ -66,6 +66,9 @@ gulab_erp_sync_read <- function(browser,df=NULL,scope='active',recheck=FALSE,pro
   gulab_erp_flow_progress(progress,.08,paste(length(result$records),'orders/lines selected for comparison'))
   projects<-tryCatch(gulab_erp_sync_projects(result$browser,result$records,progress=function(v,d)gulab_erp_flow_progress(progress,.08+.9*v,d)),error=function(e)list(browser=result$browser,records=result$records,found=0L,available=0L,pending=character(),failed=character(),partial=character(),unopened=character(),remaining=character(),timed_out=FALSE,error=conditionMessage(e)))
   result$browser<-projects$browser;result$records<-projects$records;result$project_result<-projects
+  # v1.6.2: Supplier ID / Name from the PO Inquiry page (background tab, at most 15 orders; a failure never blocks the sync)
+  suppliers<-tryCatch(gulab_erp_sync_suppliers(result$browser,result$records,df=df,progress=function(v,d)gulab_erp_flow_progress(progress,.9+.08*v,d)),error=function(e)list(browser=result$browser,records=result$records,found=0L,candidates=0L,failed=character(),error=conditionMessage(e)))
+  result$browser<-suppliers$browser;result$records<-suppliers$records;result$supplier_result<-suppliers
   gulab_erp_flow_progress(progress,1,'Batch finished. Review new records and changes before saving.')
   result
 }

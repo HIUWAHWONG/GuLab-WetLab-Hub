@@ -1146,7 +1146,7 @@ gulab_erp_sync_match <- function(df,source) {
 
 gulab_erp_sync_fields <- function(source) {
   if(identical(source$kind,'po')){po<-source$po;one<-function(v)if(length(v))paste(v,collapse=", ")else"";dt<-one(po$date);dd<-suppressWarnings(as.Date(dt,format="%m/%d/%Y"));if(!is.na(dd))dt<-as.character(dd)
-    out<-list(`Purchase Order(s)`=one(po$po),`PO Date`=dt,`PO Status`=one(po$status),`PO Supplier ID`=one(po$supplier_id),`PO Supplier Name`=one(po$supplier),`Supplier ID`=one(po$supplier_id),`Supplier Name`=one(po$supplier),`ERP Buyer`=one(po$buyer));return(out[vapply(out,function(v)nzchar(requisition_text(v)),logical(1))])}
+    out<-list(`Purchase Order(s)`=one(po$po),`PO Date`=dt,`PO Status`=one(po$status),`PO Supplier ID`=one(po$supplier_id),`PO Supplier Name`=one(po$supplier),`Supplier ID`=one(po$supplier_id),`Supplier Name`=one(po$supplier),`Supplier / Vendor`=one(po$supplier),`ERP Buyer`=one(po$buyer));return(out[vapply(out,function(v)nzchar(requisition_text(v)),logical(1))])}
   ref<-requisition_capture_reference(source$erp)
   out<-list(Status=source$status,`ERP Business Unit`=ref$unit,`ERP Requisition ID`=ref$id,
     `ERP Requisition Name`=requisition_text(source$name,source$description),
@@ -1161,7 +1161,7 @@ gulab_erp_sync_fields <- function(source) {
   }
   if(grepl("^[0-9]{7}$",requisition_text(source$project)))out$Project<-source$project
   if(!is.null(source$po)){po<-source$po;one<-function(v)if(length(v))paste(v,collapse=", ")else"";dt<-one(po$date);dd<-suppressWarnings(as.Date(dt,format="%m/%d/%Y"));if(!is.na(dd))dt<-as.character(dd)  # gulab_erp_flow2
-    out[["Purchase Order(s)"]]<-one(po$po);out[["PO Date"]]<-dt;out[["PO Status"]]<-one(po$status);out[["PO Supplier ID"]]<-one(po$supplier_id);out[["PO Supplier Name"]]<-one(po$supplier);out[["Supplier ID"]]<-one(po$supplier_id);out[["Supplier Name"]]<-one(po$supplier);out[["ERP Buyer"]]<-one(po$buyer)}
+    out[["Purchase Order(s)"]]<-one(po$po);out[["PO Date"]]<-dt;out[["PO Status"]]<-one(po$status);out[["PO Supplier ID"]]<-one(po$supplier_id);out[["PO Supplier Name"]]<-one(po$supplier);out[["Supplier ID"]]<-one(po$supplier_id);out[["Supplier Name"]]<-one(po$supplier);out[["Supplier / Vendor"]]<-one(po$supplier);out[["ERP Buyer"]]<-one(po$buyer)}
   map<-c(entered_by="Requisition Originator",vendor="Supplier / Vendor",part="Supplier Item #",manufacturer="Manufacturer",manufacturer_part="Manufacturer Item #",expected="Expected Delivery",lead="Lead Time Days",ship="ERP Ship To",fund="Fund",department="Department",pc_unit="PC Business Unit",activity="Activity")
   for(key in names(map))if(nzchar(requisition_text(source[[key]])))out[[map[[key]]]]<-requisition_text(source[[key]])
   out[vapply(out,function(x)nzchar(requisition_text(x)),logical(1))]
@@ -1549,6 +1549,8 @@ gulab_erp_apply_pos <- function(df, found, actor, only_blank = FALSE) {  # gulab
     if (isTRUE(only_blank) && nzchar(requisition_value(row, "Purchase Order(s)"))) next
     d <- one(r$date); dd <- suppressWarnings(as.Date(d, format = "%m/%d/%Y")); if (!is.na(dd)) d <- as.character(dd)
     new <- list("Purchase Order(s)" = one(r$po), "PO Date" = d, "PO Status" = one(r$status), "PO Supplier ID" = one(r$supplier_id), "PO Supplier Name" = one(r$supplier), "Supplier ID" = one(r$supplier_id), "Supplier Name" = one(r$supplier), "ERP Buyer" = one(r$buyer))
+    # v1.6.2: Supplier / Vendor is only ever filled when blank (an existing value is changed through the reviewed sync, never here)
+    if (nzchar(one(r$supplier)) && !nzchar(requisition_value(row, "Supplier / Vendor"))) new[["Supplier / Vendor"]] <- one(r$supplier)
     diff <- names(new)[vapply(names(new), function(n) nzchar(new[[n]]) && !identical(requisition_value(row, n), new[[n]]), logical(1))]
     if (!length(diff)) next
     for (n in diff) row[[n]] <- new[[n]]
