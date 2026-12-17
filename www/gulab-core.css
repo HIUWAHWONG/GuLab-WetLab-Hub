@@ -1,3 +1,8 @@
+/* v1.6.9 minimalist design tokens: the single source for sidebar / canvas / hairline / text / primary button colours */
+:root {
+  --bg-sidebar: #F9F9F8; --bg-canvas: #FFFFFF; --bg-subtle: #F3F4F6; --border-hairline: #E5E7EB;
+  --text-primary: #111827; --text-muted: #6B7280; --btn-primary: #111827;
+}
 /* gulab-core.css (v1.5.0): the ONE stylesheet of the app. Sections keep the cascade order the old files had at runtime,
    so nothing moves visually; the last section (v1.5.0 minimalist layer) is the only new styling. Old files were removed. */
 
@@ -3054,3 +3059,41 @@ html body .ln2-own-modal .shiny-options-group { margin-bottom: 4px; }
 #main_page .req-toolbar-filters>.shiny-input-container:last-child { min-width: 160px; flex: 0 1 210px !important; }
 .selectize-dropdown { min-width: 520px; }
 .req-batch-stock td:nth-child(3) { min-width: 240px; }
+
+/* ===== v1.6.9 design-token convergence (last layer; merged duplicates of the old ln2 overrides live in the v1.5.0 layer) ===== */
+:root { --gc-white: var(--bg-canvas); --gc-bg: var(--bg-canvas); --gc-line: var(--border-hairline); --gc-ink: var(--text-primary); --gc-mute: var(--text-muted);
+  --gl-bg: var(--bg-canvas); --gl-line: var(--border-hairline); --gl-ink: var(--text-primary); --gl-muted: var(--text-muted); --gl-hover: var(--bg-subtle);
+  --gl-accent: var(--btn-primary); --gl-accent-hover: #000; --line: var(--border-hairline); --ink: var(--text-primary); }
+html body, html body #main_page, html body .main-content, html body .content-wrap { background: var(--bg-canvas); color: var(--text-primary); }
+/* sidebar: warm gray, hairline, dark text */
+html body .sidebar, html body #sidebar, html body .app-sidebar { background: var(--bg-sidebar) !important; border-right: 1px solid var(--border-hairline); box-shadow: none; }
+html body .sidebar-brand, html body .sidebar-footer { border-color: var(--border-hairline); }
+html body .sidebar-footer small { color: var(--text-muted); }
+html body .nav-link-btn.btn { color: var(--text-muted) !important; }
+html body .nav-link-btn.btn:hover { background: var(--bg-subtle) !important; color: var(--text-primary) !important; }
+html body .nav-link-btn.btn.is-active, html body .sidebar .nav-link.active, html body .sidebar a.active { background: var(--bg-subtle) !important; color: var(--text-primary) !important; box-shadow: none; }
+html body .nav-icon { background: transparent; color: var(--text-muted); }
+html body .nav-link-btn.is-active .nav-icon { background: var(--border-hairline); color: var(--text-primary); }
+html body .sidebar-scroll::-webkit-scrollbar-thumb { background: var(--border-hairline); }
+/* top bar */
+html body .topbar { background: var(--bg-canvas); border-bottom: 1px solid var(--border-hairline); box-shadow: none; }
+html body .topbar-title { color: var(--text-primary); } html body .topbar-eyebrow { color: var(--text-muted); }
+/* tables: one row height, one header */
+html body table.dataTable tbody td, html body .table tbody td { height: var(--gl-row-h); padding-top: 8px; padding-bottom: 8px; border-top: 1px solid var(--border-hairline); color: var(--text-primary); }
+html body table.dataTable thead th, html body .table thead th { background: var(--bg-canvas); color: var(--text-muted); border-bottom: 1px solid var(--border-hairline); font-weight: 600; font-size: 12px; }
+html body table.dataTable tbody tr:hover > *, html body .table tbody tr:hover > * { background: var(--bg-subtle); }
+/* filter capsules, progress capsule tracks */
+html body .req-chips .btn, html body .chip, html body .ln2-chip, html body .ln2-owner-pill, html body .ln2-rack-pill:not(.is-on):not(.active), html body .funding-period-button { background: var(--bg-canvas); border: 1px solid var(--border-hairline); color: var(--text-primary); box-shadow: none; }
+html body .ln2-owner-pill.is-on { background: var(--btn-primary); border-color: var(--btn-primary); color: #fff; }
+html body .funding-meter-track, html body .progress { background: var(--bg-subtle); border-radius: 999px; box-shadow: none; }
+/* modals */
+html body .modal-content { background: var(--bg-canvas); border: 1px solid var(--border-hairline); border-radius: 10px; box-shadow: 0 8px 24px rgba(17,24,39,.08) !important; }
+html body .modal-header { background: var(--bg-canvas); border-bottom: 1px solid var(--border-hairline); border-radius: 10px 10px 0 0; }
+html body .modal-footer { background: var(--bg-canvas); border-top: 1px solid var(--border-hairline); }
+html body .modal-title { color: var(--text-primary); }
+/* cards: hairline instead of shadow; primary buttons high-contrast black */
+html body .card, html body .section-card, html body .metric-card, html body .dash-card, html body .micro-card, html body .ln2-card, html body .p4-card { box-shadow: none !important; border: 1px solid var(--border-hairline); background: var(--bg-canvas); }
+html body .btn-primary, html body .btn-default.btn-primary { background: var(--btn-primary); border-color: var(--btn-primary); color: #fff; }
+html body .btn-primary:hover, html body .btn-primary:focus { background: #000; border-color: #000; color: #fff; }
+/* numbers align everywhere */
+html body, html body table, html body input, html body .badge, html body .metric-value, html body .funding-meter, html body .modal-body { font-variant-numeric: tabular-nums; }
