@@ -79,3 +79,14 @@ check("no sodium: save still succeeds through keyring, no half-written vault", {
 erp_cred_keyring_save <- function(user, pass) FALSE
 check("no sodium and no keyring: save fails with a clear message", inherits(tryCatch(erp_cred_save("u", "p"), error = function(e) e), "error"))
 message("V162 logic test passed: ", passed, " checks")
+# v1.6.5: PO Number known locally + empty Supplier ID / Vendor is queued whatever the status; select keeps such rows
+shiny::isolate({
+  mk <- function(erp, st, po, sid, ven) list(erp = erp, kind = "header", status = st, key = erp)
+  loc <- data.frame(`Record ID` = c("R1", "R2", "R3"), Status = c("PO(s) Created", "Received", "Received"), `ERP Business Unit` = "30000", `ERP Requisition ID` = c("9300317816", "9300317817", "9300317818"),
+                    `Purchase Order(s)` = c("3000342474", "3000342475", "3000342476"), `Supplier ID` = c("", "0000001", "0000002"), `Supplier / Vendor` = c("", "", "VWR"), check.names = FALSE)
+  rs <- lapply(c("30000/9300317816", "30000/9300317817", "30000/9300317818"), function(e) list(erp = e, kind = "header", status = "PO(s) Created", key = e))
+  check("v165: PO + empty Supplier ID / Vendor queued regardless of status; complete one skipped", identical(gulab_erp_supplier_candidates(rs, loc), c("30000/9300317816", "30000/9300317817")))
+  rs2 <- lapply(c("30000/9300317816", "30000/9300317818"), function(e) list(erp = e, kind = "header", status = "Closed", key = e))
+  sel <- gulab_erp_flow_select(rs2, loc, "active")
+  check("v165: scope-active select keeps PO order with empty supplier", length(sel) == 1L && sel[[1]]$erp == "30000/9300317816")
+})

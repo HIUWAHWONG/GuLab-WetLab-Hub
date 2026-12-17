@@ -12,6 +12,9 @@ gulab_erp_flow_select <- function(records,df=NULL,scope='active') {
     if(any(as.character(df$Status[ix])%in%gulab_erp_flow_active_states))return(TRUE)
     # gulab_erp_flow3: a requisition that should already have a PO but has none recorded is read as well (Received, Completed, ...)
     po<-if('Purchase Order(s)'%in%names(df))trimws(as.character(df[['Purchase Order(s)']][ix]))else rep('',length(ix));po[is.na(po)]<-''  # gulab_erp_flow5
+    # v1.6.5: any matched row with a PO Number but an empty Supplier ID or Supplier / Vendor is read regardless of status
+    sv<-function(n){v<-if(n%in%names(df))trimws(as.character(df[[n]][ix]))else rep('',length(ix));v[is.na(v)]<-'';v}
+    if(any(nzchar(po)&(!nzchar(sv('Supplier ID'))|!nzchar(sv('Supplier / Vendor')))))return(TRUE)
     any(as.character(df$Status[ix])%in%c('PO(s) Created','PO(s) Dispatched','Partially Dispatched','Partially Received','Received','PO(s) Partially Completed','PO(s) Completed')&!nzchar(po))
   },records)
 }

@@ -588,7 +588,7 @@ requisitions_module_server <- function(id, store) {
           h3("Files"), uiOutput(ns("req_files")), req_att_drawer(ns, row, store),
           h3("Request"), requisition_detail_fields(row, c("Item Description", "Request Category", "Item Type", "Purchase Channel", "Request Type", "Quantity", "Unit of Measure (UOM)",
             "Package / Specification", "Total Price", "Price Per UOM", "Requester", "Priority",
-            "Supplier / Vendor", "Supplier", "Physical State", "Supplier Item #", "Item Link", "Quote / Document Link", "Header Comments", "Notes"), store),
+            "Supplier / Vendor", "Supplier ID", "Supplier Name", "Supplier", "Physical State", "Supplier Item #", "Item Link", "Quote / Document Link", "Header Comments", "Notes"), store),
           if (any(!requisition_blank(unlist(row[1L, intersect(requisition_snapshot_columns, names(row)), drop = TRUE]))))
             tagList(h3("Original Request (read-only snapshot)"),
               p(class = "text-muted", style = "margin:0 0 6px", "Exactly what was submitted. Later ERP syncs and edits never change this."),
