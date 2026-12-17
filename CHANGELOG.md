@@ -1,5 +1,12 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.6.8 (2026-12-17)
+Requisition Category, equipment stock-in, wrapping toolbar.
+- New `Category` column on Requisitions (Reagents, Consumables, Antibodies, Primers & Oligos, Cell Lines & PDXs, Equipment, Non-inventory / Service) with a dropdown in `+ New request` and Request details. Old workbooks gain the column automatically.
+- One-time idempotent startup backfill of empty Category by Item Description keywords (freezer/centrifuge, antibody/hrp, primer/oligo, proteomics/sequencing, else Reagents); `workflow/Requisitions.xlsx` is backed up to `backups/requisition_category/` first.
+- Batch stock-in modal: action preset from Category (Equipment -> Add to Equipment, writes Lab equipment; Non-inventory / Service -> Not for inventory; catalog/name match -> Link to existing; else Create new item). The searchable item picker (ID | name | Cat#) shows only for Link to existing; category-for-new only for Create new.
+- Requisitions toolbar wraps on narrow windows.
+
 ## v1.6.7 (2026-12-17)
 Linked orders dropdown reformat; batch stock-in modal width.
 - `Mark handled / merge` > `Linked orders` options now start with the Item Description, e.g. `UCLA Proteomics | 30000/9300317998 · Project 2014233 · PO(s) Dispatched`. Saving the link copies the request's `Requester` and `Request Operator` onto the target order rows.

@@ -3047,3 +3047,10 @@ html body .ln2-own-modal .shiny-options-group { margin-bottom: 4px; }
 #shiny-modal:has(.req-batch-stock) .modal-dialog{width:min(980px,96vw);max-width:96vw}
 .req-batch-stock td:nth-child(2){min-width:220px}
 .req-batch-stock td .shiny-input-container{margin-bottom:4px}
+
+/* v1.6.8: Requisitions toolbar wraps on half-screen / narrow windows; wide batch stock-in item picker */
+#main_page .req-p4-bar2, #main_page .req-p4-actions, #main_page .req-toolbar-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#main_page .req-toolbar-filters>.shiny-input-container:first-child { min-width: 180px; flex: 1 1 200px !important; }
+#main_page .req-toolbar-filters>.shiny-input-container:last-child { min-width: 160px; flex: 0 1 210px !important; }
+.selectize-dropdown { min-width: 520px; }
+.req-batch-stock td:nth-child(3) { min-width: 240px; }
