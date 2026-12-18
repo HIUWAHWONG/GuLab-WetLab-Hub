@@ -262,8 +262,11 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       pos <- trimws(led[["Position"]]); ps <- lapply(pos, ln2_pos_slot); has <- vapply(ps, function(x) nzchar(x$rack) && nzchar(x$box), logical(1))
       entry <- paste0(htmltools::htmlEscape(txt), ifelse(has, paste0('<div class="ln2-where"><a href="#" class="ln2-goslot" title="Click to find this slot on the Box map (double-click the row to void or edit)" data-i="', seq_len(nrow(led)), '">', htmltools::htmlEscape(pos), '</a></div>'), ""))
       typ_ok <- led[["Entry Type"]] %in% c(ln2_types[["out"]], ln2_types[["in"]], ln2_types[["move"]]); st_v <- st == "Voided"
-      has_u <- ln2_undo_has(led[["Usage ID"]]); mine_ok <- can_manage() | (tolower(trimws(led[["User"]])) == tolower(me()) & led[["Usage Date"]] == today())
-      can_u <- typ_ok & !st_v & st != "Returned" & (nzchar(trimws(led[["Item ID"]])) | has_u) & mine_ok
+      has_u <- ln2_undo_has(led[["Usage ID"]])
+      occ <- ln2_slot_key(ln2_slots_read(tank))   # legacy take-outs without a recorded undo can still restore their slot
+      fb_u <- vapply(seq_len(nrow(led)), function(k) !has_u[k] && ln2_undo_can_fallback(led[k, , drop = FALSE], tank, occ), logical(1))
+      mine_ok <- can_manage() | (tolower(trimws(led[["User"]])) == tolower(me()) & led[["Usage Date"]] == today())
+      can_u <- typ_ok & !st_v & st != "Returned" & (nzchar(trimws(led[["Item ID"]])) | has_u | fb_u) & mine_ok
       undo_col <- ifelse(st_v, '<span class="ln2-undone">Undone</span>', ifelse(can_u, paste0('<a href="#" class="ln2-undo" title="Undo this entry (restores the slots and stock; the entry stays in the log)" data-i="', seq_len(nrow(led)), '">Undo</a>'), ""))
       show <- data.frame(When = htmltools::htmlEscape(paste(substring(led[["Usage Date"]], 6), led[["Entry Time"]])), Entry = entry,
         Who = htmltools::htmlEscape(sub(" .*$", "", ln2_user_name(store, led[["User"]]))), Undo = undo_col, check.names = FALSE, stringsAsFactors = FALSE)
@@ -799,6 +802,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       if (usage_id %in% trimws(led[["Source Qty"]][led[["Entry Type"]] == ln2_types[["void"]]])) stop("This entry is already voided.")
       if (nzchar(trimws(r[["Return ID"]][1]))) stop("This take-out was already put back. Void the put-in first.")
       touched <- if (slots) ln2_undo_slots(usage_id) else NULL
+      if (slots && is.null(touched) && ln2_undo_can_fallback(r[1, , drop = FALSE], tank)) touched <- ln2_undo_fallback_slots(r[1, , drop = FALSE], tank)   # legacy entry: rebuild the slot from the ledger row
       q <- stock_num(r[["Quantity"]][1]); bk <- stock_num(r[["Book Quantity"]][1]); ct <- stock_num(r[["Counted Quantity"]][1])
       if (!is.na(bk) && !is.na(ct)) q <- ct - bk
       if (is.na(q)) q <- 0
@@ -849,7 +853,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
     observeEvent(input$log_undo, {
       v <- led_view(); i <- as.integer(input$log_undo$i); if (length(i) != 1L || is.na(i) || i < 1L || i > nrow(v)) return()
       r <- v[i, , drop = FALSE]; void_id(r[["Usage ID"]])
-      has_u <- ln2_undo_has(r[["Usage ID"]])
+      has_u <- ln2_undo_has(r[["Usage ID"]]) || ln2_undo_can_fallback(r[1, , drop = FALSE], tank)
       showModal(modalDialog(size = "s", easyClose = TRUE, title = "Undo this entry?",
         div(paste0(sub("^Tank ", "", r[["Entry Type"]]), ": ", r[["Item Name"]], " (", r[["Usage Date"]], " ", r[["Entry Time"]], ")")),
         div(class = "ln2-note", if (has_u) "The vial slot(s) and the stock are put back. If someone changed those slots since, nothing is changed. The entry stays in the log, marked Undone." else "The stock is put right and the entry stays in the log as Undone. No slot was recorded for this older entry, so the Box map is not changed - fix the slot there if needed."),
