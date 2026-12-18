@@ -430,28 +430,25 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       rf <- rack_f(); bf <- box_f()
       if (rf %in% c("all", "__none") || bf == "all") return(NULL)
       sl <- slots(); n <- sum(sl$Rack == rf & sl$Box == bf); bn <- boxnotes(); nt <- bn[bn$Rack == rf & bn$Box == bf, , drop = FALSE]
+      bon <- batch_on()
       note <- if (nrow(nt) && nzchar(nt$Note[1])) nt$Note[1] else ""; upd <- if (nrow(nt) && nzchar(nt$Updated[1])) paste0("updated ", nt$Updated[1]) else ""
       div(class = "ln2-map-title", style = paste0("--rk-h:", rk_hue(rf)), span(class = "ln2-rack-pill", paste0("Rack ", rf, " / Box ", bf)),
         span(class = "ln2-map-sub", title = paste(c(paste0(n, " of 81 slots in use"), note, upd), collapse = " - "), paste0(n, "/81")),
-        { ow <- spatial_owner_of(box_owner(), rf, bf); lab <- paste0("Box Owner: ", if (nzchar(ow)) ow else "Unassigned")
+        if (!bon) { ow <- spatial_owner_of(box_owner(), rf, bf); lab <- paste0("Box Owner: ", if (nzchar(ow)) ow else "Unassigned")
           if (inventory_can_add(store)) tags$button(type = "button", class = "ln2-own-tag is-admin", title = "Change this box's owner", onclick = sprintf("Shiny.setInputValue('%s',Date.now(),{priority:'event'})", ns("own_open_box")), lab) else span(class = "ln2-own-tag", lab) },
-        if (nzchar(note)) span(class = "ln2-map-note", title = note, note),
-        if (can_manage()) actionLink(ns("box_note"), "Note", class = "ln2-guide", title = "Box note"),
-        if (can_manage()) actionLink(ns("box_move"), "Move", class = "ln2-guide", title = "Move or swap this box"))
+        if (!bon && nzchar(note)) span(class = "ln2-map-note", title = note, note),
+        if (!bon && can_manage()) actionLink(ns("box_note"), "Note", class = "ln2-guide", title = "Box note"),
+        if (!bon && can_manage()) actionLink(ns("box_move"), "Move", class = "ln2-guide", title = "Move or swap this box"))
     })
     output$map_actions <- renderUI({
       rf <- rack_f(); bf <- box_f(); if (rf %in% c("all", "__none") || bf == "all") return(NULL)
       ks <- as.character(unlist(input$slot_sel)); sl <- slots(); filled <- sl$Slot[sl$Rack == rf & sl$Box == bf]
       nf <- sum(ks %in% filled); ne <- sum(!ks %in% filled)
       can_out <- nf > 0L && ne == 0L; can_in <- ne > 0L && nf == 0L
-      ks <- ks[order(as.integer(ks))]; kn <- ln2_slot_name(ks); lab <- if (length(ks) <= 6L) paste(kn, collapse = ", ") else paste0(paste(kn[1:6], collapse = ", "), " ... (", length(ks), " in all)")
-      bon <- batch_on()
-      msg <- if (!length(ks)) (if (bon) "Batch select: click slots" else "Click a slot") else if (nf && ne && bon) paste0(nf, " filled, ", ne, " empty selected") else if (nf && ne) "Select only filled or only empty slots" else paste0(if (length(ks) == 1L) "Slot " else "Slots ", lab, if (nf) " - filled" else " - empty")
-      div(class = "ln2-actbar", span(class = paste("ln2-actmsg", if (nf && ne && !bon) "is-warn" else ""), msg),
-        grid_batch_bar(ns("slot_sel"), ns, bon, ks, filled),
-        if (!bon) tags$button(type = "button", class = "btn btn-sm ln2-rowbtn ln2-out", disabled = if (!can_out) NA else NULL, title = "Take out the vial in the selected slot (needs a filled slot)", onclick = sprintf("Shiny.setInputValue('%s',Date.now(),{priority:'event'})", ns("act_take")), "Take out"),
-        if (!bon) tags$button(type = "button", class = "btn btn-sm ln2-rowbtn ln2-in", disabled = if (!can_in) NA else NULL, title = "Put a vial into the selected slot (needs an empty slot)", onclick = sprintf("Shiny.setInputValue('%s',Date.now(),{priority:'event'})", ns("act_put")), "Put in"),
-        tags$button(type = "button", class = "btn btn-sm ln2-rowbtn", disabled = if (!(nf > 0L)) NA else NULL, title = "Print a Dymo label for each selected filled slot", onclick = sprintf("Shiny.setInputValue('%s',Date.now(),{priority:'event'})", ns("act_label")), "Print label"))
+      bon <- batch_on(); tb <- function(lbl, evt, ok, cls, ttl) tags$button(type = "button", class = paste("btn btn-sm ln2-rowbtn", cls), disabled = if (!ok) NA else NULL, title = ttl, onclick = sprintf("Shiny.setInputValue('%s',Date.now(),{priority:'event'})", ns(evt)), lbl)
+      normal <- list(if (length(ks) && can_out) tb("Take out", "act_take", TRUE, "ln2-out", "Take out the vial in the selected slot"), if (length(ks) && can_in) tb("Put in", "act_put", TRUE, "ln2-in", "Put a vial into the selected slot"),
+        tb("Print", "act_label", nf > 0L, "", "Print a Dymo label for each selected filled slot"))
+      div(class = "ln2-actbar", grid_batch_bar(ns("slot_sel"), ns, bon, ks, filled, normal))
     })
     output$map_guide <- renderUI(NULL)   # Phase 4: the illustrated how-to lives in the Quick guide popup
     observeEvent(list(rack_f(), box_f()), sel_slot(NULL), ignoreInit = TRUE)

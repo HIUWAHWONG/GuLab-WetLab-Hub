@@ -1,5 +1,10 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.6.13 (2026-12-18)
+Box toolbar is now a mode switch (LN2 Tanks and Freezer Layouts). Display only; no data logic changed.
+- Normal bar: Rack/Box, 0/81, Box Owner, Note, Move, **Batch** toggle, **Print** (Take out / Put in appear only when the selection fits).
+- Batch bar replaces the row: **N selected** pill (slot list on hover), one **Select ▾** menu (Empty / Occupied / Clear), **Put In (N)** / **Take Out (N)** only when relevant, **Exit Batch**.
+
 ## v1.6.12 (2026-12-18)
 Batch put in / take out for 81-slot boxes (LN2 Tanks and Freezer Layouts share the grid).
 - New **Batch Select** toggle in the box toolbar. Off = unchanged single-click behaviour. On = clicks toggle several slots; **Select Empty**, **Select Occupied** and **Clear** shortcuts appear.
