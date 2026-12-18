@@ -260,20 +260,23 @@ freezer_layout_server <- function(id, store, active = function() TRUE) {
     })
     shiny::observeEvent(input$box_pick, shiny::updateSelectInput(session, "box", selected = as.character(input$box_pick)))
     shiny::observeEvent(list(input$cont, input$rack, input$box), sel(NULL), ignoreInit = TRUE)
+    batch_on <- shiny::reactiveVal(FALSE)   # v1.6.12 Batch Select toggle (off = old single-click behaviour)
+    shiny::observeEvent(input$batch_toggle, { batch_on(!batch_on()); sel(NULL) }, ignoreInit = TRUE)
     output$grid <- shiny::renderUI({
       cf <- cur(); if (is.null(cf)) return(NULL); r <- input$rack %||% "1"; b <- input$box %||% "1"; s <- slots(); s <- s[s$Rack == r & s$Box == b, , drop = FALSE]
       cl <- cell_lines(); tips <- vapply(seq_len(nrow(s)), function(i) { j <- match(trimws(s[["Item ID"]][i]), cl[["Item ID"]])
         grid_bubble_html(s$Material[i], s$Passage[i], list(list("Frozen / stored", s$Date[i]), list("Remaining", s$Amount[i]), list("Owner", s$Person[i]), list("Item ID", s[["Item ID"]][i]), list("Note", s$Note[i])),
           if (!is.na(j)) character() else ln2_tip_badge("Not linked to an inventory record", "na")) }, "")
       names(tips) <- s$Slot; q <- trimws(input$vsearch %||% "")
-      grid_box_ui(s, cf$dims[1], cf$dims[2], ns("slot_sel"), ns("slot_click"), tips, if (nzchar(q)) inventory_search_tokens(q) else character())
+      grid_box_ui(s, cf$dims[1], cf$dims[2], ns("slot_sel"), ns("slot_click"), tips, if (nzchar(q)) inventory_search_tokens(q) else character(), batch = batch_on())
     })
     output$actions <- shiny::renderUI({
       cf <- cur(); if (is.null(cf)) return(NULL); ks <- as.character(unlist(input$slot_sel)); s <- slots(); filled <- s$Slot[s$Rack == (input$rack %||% "1") & s$Box == (input$box %||% "1")]
       nf <- sum(ks %in% filled); ne <- sum(!ks %in% filled)
       b <- function(lbl, evt, ok, cls) shiny::tags$button(type = "button", class = paste("btn btn-sm ln2-rowbtn", cls), disabled = if (!ok) NA else NULL, onclick = sprintf("Shiny.setInputValue('%s',Date.now(),{priority:'event'})", ns(evt)), lbl)
-      shiny::div(class = "ln2-actbar", shiny::span(class = "ln2-actmsg", if (!length(ks)) "Click a slot" else paste0(length(ks), " selected")),
-        b("Take out", "act_take", nf > 0L && ne == 0L, "ln2-out"), b("Put in", "act_put", ne > 0L && nf == 0L && can_edit(), "ln2-in"), b("Print label", "act_label", nf > 0L && ne == 0L, ""))
+      shiny::div(class = "ln2-actbar", shiny::span(class = "ln2-actmsg", if (!length(ks)) (if (batch_on()) "Batch select: click slots" else "Click a slot") else paste0(length(ks), " selected")),
+        grid_batch_bar(ns("slot_sel"), ns, batch_on(), ks, filled),
+        if (!batch_on()) b("Take out", "act_take", nf > 0L && ne == 0L, "ln2-out"), if (!batch_on()) b("Put in", "act_put", ne > 0L && nf == 0L && can_edit(), "ln2-in"), b("Print label", "act_label", nf > 0L && ne == 0L, ""))
     })
     ctx <- function() list(cf = cur(), r = input$rack %||% "1", b = input$box %||% "1", ks = sort(as.integer(unlist(input$slot_sel))))
     shiny::observeEvent(input$slot_click, { x <- ctx(); k <- as.integer(input$slot_click); s <- slots(); i <- which(s$Rack == x$r & s$Box == x$b & s$Slot == as.character(k))
@@ -302,16 +305,28 @@ freezer_layout_server <- function(id, store, active = function() TRUE) {
       safe_append_audit_log(store, "Freezer put in", "Layout", record_id = if (nzchar(id)) id else nm, details = paste0(x$cf$name, " R", x$r, "-B", x$b, " x", length(ks)))
       shiny::removeModal(); sel(NULL); tick(tick() + 1L); shiny::showNotification(paste0("Put ", length(ks), " x ", nm, " into ", x$cf$name), type = "message")
     }, error = function(e) shiny::showNotification(conditionMessage(e), type = "error")))
-    shiny::observeEvent(input$act_take, tryCatch({
-      x <- ctx(); s <- slots(); keys <- as.character(x$ks); hit <- s[s$Rack == x$r & s$Box == x$b & s$Slot %in% keys, , drop = FALSE]; if (!nrow(hit)) stop("Select filled slots.")
+    freezer_take <- function(keys, note = "") tryCatch({
+      x <- ctx(); s <- slots(); keys <- as.character(keys); hit <- s[s$Rack == x$r & s$Box == x$b & s$Slot %in% keys, , drop = FALSE]; if (!nrow(hit)) stop("Select filled slots.")
       ln2_slots_edit(function(d) { h <- d$Tank == x$cf$id & d$Rack == x$r & d$Box == x$b & d$Slot %in% keys; if (sum(h) < length(keys)) stop("A slot was already emptied. Refresh."); d[!h, , drop = FALSE] })
       for (id in unique(trimws(hit[["Item ID"]][nzchar(trimws(hit[["Item ID"]]))]))) {
         n <- sum(trimws(hit[["Item ID"]]) == id)
-        stock_ledger_append(store, list(list(`Item ID` = id, `Item Name` = hit$Material[match(id, trimws(hit[["Item ID"]]))], User = me(), Quantity = stock_fmt(-n), Purpose = paste0("Take out of ", x$cf$name, " R", x$r, "-B", x$b), `Entry Type` = "Tank Take Out", `Source ID` = x$cf$id, `Entry Time` = format(Sys.time(), "%H:%M"))))
+        stock_ledger_append(store, list(list(`Item ID` = id, `Item Name` = hit$Material[match(id, trimws(hit[["Item ID"]]))], User = me(), Quantity = stock_fmt(-n), Purpose = trimws(paste0("Take out of ", x$cf$name, " R", x$r, "-B", x$b, if (nzchar(note)) paste0(" - ", note) else "")), `Entry Type` = "Tank Take Out", `Source ID` = x$cf$id, `Entry Time` = format(Sys.time(), "%H:%M"))))
         ln2_sync_inventory(store, id, verified = TRUE) }
-      safe_append_audit_log(store, "Freezer take out", "Layout", record_id = paste(hit$Material, collapse = ", "), details = paste0(x$cf$name, " R", x$r, "-B", x$b, " x", nrow(hit)))
-      sel(NULL); tick(tick() + 1L); shiny::showNotification(paste0("Took out ", nrow(hit), " vial(s)."), type = "message")
-    }, error = function(e) shiny::showNotification(conditionMessage(e), type = "error")))
+      safe_append_audit_log(store, "Freezer take out", "Layout", record_id = paste(hit$Material, collapse = ", "), details = paste0(x$cf$name, " R", x$r, "-B", x$b, " x", nrow(hit), if (nzchar(note)) paste0(": ", note) else ""))
+      shiny::removeModal(); sel(NULL); tick(tick() + 1L); shiny::showNotification(paste0("Took out ", nrow(hit), " vial(s)."), type = "message")
+    }, error = function(e) shiny::showNotification(conditionMessage(e), type = "error"))
+    shiny::observeEvent(input$act_take, freezer_take(ctx()$ks))
+    # v1.6.12 batch: Put In reuses put_dialog / p_ok (one write); Take Out shows a confirm list with an optional note
+    batch_keys <- function(want_filled) { x <- ctx(); s <- slots(); used <- s$Slot[s$Rack == x$r & s$Box == x$b]; ks <- as.character(x$ks); if (want_filled) ks[ks %in% used] else ks[!ks %in% used] }
+    shiny::observeEvent(input$batch_put, { x <- ctx(); ks <- batch_keys(FALSE); if (!length(ks)) return(); sel(as.list(as.integer(ks))); put_dialog(x, as.integer(ks)) })
+    shiny::observeEvent(input$batch_take, { x <- ctx(); ks <- batch_keys(TRUE); if (!length(ks)) return(); s <- slots(); hit <- s[s$Rack == x$r & s$Box == x$b & s$Slot %in% ks, , drop = FALSE]; hit <- hit[order(as.integer(hit$Slot)), , drop = FALSE]
+      take_keys(ks)
+      shiny::showModal(shiny::modalDialog(title = paste0("Take out ", nrow(hit), " vial(s) - ", x$cf$name, ", rack ", x$r, ", box ", x$b), size = "m", easyClose = FALSE,
+        shiny::div(class = "ln2-sel-list", lapply(seq_len(nrow(hit)), function(i) shiny::div(shiny::span(class = "ln2-sel-n", grid_slot_name(as.integer(hit$Slot[i]), x$cf$dims[2])), shiny::span(paste(c(hit$Material[i], label_passage_text(hit$Passage[i])), collapse = "  "))))),
+        shiny::textAreaInput(ns("bt_note"), "Note (optional)", rows = 2, width = "100%"),
+        footer = shiny::tagList(shiny::modalButton("Cancel"), shiny::actionButton(ns("bt_ok"), "Take out", class = "btn ln2-out-btn")))) })
+    take_keys <- shiny::reactiveVal(character())
+    shiny::observeEvent(input$bt_ok, freezer_take(take_keys(), trimws(input$bt_note %||% "")))
     shiny::observeEvent(input$act_label, { x <- ctx(); s <- slots(); hit <- s[s$Rack == x$r & s$Box == x$b & s$Slot %in% as.character(x$ks), , drop = FALSE]; if (!nrow(hit)) return()
       open_label(lapply(seq_len(nrow(hit)), function(i) label_lines(hit$Material[i], hit$Passage[i], hit$Date[i], label_position_text(x$cf$name, x$r, x$b, hit$Slot[i], x$cf$dims[2]), hit$Person[i]))) })
   })

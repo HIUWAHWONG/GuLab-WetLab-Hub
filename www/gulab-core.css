@@ -3101,3 +3101,8 @@ html body .btn-primary, html body .btn-default.btn-primary { background: var(--b
 html body .btn-primary:hover, html body .btn-primary:focus { background: #000; border-color: #000; color: #fff; }
 /* numbers align everywhere */
 html body, html body table, html body input, html body .badge, html body .metric-value, html body .funding-meter, html body .modal-body { font-variant-numeric: tabular-nums; }
+/* v1.6.12 Batch Select toolbar (LN2 tanks + freezer layouts share the grid) */
+.ln2-actbar .ln2-batch-btn{background:#fff;border:1px solid #d0d5dd;color:#344054}
+.ln2-actbar .ln2-batch-btn.is-on{background:#eef4ff;border-color:#2e6bd3;color:#1d4ed8}
+.ln2-actbar .ln2-batch-sel{background:#fff;border:1px solid #e3e7ee;color:#475467;min-width:0}
+.ln2-slotgrid.ln2-batch .ln2-slot{cursor:copy}

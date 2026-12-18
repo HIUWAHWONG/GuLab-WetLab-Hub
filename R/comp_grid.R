@@ -165,12 +165,28 @@ grid_bubble_html <- function(name, passage = "", rows = list(), badges = charact
 }
 
 # Renders one box. s = slot rows of this box (Slot, Material, Passage, Date, Person, Amount, Note, "Item ID"); tips = named character vector slot -> bubble html.
-grid_box_ui <- function(s, rows, cols, ns_sel, ns_dbl, tips = character(), dim_tokens = character(), selected = character()) {
+# v1.6.12: shared click / batch-select scripts. Batch mode = class "ln2-batch" on the grid: a click toggles one slot and keeps the others.
+grid_click_js <- function(ns_sel) sprintf("var b=this;var g=b.closest('.ln2-slotgrid');var was=b.classList.contains('is-sel');if(!g.classList.contains('ln2-batch'))[].forEach.call(g.querySelectorAll('.is-sel'),function(x){x.classList.remove('is-sel')});b.classList.toggle('is-sel',!was);Shiny.setInputValue('%s',[].map.call(g.querySelectorAll('.is-sel'),function(x){return x.getAttribute('data-k')}),{priority:'event'});", ns_sel)
+grid_batch_js <- function(ns_sel, what = c("empty", "occupied", "clear")) { what <- match.arg(what)
+  cond <- switch(what, empty = "x.classList.contains('is-empty')", occupied = "!x.classList.contains('is-empty')", clear = "false")
+  sprintf("var g=document.querySelector('.ln2-slotgrid');if(!g)return;[].forEach.call(g.querySelectorAll('.ln2-slot'),function(x){x.classList.toggle('is-sel',%s)});Shiny.setInputValue('%s',[].map.call(g.querySelectorAll('.is-sel'),function(x){return x.getAttribute('data-k')}),{priority:'event'});", cond, ns_sel) }
+# Batch toolbar buttons; ks = selected slots, filled = slots in use in this box. Returns a list of tags.
+grid_batch_bar <- function(ns_sel, ns_evt, on, ks, filled) {
+  nf <- sum(ks %in% filled); ne <- sum(!ks %in% filled)
+  ev <- function(evt) sprintf("Shiny.setInputValue('%s',Date.now(),{priority:'event'})", ns_evt(evt))
+  btn <- function(lbl, js, cls = "", ok = TRUE, ttl = NULL) htmltools::tags$button(type = "button", class = paste("btn btn-sm ln2-rowbtn", cls), disabled = if (!ok) NA else NULL, title = ttl, onclick = js, lbl)
+  c(list(btn("Batch Select", ev("batch_toggle"), if (on) "ln2-batch-btn is-on" else "ln2-batch-btn", TRUE, "Turn on to pick several slots at once")),
+    if (on) list(btn("Select Empty", grid_batch_js(ns_sel, "empty"), "ln2-batch-sel"), btn("Select Occupied", grid_batch_js(ns_sel, "occupied"), "ln2-batch-sel"), btn("Clear", grid_batch_js(ns_sel, "clear"), "ln2-batch-sel")),
+    if (on && ne > 0L) list(btn(sprintf("Batch Put In (%d)", ne), ev("batch_put"), "ln2-in")),
+    if (on && nf > 0L) list(btn(sprintf("Batch Take Out (%d)", nf), ev("batch_take"), "ln2-out")))
+}
+
+grid_box_ui <- function(s, rows, cols, ns_sel, ns_dbl, tips = character(), dim_tokens = character(), selected = character(), batch = FALSE) {
   hue <- if (nrow(s)) ln2_hue(s$Material) else integer()
   txt <- if (nrow(s)) tolower(paste(s$Material, s$Passage, s$Person, s$Date, s$Note)) else character()
   cells <- lapply(seq_len(rows * cols), function(k) {
     i <- match(as.character(k), s$Slot); nm <- grid_slot_name(k, cols)
-    click <- sprintf("var b=this;var g=b.closest('.ln2-slotgrid');var was=b.classList.contains('is-sel');[].forEach.call(g.querySelectorAll('.is-sel'),function(x){x.classList.remove('is-sel')});if(!was)b.classList.add('is-sel');Shiny.setInputValue('%s',[].map.call(g.querySelectorAll('.is-sel'),function(x){return x.getAttribute('data-k')}),{priority:'event'});", ns_sel)
+    click <- grid_click_js(ns_sel)
     dbl <- sprintf("Shiny.setInputValue('%s',%d,{priority:'event'})", ns_dbl, k); sel <- as.character(k) %in% selected
     if (is.na(i)) return(htmltools::tags$button(type = "button", class = paste("ln2-slot is-empty", if (length(dim_tokens)) "is-dim", if (sel) "is-sel"), onclick = click, ondblclick = dbl, `data-k` = k, title = paste0("Slot ", nm, " - empty"), htmltools::tags$span(class = "ln2-slot-n", nm)))
     hit <- length(dim_tokens) && all(vapply(dim_tokens, function(t) grepl(t, txt[i], fixed = TRUE), logical(1)))
@@ -179,7 +195,7 @@ grid_box_ui <- function(s, rows, cols, ns_sel, ns_dbl, tips = character(), dim_t
       `data-ln2tip` = paste0('<div class="lt-slot">Slot ', nm, '</div>', (if (as.character(k) %in% names(tips)) tips[[as.character(k)]] else htmltools::htmlEscape(s$Material[i])), '<div class="lt-foot">Click to select, double-click for details</div>'),
       htmltools::tags$span(class = "ln2-slot-n", nm), htmltools::tags$span(class = "ln2-slot-m", s$Material[i]), htmltools::tags$span(class = "ln2-slot-d", sub))
   })
-  htmltools::tags$div(class = "ln2-slotgrid", style = sprintf("grid-template-columns:repeat(%d,minmax(0,1fr));grid-auto-rows:clamp(44px,calc((100vh - 330px) / %d - 5px),84px)", cols, rows), cells)
+  htmltools::tags$div(class = paste("ln2-slotgrid", if (batch) "ln2-batch"), style = sprintf("grid-template-columns:repeat(%d,minmax(0,1fr));grid-auto-rows:clamp(44px,calc((100vh - 330px) / %d - 5px),84px)", cols, rows), cells)
 }
 
 freezer_layout_ui <- function(id) {

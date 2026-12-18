@@ -445,16 +445,22 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       nf <- sum(ks %in% filled); ne <- sum(!ks %in% filled)
       can_out <- nf > 0L && ne == 0L; can_in <- ne > 0L && nf == 0L
       ks <- ks[order(as.integer(ks))]; kn <- ln2_slot_name(ks); lab <- if (length(ks) <= 6L) paste(kn, collapse = ", ") else paste0(paste(kn[1:6], collapse = ", "), " ... (", length(ks), " in all)")
-      msg <- if (!length(ks)) "Click a slot" else if (nf && ne) "Select only filled or only empty slots" else paste0(if (length(ks) == 1L) "Slot " else "Slots ", lab, if (nf) " - filled" else " - empty")
-      div(class = "ln2-actbar", span(class = paste("ln2-actmsg", if (nf && ne) "is-warn" else ""), msg),
-        tags$button(type = "button", class = "btn btn-sm ln2-rowbtn ln2-out", disabled = if (!can_out) NA else NULL, title = "Take out the vial in the selected slot (needs a filled slot)", onclick = sprintf("Shiny.setInputValue('%s',Date.now(),{priority:'event'})", ns("act_take")), "Take out"),
-        tags$button(type = "button", class = "btn btn-sm ln2-rowbtn ln2-in", disabled = if (!can_in) NA else NULL, title = "Put a vial into the selected slot (needs an empty slot)", onclick = sprintf("Shiny.setInputValue('%s',Date.now(),{priority:'event'})", ns("act_put")), "Put in"),
+      bon <- batch_on()
+      msg <- if (!length(ks)) (if (bon) "Batch select: click slots" else "Click a slot") else if (nf && ne && bon) paste0(nf, " filled, ", ne, " empty selected") else if (nf && ne) "Select only filled or only empty slots" else paste0(if (length(ks) == 1L) "Slot " else "Slots ", lab, if (nf) " - filled" else " - empty")
+      div(class = "ln2-actbar", span(class = paste("ln2-actmsg", if (nf && ne && !bon) "is-warn" else ""), msg),
+        grid_batch_bar(ns("slot_sel"), ns, bon, ks, filled),
+        if (!bon) tags$button(type = "button", class = "btn btn-sm ln2-rowbtn ln2-out", disabled = if (!can_out) NA else NULL, title = "Take out the vial in the selected slot (needs a filled slot)", onclick = sprintf("Shiny.setInputValue('%s',Date.now(),{priority:'event'})", ns("act_take")), "Take out"),
+        if (!bon) tags$button(type = "button", class = "btn btn-sm ln2-rowbtn ln2-in", disabled = if (!can_in) NA else NULL, title = "Put a vial into the selected slot (needs an empty slot)", onclick = sprintf("Shiny.setInputValue('%s',Date.now(),{priority:'event'})", ns("act_put")), "Put in"),
         tags$button(type = "button", class = "btn btn-sm ln2-rowbtn", disabled = if (!(nf > 0L)) NA else NULL, title = "Print a Dymo label for each selected filled slot", onclick = sprintf("Shiny.setInputValue('%s',Date.now(),{priority:'event'})", ns("act_label")), "Print label"))
     })
     output$map_guide <- renderUI(NULL)   # Phase 4: the illustrated how-to lives in the Quick guide popup
     observeEvent(list(rack_f(), box_f()), sel_slot(NULL), ignoreInit = TRUE)
-    open_act <- function(kind) {
+    batch_on <- reactiveVal(FALSE)   # v1.6.12: Batch Select toggle; off = the old single-click behaviour
+    observeEvent(input$batch_toggle, { batch_on(!batch_on()); pre_sel(NULL); sel_slot(NULL) }, ignoreInit = TRUE)
+    open_act <- function(kind, only = c("any", "empty", "filled")) {
+      only <- match.arg(only)
       rf <- rack_f(); bf <- box_f(); ks <- as.character(unlist(input$slot_sel)); req(length(ks) > 0L)
+      if (only != "any") { sl0 <- slots(); used <- sl0$Slot[sl0$Rack == rf & sl0$Box == bf]; ks <- if (only == "empty") ks[!ks %in% used] else ks[ks %in% used]; req(length(ks) > 0L) }
       ks <- ks[order(as.integer(ks))]; sel_slot(list(rack = rf, box = bf, slot = ks[1], slots = ks, filled = identical(kind, "take")))
       sl <- slots(); s0 <- sl[sl$Rack == rf & sl$Box == bf & sl$Slot %in% ks, , drop = FALSE]; s0 <- s0[order(as.integer(s0$Slot)), , drop = FALSE]
       where <- paste0("Rack ", rf, ", Box ", bf)
@@ -480,6 +486,8 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       sel_slot(list(rack = rf, box = bf, slot = ks[1], slots = ks, filled = TRUE)); do_take()
     }, ignoreInit = TRUE)
     observeEvent(input$act_put, open_act("put"), ignoreInit = TRUE)
+    observeEvent(input$batch_put, open_act("put", "empty"), ignoreInit = TRUE)    # one form, one write for every selected empty slot (sl_put)
+    observeEvent(input$batch_take, open_act("take", "filled"), ignoreInit = TRUE) # confirm list + optional note, one write (sl_take -> do_take)
     output$boxgrid <- renderUI({
       rf <- rack_f(); bf <- box_f(); if (rf %in% c("all", "__none") || bf == "all") return(NULL)
       pre <- pre_sel(); sl <- slots(); s <- sl[sl$Rack == rf & sl$Box == bf, , drop = FALSE]; tk <- vq(); hue <- ln2_hue(s$Material); txt <- slot_text(s)
@@ -488,7 +496,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
         tryCatch(ln2_slot_tip_html(s[i, , drop = FALSE], if (is.na(j)) NULL else cl_all[j, , drop = FALSE], as.integer(bcount[[bkey(s[i, , drop = FALSE])]] %||% 1L)), error = function(e) htmltools::htmlEscape(paste(s$Material[i], s$Passage[i]))) }
       cells <- lapply(1:81, function(k) {
         i <- match(as.character(k), s$Slot); dbl <- sprintf("Shiny.setInputValue('%s',%d,{priority:'event'})", ns("slot_click"), k)
-        click <- sprintf("var b=this;var g=b.closest('.ln2-slotgrid');var was=b.classList.contains('is-sel');[].forEach.call(g.querySelectorAll('.is-sel'),function(x){x.classList.remove('is-sel')});if(!was)b.classList.add('is-sel');Shiny.setInputValue('%s',[].map.call(g.querySelectorAll('.is-sel'),function(x){return x.getAttribute('data-k')}),{priority:'event'});", ns("slot_sel"))
+        click <- grid_click_js(ns("slot_sel"))
         if (is.na(i)) return(tags$button(type = "button", class = paste("ln2-slot is-empty", if (length(tk)) "is-dim" else "", if (identical(pre, as.character(k))) "is-sel" else ""), onclick = click, ondblclick = dbl, `data-k` = k, title = paste0("Slot ", ln2_slot_name(k), " - empty. Click to select, double-click to put a vial in."), span(class = "ln2-slot-n", ln2_slot_name(k))))
         hit <- length(tk) && all(vapply(tk, function(t) grepl(t, txt[i], fixed = TRUE), logical(1)))
         sub <- paste(c(if (nzchar(s$Passage[i])) paste0("P", s$Passage[i]), if (!is.na(suppressWarnings(as.Date(s$Date[i])))) format(as.Date(s$Date[i]), "%m/%d/%y")), collapse = " ")
@@ -496,7 +504,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
           `data-ln2tip` = paste0('<div class="lt-slot">Slot ', ln2_slot_name(k), '</div>', tip_for(i), '<div class="lt-foot">Click to select, double-click for details</div>'), `aria-label` = paste0("Slot ", ln2_slot_name(k), ": ", s$Material[i]),
           span(class = "ln2-slot-n", ln2_slot_name(k)), span(class = "ln2-slot-m", s$Material[i]), span(class = "ln2-slot-d", sub))
       })
-      div(class = "ln2-slotgrid", cells, tags$script(HTML(sprintf("Shiny.setInputValue('%s',%s,{priority:'event'});", ns("slot_sel"), if (is.null(pre)) "[]" else sprintf("['%s']", pre)))))
+      div(class = paste("ln2-slotgrid", if (batch_on()) "ln2-batch"), cells, tags$script(HTML(sprintf("Shiny.setInputValue('%s',%s,{priority:'event'});", ns("slot_sel"), if (is.null(pre)) "[]" else sprintf("['%s']", pre)))))
     })
     output$vfound <- renderDT({
       tk <- vq(); sl <- slots()
