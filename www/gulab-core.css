@@ -3106,3 +3106,10 @@ html body, html body table, html body input, html body .badge, html body .metric
 .ln2-actbar .ln2-batch-btn.is-on{background:#eef4ff;border-color:#2e6bd3;color:#1d4ed8}
 .ln2-actbar .ln2-batch-sel{background:#fff;border:1px solid #e3e7ee;color:#475467;min-width:0}
 .ln2-slotgrid.ln2-batch .ln2-slot{cursor:copy}
+
+/* v1.6.13 box toolbar mode switch */
+.ln2-toolbar .ln2-actbar .ln2-rowbtn{min-width:0}
+.ln2-selpill{display:inline-flex;align-items:center;height:30px;padding:0 12px;border-radius:999px;background:#eef4ff;color:#1d4ed8;font-size:13px;white-space:nowrap;cursor:default}
+.ln2-selmenu{position:relative;display:inline-block}.ln2-selmenu>summary{list-style:none;cursor:pointer}.ln2-selmenu>summary::-webkit-details-marker{display:none}
+.ln2-selmenu-list{position:absolute;top:calc(100% + 4px);left:0;z-index:50;min-width:150px;background:#fff;border:1px solid #e3e7ee;border-radius:8px;box-shadow:0 6px 18px rgba(16,24,40,.12);padding:4px;display:flex;flex-direction:column}
+.ln2-selmenu-item{background:none;border:0;text-align:left;padding:7px 10px;border-radius:6px;font-size:13px;color:#344054;cursor:pointer}.ln2-selmenu-item:hover{background:#f2f4f7}

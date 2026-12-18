@@ -274,9 +274,8 @@ freezer_layout_server <- function(id, store, active = function() TRUE) {
       cf <- cur(); if (is.null(cf)) return(NULL); ks <- as.character(unlist(input$slot_sel)); s <- slots(); filled <- s$Slot[s$Rack == (input$rack %||% "1") & s$Box == (input$box %||% "1")]
       nf <- sum(ks %in% filled); ne <- sum(!ks %in% filled)
       b <- function(lbl, evt, ok, cls) shiny::tags$button(type = "button", class = paste("btn btn-sm ln2-rowbtn", cls), disabled = if (!ok) NA else NULL, onclick = sprintf("Shiny.setInputValue('%s',Date.now(),{priority:'event'})", ns(evt)), lbl)
-      shiny::div(class = "ln2-actbar", shiny::span(class = "ln2-actmsg", if (!length(ks)) (if (batch_on()) "Batch select: click slots" else "Click a slot") else paste0(length(ks), " selected")),
-        grid_batch_bar(ns("slot_sel"), ns, batch_on(), ks, filled),
-        if (!batch_on()) b("Take out", "act_take", nf > 0L && ne == 0L, "ln2-out"), if (!batch_on()) b("Put in", "act_put", ne > 0L && nf == 0L && can_edit(), "ln2-in"), b("Print label", "act_label", nf > 0L && ne == 0L, ""))
+      normal <- list(if (length(ks) && nf > 0L && ne == 0L) b("Take out", "act_take", TRUE, "ln2-out"), if (length(ks) && ne > 0L && nf == 0L && can_edit()) b("Put in", "act_put", TRUE, "ln2-in"), b("Print", "act_label", nf > 0L && ne == 0L, ""))
+      shiny::div(class = "ln2-actbar", grid_batch_bar(ns("slot_sel"), ns, batch_on(), ks, filled, normal))
     })
     ctx <- function() list(cf = cur(), r = input$rack %||% "1", b = input$box %||% "1", ks = sort(as.integer(unlist(input$slot_sel))))
     shiny::observeEvent(input$slot_click, { x <- ctx(); k <- as.integer(input$slot_click); s <- slots(); i <- which(s$Rack == x$r & s$Box == x$b & s$Slot == as.character(k))
