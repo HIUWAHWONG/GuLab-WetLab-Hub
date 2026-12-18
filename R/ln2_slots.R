@@ -46,3 +46,37 @@ ln2_default_boxes <- function(tank, racks) {
 ln2_boxes_for <- function(cfg, rack_labels, rack) { b <- as.integer(unlist(cfg$boxes)); i <- match(rack, rack_labels); if (is.na(i) || !length(b)) return(if (length(b)) b[1] else 13L); b[min(i, length(b))] }
 # Short, colour-stable class for a material name (same material = same colour on the map)
 ln2_hue <- function(x) { x <- tolower(gsub("[^a-z0-9]", "", tolower(as.character(x)))); vapply(x, function(s) { v <- utf8ToInt(s); if (!length(v)) 0L else as.integer(sum(v * seq_along(v)) %% 360L) }, integer(1)) }
+
+# ---- v1.6.14 undo support -------------------------------------------------------------------------------------------
+# tanks/tank_undo.csv remembers, per Usage ID, the slot rows a take-out / put-in removed or added (JSON), so any row of
+# Recent activity can be undone later. tank_slots.csv and the Usage ledger formats are unchanged.
+ln2_undo_cols <- c("Usage ID", "Tank", "Added", "Removed", "Saved")
+ln2_undo_path <- function() file.path(DATA_ROOT, "tanks", "tank_undo.csv")
+ln2_undo_read <- function() ln2_csv_read(ln2_undo_path(), ln2_undo_cols)
+ln2_undo_rows_json <- function(d) if (is.null(d) || !nrow(d)) "" else as.character(jsonlite::toJSON(ln2_fill_cols(d)[, ln2_slot_cols, drop = FALSE], dataframe = "rows", auto_unbox = TRUE))
+ln2_undo_rows_parse <- function(x) { x <- as.character(x); if (!length(x) || !nzchar(x[1])) return(NULL); d <- jsonlite::fromJSON(x[1], simplifyDataFrame = TRUE); if (!is.data.frame(d) || !nrow(d)) return(NULL); d[] <- lapply(d, as.character); ln2_fill_cols(d)[, ln2_slot_cols, drop = FALSE] }
+ln2_undo_save <- function(usage_id, tank, added = NULL, removed = NULL) {
+  if (!nzchar(usage_id) || ((is.null(added) || !nrow(added)) && (is.null(removed) || !nrow(removed)))) return(invisible(FALSE))
+  ln2_file_locked(ln2_undo_path(), function() { d <- ln2_undo_read(); d <- d[d[["Usage ID"]] != usage_id, , drop = FALSE]
+    d <- rbind(d, data.frame(`Usage ID` = usage_id, Tank = tank, Added = ln2_undo_rows_json(added), Removed = ln2_undo_rows_json(removed), Saved = format(Sys.time(), "%Y-%m-%d %H:%M"), check.names = FALSE, stringsAsFactors = FALSE))
+    ln2_csv_write(d[, ln2_undo_cols, drop = FALSE], ln2_undo_path()) }); invisible(TRUE)
+}
+ln2_undo_has <- function(usage_ids) as.character(usage_ids) %in% ln2_undo_read()[["Usage ID"]]
+# Put the slot file back the way it was before ledger entry `usage_id`. Refuses (error, nothing written) when the slots changed since.
+# Returns the Item IDs whose stock must be re-synced, or NULL when nothing was recorded for the entry (stock-only undo).
+ln2_undo_slots <- function(usage_id, backup_root = file.path(DATA_ROOT, "backups")) {
+  u <- ln2_undo_read(); u <- u[u[["Usage ID"]] == usage_id, , drop = FALSE]; if (!nrow(u)) return(NULL)
+  added <- ln2_undo_rows_parse(u$Added[1]); removed <- ln2_undo_rows_parse(u$Removed[1])
+  ln2_slots_edit(function(d) {
+    kd <- ln2_slot_key(d)
+    if (!is.null(added)) { ka <- ln2_slot_key(added); m <- match(ka, kd)
+      if (anyNA(m)) stop("Cannot undo: a slot this entry filled (", paste(ln2_slot_label(added$Rack, added$Box, added$Slot)[is.na(m)], collapse = "; "), ") has been emptied or moved since.")
+      if (any(trimws(d$Material[m]) != trimws(added$Material) | trimws(d[["Item ID"]][m]) != trimws(added[["Item ID"]]))) stop("Cannot undo: a slot this entry filled has been changed since.") }
+    if (!is.null(removed)) { kr <- ln2_slot_key(removed)
+      if (any(kr %in% kd)) stop("Cannot undo: a slot this entry emptied (", paste(ln2_slot_label(removed$Rack, removed$Box, removed$Slot)[kr %in% kd], collapse = "; "), ") has been filled again since.") }
+    if (file.exists(ln2_slots_path())) { dir.create(file.path(backup_root, "ln2_undo"), recursive = TRUE, showWarnings = FALSE); file.copy(ln2_slots_path(), file.path(backup_root, "ln2_undo", paste0("tank_slots_", format(Sys.time(), "%Y%m%d_%H%M%S"), ".csv")), overwrite = TRUE) }
+    if (!is.null(added)) d <- d[!(kd %in% ln2_slot_key(added)), , drop = FALSE]
+    if (!is.null(removed)) d <- rbind(d, removed)
+    d })
+  unique(c(added[["Item ID"]], removed[["Item ID"]]))
+}

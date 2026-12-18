@@ -261,11 +261,15 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       txt <- paste0(sub("^Tank ", "", led[["Entry Type"]]), ": ", itm, q, ifelse(nzchar(st), paste0(" [", st, "]"), ""))
       pos <- trimws(led[["Position"]]); ps <- lapply(pos, ln2_pos_slot); has <- vapply(ps, function(x) nzchar(x$rack) && nzchar(x$box), logical(1))
       entry <- paste0(htmltools::htmlEscape(txt), ifelse(has, paste0('<div class="ln2-where"><a href="#" class="ln2-goslot" title="Click to find this slot on the Box map (double-click the row to void or edit)" data-i="', seq_len(nrow(led)), '">', htmltools::htmlEscape(pos), '</a></div>'), ""))
+      typ_ok <- led[["Entry Type"]] %in% c(ln2_types[["out"]], ln2_types[["in"]], ln2_types[["move"]]); st_v <- st == "Voided"
+      has_u <- ln2_undo_has(led[["Usage ID"]]); mine_ok <- can_manage() | (tolower(trimws(led[["User"]])) == tolower(me()) & led[["Usage Date"]] == today())
+      can_u <- typ_ok & !st_v & st != "Returned" & (nzchar(trimws(led[["Item ID"]])) | has_u) & mine_ok
+      undo_col <- ifelse(st_v, '<span class="ln2-undone">Undone</span>', ifelse(can_u, paste0('<a href="#" class="ln2-undo" title="Undo this entry (restores the slots and stock; the entry stays in the log)" data-i="', seq_len(nrow(led)), '">Undo</a>'), ""))
       show <- data.frame(When = htmltools::htmlEscape(paste(substring(led[["Usage Date"]], 6), led[["Entry Time"]])), Entry = entry,
-        Who = htmltools::htmlEscape(sub(" .*$", "", ln2_user_name(store, led[["User"]]))), check.names = FALSE, stringsAsFactors = FALSE)
+        Who = htmltools::htmlEscape(sub(" .*$", "", ln2_user_name(store, led[["User"]]))), Undo = undo_col, check.names = FALSE, stringsAsFactors = FALSE)
       opts <- compact_dt_options(pageLength = 15, scrollX = FALSE, columns = names(show)); opts$scrollX <- FALSE; opts$scrollY <- scroll; opts$order <- list(); opts$columnDefs <- list(list(className = "ln2-wrap", targets = "_all"))   # order = list(): keep the server order, newest first
       datatable(show, rownames = FALSE, selection = "single", escape = FALSE, options = opts, class = "stripe hover",
-        callback = JS(sprintf("table.on('dblclick','tbody tr',function(){Shiny.setInputValue('%s',{i:table.row(this).index()+1,t:Date.now()},{priority:'event'});});table.on('click','a.ln2-goslot',function(e){e.preventDefault();e.stopPropagation();Shiny.setInputValue('%s',{i:parseInt($(this).attr('data-i'),10),t:Date.now()},{priority:'event'});});", ns("log_dbl"), ns("log_go"))))
+        callback = JS(sprintf("table.on('dblclick','tbody tr',function(){Shiny.setInputValue('%s',{i:table.row(this).index()+1,t:Date.now()},{priority:'event'});});table.on('click','a.ln2-undo',function(e){e.preventDefault();e.stopPropagation();Shiny.setInputValue('%s',{i:parseInt($(this).attr('data-i'),10),t:Date.now()},{priority:'event'});});table.on('click','a.ln2-goslot',function(e){e.preventDefault();e.stopPropagation();Shiny.setInputValue('%s',{i:parseInt($(this).attr('data-i'),10),t:Date.now()},{priority:'event'});});", ns("log_dbl"), ns("log_undo"), ns("log_go"))))
     }
     observeEvent(input$log_go, {
       v <- led_view(); i <- as.integer(input$log_go$i); if (length(i) != 1L || is.na(i) || i < 1L || i > nrow(v)) return()
@@ -412,6 +416,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
           `Book Quantity` = if (is.null(stock)) "" else stock_fmt(stock$old), `Counted Quantity` = if (is.null(stock)) "" else stock_fmt(stock$new))
         new_id <- log_entry(kind, it, if (kind == "move") NA_real_ else if (kind == "out") -q else q, note, extra)
         slot_ops(if (!is.null(added) || !is.null(removed)) list(id = new_id, added = added, removed = removed) else NULL)
+        tryCatch(ln2_undo_save(new_id, tank, added, removed), error = function(e) NULL)
         if (kind == "in") { ln2_close_returns(store, tank, it, q, new_id); last_pos(list(rack = rk, box = bx)) }
         safe_append_audit_log(store, paste("LN2", switch(kind, out = "take out", `in` = "put in", move = "move")), "LN2", record_id = if (nzchar(it$id)) it$id else it$name,
           field = "Quantity", old_value = if (is.null(stock)) "" else stock_fmt(stock$old), new_value = if (is.null(stock)) "" else stock_fmt(stock$new), details = paste0(tank, if (nzchar(pos)) paste0(" ", pos) else "", ": ", note))
@@ -743,7 +748,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       { raw_m <- trimws(input$sl_material %||% ""); chk <- if (raw_m %in% ln2_cell_lines(store)[["Item ID"]]) NULL else tryCatch(nl_check(raw_m), error = function(e) NULL)
         if (!is.null(chk) && identical(chk$action, "confirm")) tryCatch(nl_record_pending(raw_m, paste(tank, "put in"), chk$suggestions, person), error = function(e) NULL) }
       new_id <- log_entry("in", it, n, trimws(input$sl_note %||% ""), list(`Will Return` = "N", Position = pos, `Book Quantity` = if (is.null(stock)) "" else stock_fmt(stock$old), `Counted Quantity` = if (is.null(stock)) "" else stock_fmt(stock$new)))
-      slot_ops(list(id = new_id, ids = new_id, added = rows, removed = NULL))
+      slot_ops(list(id = new_id, ids = new_id, added = rows, removed = NULL)); tryCatch(ln2_undo_save(new_id, tank, rows, NULL), error = function(e) NULL)
       if (it$linked) sync_items(it$id)
       safe_append_audit_log(store, "LN2 put in", "LN2", record_id = if (nzchar(it$id)) it$id else it$name, details = paste0(tank, " ", pos))
       pre_sel(NULL); removeModal(); tick(tick() + 1L); toast(paste0("Logged: ", it$name, " x", n, " in ", pos), new_id)
@@ -756,7 +761,8 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
         it <- if (nzchar(r[["Item ID"]][1])) resolve_item(r[["Item ID"]][1]) else list(linked = FALSE, id = "", name = r$Material[1], key = "")
         pos <- if (n == 1L) ln2_slot_label(r$Rack, r$Box, r$Slot) else paste0("Rack ", r$Rack[1], ", Box ", r$Box[1], ", Slots ", paste(ln2_slot_name(r$Slot), collapse = ", ")); stock <- NULL
         if (it$linked) stock <- ln2_adjust_stock(store, defs(), it$key, it$id, -n)
-        ids <- c(ids, log_entry("out", it, -n, trimws(input$sl_note %||% ""), list(`Will Return` = "N", Position = pos, `Book Quantity` = if (is.null(stock)) "" else stock_fmt(stock$old), `Counted Quantity` = if (is.null(stock)) "" else stock_fmt(stock$new))))
+        eid <- log_entry("out", it, -n, trimws(input$sl_note %||% ""), list(`Will Return` = "N", Position = pos, `Book Quantity` = if (is.null(stock)) "" else stock_fmt(stock$old), `Counted Quantity` = if (is.null(stock)) "" else stock_fmt(stock$new)))
+        tryCatch(ln2_undo_save(eid, tank, NULL, r), error = function(e) NULL); ids <- c(ids, eid)
         safe_append_audit_log(store, "LN2 take out", "LN2", record_id = if (nzchar(it$id)) it$id else it$name, details = paste0(tank, " ", pos)); lastname <- it$name
       }
       slot_ops(list(id = tail(ids, 1), ids = ids, added = NULL, removed = removed))
@@ -786,12 +792,13 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
     }, error = function(e) showNotification(conditionMessage(e), type = "error")))
 
     # ---- void / undo ---------------------------------------------------------------------------------------------
-    void_entry <- function(usage_id) {
+    void_entry <- function(usage_id, slots = FALSE) {   # slots = TRUE (v1.6.14 Undo): also put the recorded slots back; refuses on conflict before anything is written
       led <- stock_ledger_normalize(get_sheet(store, "Usage")); r <- led[led[["Usage ID"]] == usage_id, , drop = FALSE]; if (!nrow(r)) stop("Entry not found.")
       mine <- identical(tolower(trimws(r[["User"]][1])), tolower(me())) && identical(r[["Usage Date"]][1], today())
       if (!(can_manage() || mine)) stop("Only the person who made the entry (same day) or an inventory manager can void it.")
       if (usage_id %in% trimws(led[["Source Qty"]][led[["Entry Type"]] == ln2_types[["void"]]])) stop("This entry is already voided.")
       if (nzchar(trimws(r[["Return ID"]][1]))) stop("This take-out was already put back. Void the put-in first.")
+      touched <- if (slots) ln2_undo_slots(usage_id) else NULL
       q <- stock_num(r[["Quantity"]][1]); bk <- stock_num(r[["Book Quantity"]][1]); ct <- stock_num(r[["Counted Quantity"]][1])
       if (!is.na(bk) && !is.na(ct)) q <- ct - bk
       if (is.na(q)) q <- 0
@@ -799,7 +806,8 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
         if (!is.na(key)) ln2_adjust_stock(store, defs(), key, r[["Item ID"]][1], -q) }
       stock_ledger_append(store, list(list(`Item ID` = r[["Item ID"]][1], `Item Name` = r[["Item Name"]][1], User = me(), Quantity = if (q == 0) "" else stock_fmt(-q), Purpose = paste("Voided", usage_id),
         `Entry Type` = ln2_types[["void"]], Category = r[["Category"]][1], `Source ID` = tank, `Source Qty` = usage_id, `Entry Time` = format(Sys.time(), "%H:%M"))))
-      safe_append_audit_log(store, "LN2 void", "LN2", record_id = usage_id, details = paste(tank, r[["Item Name"]][1])); tick(tick() + 1L)
+      safe_append_audit_log(store, if (slots) "LN2 undo" else "LN2 void", "LN2", record_id = usage_id, details = paste(tank, r[["Item Name"]][1], if (length(touched)) "(slots restored)" else ""))
+      if (length(touched)) sync_items(touched[nzchar(touched)]); tick(tick() + 1L)
     }
     observeEvent(input$undo_last, {
       le <- last_entry(); if (is.null(le)) return()
@@ -838,6 +846,16 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
         div(class = "ln2-note", "The stock is put right and the entry stays in the log as voided. The Box map is not changed - fix the slot there if needed."),
         footer = tagList(modalButton("Keep"), actionButton(ns("do_void"), "Void entry", class = "btn btn-danger"))))
     })
+    observeEvent(input$log_undo, {
+      v <- led_view(); i <- as.integer(input$log_undo$i); if (length(i) != 1L || is.na(i) || i < 1L || i > nrow(v)) return()
+      r <- v[i, , drop = FALSE]; void_id(r[["Usage ID"]])
+      has_u <- ln2_undo_has(r[["Usage ID"]])
+      showModal(modalDialog(size = "s", easyClose = TRUE, title = "Undo this entry?",
+        div(paste0(sub("^Tank ", "", r[["Entry Type"]]), ": ", r[["Item Name"]], " (", r[["Usage Date"]], " ", r[["Entry Time"]], ")")),
+        div(class = "ln2-note", if (has_u) "The vial slot(s) and the stock are put back. If someone changed those slots since, nothing is changed. The entry stays in the log, marked Undone." else "The stock is put right and the entry stays in the log as Undone. No slot was recorded for this older entry, so the Box map is not changed - fix the slot there if needed."),
+        footer = tagList(modalButton("Keep"), actionButton(ns("do_undo"), "Undo entry", class = "btn btn-danger"))))
+    })
+    observeEvent(input$do_undo, { tryCatch({ void_entry(void_id(), slots = TRUE); removeModal(); showNotification("Undone. A new entry was added to the log.", type = "message", duration = 4) }, error = function(e) showNotification(conditionMessage(e), type = "error", duration = 8)) })
     observeEvent(input$h_save, {
       tryCatch({
         if (!can_manage()) stop("Only an inventory manager can edit history.")
