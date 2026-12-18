@@ -1,5 +1,12 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.6.12 (2026-12-18)
+Batch put in / take out for 81-slot boxes (LN2 Tanks and Freezer Layouts share the grid).
+- New **Batch Select** toggle in the box toolbar. Off = unchanged single-click behaviour. On = clicks toggle several slots; **Select Empty**, **Select Occupied** and **Clear** shortcuts appear.
+- **Batch Put In (N)** (N = selected empty slots): one form (name, passage/type, owner, date, notes), one write for all slots.
+- **Batch Take Out (N)** (N = selected filled slots): confirm list of names + slot positions with an optional note, one write for all slots.
+- Reuses the existing slot write paths: `tank_slots.csv` fields, Usage ledger and audit log formats unchanged; inventory Stock Quantity stays in sync. Files: `R/module_ln2.R`, `R/phase3.R`, `R/comp_grid.R` (shared grid helpers `grid_click_js`, `grid_batch_js`, `grid_batch_bar`), `www/gulab-core.css`.
+
 ## v1.6.11 (2026-12-17)
 Refactor only: Shiny-free requisition capture parsers moved to `R/domain_requisitions.R`.
 - `requisition_capture_word_boxes`, `requisition_capture_layout_text`, `requisition_capture_pdf_words`, `requisition_capture_web_text` moved verbatim (names, signatures, behaviour unchanged). Status filtering, funding, lead-time, category and stock-in logic live in other files and were left in place.
