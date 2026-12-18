@@ -80,3 +80,33 @@ ln2_undo_slots <- function(usage_id, backup_root = file.path(DATA_ROOT, "backups
     d })
   unique(c(added[["Item ID"]], removed[["Item ID"]]))
 }
+
+# ---- Fallback undo for legacy Take Out entries that have no row in tanks/tank_undo.csv ----
+# Rebuild the emptied slot from the ledger row alone. Returns a one-row slot data frame, or NULL when the Position text is not parseable.
+ln2_undo_parse_legacy <- function(usage_row, tank) {
+  pos <- as.character(usage_row[["Position"]][1] %||% "")
+  g <- function(re) { m <- regmatches(pos, regexec(re, pos)); if (length(m[[1]]) > 1L) trimws(m[[1]][2]) else "" }
+  rack <- g("Rack ([^,]+)"); box <- g("Box ([^,]+)"); slot <- ln2_slot_num(g("Slots? ([A-Ia-i]?[0-9]+)"))
+  if (!nzchar(rack) || !nzchar(box) || is.na(slot)) return(NULL)
+  f <- function(k) { v <- as.character(usage_row[[k]][1] %||% ""); if (is.na(v)) "" else v }
+  ln2_fill_cols(data.frame(Tank = tank, Rack = rack, Box = box, Slot = as.character(slot), Material = f("Item Name"), Person = f("User"),
+    Date = f("Usage Date"), `Item ID` = f("Item ID"), Note = f("Purpose"), check.names = FALSE, stringsAsFactors = FALSE))
+}
+
+# TRUE only for a Take Out whose slot is parseable and currently empty.
+ln2_undo_can_fallback <- function(usage_row, tank, occupied_keys = NULL) {
+  if (is.null(usage_row) || !nrow(usage_row) || !identical(as.character(usage_row[["Entry Type"]][1]), "Tank Take Out")) return(FALSE)
+  row <- ln2_undo_parse_legacy(usage_row, tank); if (is.null(row)) return(FALSE)
+  if (is.null(occupied_keys)) occupied_keys <- ln2_slot_key(ln2_slots_read(tank))
+  !(ln2_slot_key(row) %in% occupied_keys)
+}
+
+# Put the legacy take-out vial back. Re-checks inside the lock, backs up tank_slots.csv, returns the non-empty Item ID (for stock re-sync).
+ln2_undo_fallback_slots <- function(usage_row, tank, backup_root = file.path(DATA_ROOT, "backups")) {
+  row <- ln2_undo_parse_legacy(usage_row, tank); if (is.null(row)) stop("Cannot undo: the slot of this older entry could not be read.")
+  ln2_slots_edit(function(d) {
+    if (ln2_slot_key(row) %in% ln2_slot_key(d)) stop("Cannot undo: the slot this entry emptied (", ln2_slot_label(row$Rack, row$Box, row$Slot), ") has been filled again since.")
+    if (file.exists(ln2_slots_path())) { dir.create(file.path(backup_root, "ln2_undo"), recursive = TRUE, showWarnings = FALSE); file.copy(ln2_slots_path(), file.path(backup_root, "ln2_undo", paste0("tank_slots_", format(Sys.time(), "%Y%m%d_%H%M%S"), ".csv")), overwrite = TRUE) }
+    rbind(d, row[, names(d), drop = FALSE]) })
+  id <- trimws(row[["Item ID"]]); id[nzchar(id)]
+}
