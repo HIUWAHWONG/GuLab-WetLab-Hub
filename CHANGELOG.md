@@ -1,5 +1,15 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.6.14 (2026-12-18)
+Undo on every Recent activity row (LN2 Tanks and Freezer Layouts).
+- New **Undo** link on each Take out / Put in / Move row (Batch operations included; one row per item). Opens a small confirm; undone rows show **Undone** and cannot be undone twice.
+- Undo puts the vial slot(s) back (take-out) or removes them (put-in), then restores Stock Quantity and location summary through the existing stock/sync paths. The original row is never deleted: a new "Tank Void" ledger row and an "LN2 undo" audit entry are added.
+- **Conflict check**: if a slot was refilled, emptied, moved or edited since, the undo is refused with a clear message and nothing is changed.
+- **Permissions**: the person who made the entry (same day) or an inventory manager, same as Void.
+- Slots are remembered per entry in a new sidecar `tanks/tank_undo.csv`; `tank_slots.csv` and Usage columns are unchanged. Entries made before this version have no recorded slots, so their undo fixes stock only (the dialog says so). A timestamped copy of `tank_slots.csv` goes to `backups/ln2_undo/` before every slot restore.
+- Not covered: Box Owner changes and slot edits are not Recent activity rows. Undoing a put-in does not reopen an earlier "Will return" take-out.
+- Test: `Rscript tools/V1614_TEST.R`.
+
 ## v1.6.13 (2026-12-18)
 Box toolbar is now a mode switch (LN2 Tanks and Freezer Layouts). Display only; no data logic changed.
 - Normal bar: Rack/Box, 0/81, Box Owner, Note, Move, **Batch** toggle, **Print** (Take out / Put in appear only when the selection fits).
