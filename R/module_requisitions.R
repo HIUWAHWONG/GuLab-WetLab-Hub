@@ -152,6 +152,7 @@ requisitions_module_ui <- function(id, can_manage = TRUE) {
             uiOutput(ns("column_chooser")),
             downloadLink(ns("export"), "Export CSV", class = "dropdown-item"),
             actionLink(ns("refresh"), "Refresh", class = "dropdown-item"), uiOutput(ns("bulk_delete_ui"), inline = TRUE))))),
+    uiOutput(ns("bulk_bar")),
     div(class = "full-table-panel req-main-table", DTOutput(ns("table"))), uiOutput(ns("drawer")))
 }
 
@@ -313,14 +314,15 @@ requisitions_module_server <- function(id, store) {
       withCallingHandlers({
         status_refresh()
         df <- filtered(); stage <- "prepare display"; display <- requisition_display(df, store)
+        multi_pick <- identical(p4_stage(), "req_pool") && requisition_is_admin(store)  # v1.7.0: checkbox selection only in the Requests pool
         stage <- "build table"
-        DT::datatable(display, rownames = FALSE, selection = "single", escape = TRUE, class = "stripe hover",
-          callback = DT::JS(paste0(as.character(funding_inline_callback(df, display, store, ns)),requisition_priority_callback(df,display,store,ns),task_status_callback(display),requisition_inline_admin_callback(df,display,store,ns),requisition_status_flag_callback(df,display),requisition_merge_badge_callback(df_all(),display,store))),
+        DT::datatable(display, rownames = FALSE, selection = if (multi_pick) list(mode = "multiple", target = "row") else "single", escape = TRUE, class = "stripe hover",
+          callback = DT::JS(paste0(as.character(funding_inline_callback(df, display, store, ns)),requisition_priority_callback(df,display,store,ns),task_status_callback(display),requisition_inline_admin_callback(df,display,store,ns),requisition_status_flag_callback(df,display),requisition_merge_badge_callback(df_all(),display,store,ns("drawer_jump_id"),link_ok = identical(p4_stage(), "erp_orders") && requisition_is_admin(store)))),
           options = list(order=list(),paging = FALSE, lengthChange = FALSE, info = TRUE, scrollX = TRUE,
             columnDefs = c(requisition_column_rules(display,input$visible_columns),list(
               list(targets=which(names(display)=="Item Description")-1L,width="200px",className="req-desc"),
               list(targets=which(names(display)=="Project")-1L,width="80px"),list(targets=which(names(display)=="Total Price")-1L,width="86px"),
-              list(targets=which(names(display)=="Status")-1L,width="140px"),list(targets=which(names(display)=="Priority")-1L,width="92px"),
+              list(targets=which(names(display)=="Status")-1L,width="170px",className="req-status-cell"),list(targets=which(names(display)=="Priority")-1L,width="92px"),
               list(targets=which(names(display)=="ERP Requisition")-1L,width="140px"),list(targets=which(names(display)=="Quantity")-1L,width="62px"),
               list(targets=which(names(display)=="Requester")-1L,width="110px"),
               list(targets=which(names(display) %in% c("Record ID","Project","Total Price","ERP Requisition","Request Date","Order Date","Needed By","Expected Delivery","Received Date","Quantity","Requester","Order operator"))-1L,className="req-nowrap"))),
@@ -567,6 +569,101 @@ requisitions_module_server <- function(id, store) {
       }, error = function(e) showNotification(conditionMessage(e), type = "error", duration = 8))
     })
     observeEvent(input$cancel_status, {removeModal();status_snapshot(NULL);status_refresh(isolate(status_refresh())+1L)})
+    # ---- v1.7.0 contextual bulk actions (Requests pool) and quick "+ Link Request" (ERP orders) ----
+    bulk_final <- c("Canceled", "Denied", "Received", "PO(s) Completed", "Merged")
+    bulk_rows <- reactive({
+      if (!identical(p4_stage(), "req_pool") || !requisition_is_admin(store)) return(NULL)
+      idx <- input$table_rows_selected; df <- filtered()
+      idx <- idx[!is.na(idx) & idx >= 1L & idx <= nrow(df)]
+      if (!length(idx)) NULL else df[idx, , drop = FALSE]
+    })
+    output$bulk_bar <- renderUI({
+      multi <- identical(p4_stage(), "req_pool") && requisition_is_admin(store)
+      js <- tags$script(HTML(sprintf("$('.req-main-table').toggleClass('is-multi', %s);", if (multi) "true" else "false")))
+      if (!multi) return(js)
+      n <- nrow(bulk_rows() %||% data.frame())
+      off <- if (n == 0L) list(disabled = NA) else list()
+      div(class = "req-bulkbar", js, span(class = "req-bulk-n", if (n) paste(n, "selected") else "Tick rows to act on several requests"),
+        do.call(tags$button, c(list(type = "button", id = ns("bulk_merge"), class = "btn btn-primary-soft action-button", "Merge Selected"), off)),
+        do.call(tags$button, c(list(type = "button", id = ns("bulk_needs"), class = "btn btn-light action-button", "Needs Info"), off)),
+        do.call(tags$button, c(list(type = "button", id = ns("bulk_cancel"), class = "btn btn-light btn-bulk-danger action-button", "Cancel Selected"), off)),
+        if (n == 1L) actionButton(ns("bulk_open_one"), "Open details", class = "btn-light"))
+    })
+    observeEvent(input$bulk_open_one, { r <- bulk_rows(); if (!is.null(r) && nrow(r) == 1L) { selected_id(r$.row_id[1]); drawer_open(TRUE) } })
+    # Runs save_status() for each row with a fresh token; returns the Record IDs it could not change.
+    bulk_apply <- function(rows, status, note = NULL, linked = NULL) {
+      failed <- character(); done <- 0L; why <- ""
+      for (rid in as.character(rows[["Record ID"]])) {
+        ok <- tryCatch({
+          cur <- df_all(); r <- cur[which(as.character(cur[["Record ID"]]) == rid), , drop = FALSE]
+          if (nrow(r) != 1L) stop("missing")
+          save_status(list(record_id = rid, token = requisition_row_token(r), status = status), note = note, linked = linked); TRUE
+        }, error = function(e) { why <<- conditionMessage(e); FALSE })
+        if (ok) done <- done + 1L else failed <- c(failed, rid)
+      }
+      list(done = done, failed = failed, why = why)
+    }
+    bulk_report <- function(res, what) {
+      removeModal()
+      if (length(res$failed)) showNotification(paste0(what, ": ", res$done, " done. Not changed: ", paste(res$failed, collapse = ", "), ". ", res$why), type = "warning", duration = 10)
+      else showNotification(paste0(what, ": ", res$done, if (res$done == 1L) " request." else " requests."), type = "message", duration = 5)
+      status_refresh(isolate(status_refresh()) + 1L)
+    }
+    bulk_list <- function(rows) tags$ul(class = "small", style = "max-height:140px;overflow:auto;padding-left:18px", lapply(seq_len(nrow(rows)), function(i) tags$li(paste0(rows[["Record ID"]][i], " \u00b7 ", substr(as.character(rows[["Item Description"]][i]), 1L, 70L)))))
+    observeEvent(input$bulk_merge, {
+      r <- bulk_rows(); req(!is.null(r)); r <- r[!as.character(r$Status) %in% bulk_final & !nzchar(trimws(as.character(r[["ERP Requisition ID"]]) %|na|% "")), , drop = FALSE]
+      if (!nrow(r)) return(showNotification("Select requests that are not merged, closed or already in ERP.", type = "warning"))
+      choices <- tryCatch(requisition_order_choices(df_all(), ""), error = function(e) character())
+      showModal(modalDialog(title = paste("Merge", nrow(r), "selected into ERP order(s)"), size = "m", easyClose = FALSE, bulk_list(r),
+        selectizeInput(ns("bulk_orders"), "Linked orders *", choices = choices, selected = NULL, multiple = TRUE, width = "100%",
+          options = list(create = TRUE, persist = FALSE, plugins = list("remove_button"), placeholder = "Pick the order(s) or type BU/requisition number")),
+        textAreaInput(ns("bulk_merge_note"), "Note (optional)", value = "", rows = 2, width = "100%"),
+        footer = tagList(modalButton("Cancel"), actionButton(ns("bulk_merge_ok"), "Merge", class = "btn-primary"))))
+    })
+    observeEvent(input$bulk_merge_ok, {
+      r <- bulk_rows(); req(!is.null(r)); r <- r[!as.character(r$Status) %in% bulk_final & !nzchar(trimws(as.character(r[["ERP Requisition ID"]]) %|na|% "")), , drop = FALSE]
+      if (!length(requisition_link_split(input$bulk_orders))) return(showNotification("Pick at least one order.", type = "error"))
+      bulk_report(bulk_apply(r, "Merged", note = input$bulk_merge_note, linked = input$bulk_orders), "Merged")
+    })
+    bulk_reason_modal <- function(title, id, label, ok_id, ok_label, danger = FALSE) {
+      r <- bulk_rows(); req(!is.null(r)); r <- r[!as.character(r$Status) %in% bulk_final, , drop = FALSE]
+      if (!nrow(r)) return(showNotification("Select open requests (not merged, closed or canceled).", type = "warning"))
+      showModal(modalDialog(title = paste(title, nrow(r), "request(s)"), size = "m", easyClose = TRUE, bulk_list(r),
+        textAreaInput(ns(id), label, value = "", rows = 2, width = "100%"),
+        footer = tagList(modalButton("Back"), actionButton(ns(ok_id), ok_label, class = if (danger) "btn-danger" else "btn-primary"))))
+    }
+    observeEvent(input$bulk_needs, bulk_reason_modal("Needs Info:", "bulk_needs_text", "Question for the requester(s) *", "bulk_needs_ok", "Send back"))
+    observeEvent(input$bulk_cancel, bulk_reason_modal("Cancel", "bulk_cancel_text", "Reason *", "bulk_cancel_ok", "Cancel requests", danger = TRUE))
+    bulk_reason_run <- function(text_id, status, what) {
+      r <- bulk_rows(); req(!is.null(r)); r <- r[!as.character(r$Status) %in% bulk_final, , drop = FALSE]
+      reason <- trimws(requisition_text(input[[text_id]]))
+      if (!nzchar(reason)) return(showNotification("A reason is required.", type = "error"))
+      bulk_report(bulk_apply(r, status, note = reason), what)
+    }
+    observeEvent(input$bulk_needs_ok, bulk_reason_run("bulk_needs_text", "Needs Info", "Needs Info"))
+    observeEvent(input$bulk_cancel_ok, bulk_reason_run("bulk_cancel_text", "Canceled", "Canceled"))
+    # "+ Link Request" on an unlinked ERP row: pick pooled requests to attach to this order.
+    link_target <- reactiveVal(NULL)
+    observeEvent(input$link_req_open, {
+      if (!requisition_is_admin(store)) return()
+      df <- df_all(); rid <- as.character(input$link_req_open$id); i <- which(as.character(df[["Record ID"]]) == rid)
+      if (length(i) != 1L) return()
+      key <- requisition_order_key(df[i, , drop = FALSE]); if (!nzchar(key)) return()
+      pool <- df[as.character(df$Status) %in% c("Requested", "Needs Info") & !nzchar(trimws(as.character(df[["ERP Requisition ID"]]) %|na|% "")), , drop = FALSE]
+      if (!nrow(pool)) return(showNotification("There are no pooled requests to link.", type = "message"))
+      link_target(key)
+      ch <- stats::setNames(as.character(pool[["Record ID"]]), paste0(pool[["Record ID"]], " \u00b7 ", substr(as.character(pool[["Item Description"]]), 1L, 60L), " (", requisition_person_labels(as.character(pool$Requester), store), ")"))
+      showModal(modalDialog(title = paste("Link requests to", key), size = "m", easyClose = TRUE,
+        p(class = "text-muted", tags$b(as.character(df[["Item Description"]][i]))),
+        selectizeInput(ns("link_req_pick"), "Requests to merge into this order *", choices = ch, multiple = TRUE, width = "100%", options = list(plugins = list("remove_button"), placeholder = "Pick one or more pooled requests")),
+        footer = tagList(modalButton("Cancel"), actionButton(ns("link_req_ok"), "Link", class = "btn-primary"))))
+    })
+    observeEvent(input$link_req_ok, {
+      key <- link_target(); ids <- as.character(input$link_req_pick); req(!is.null(key))
+      if (!length(ids)) return(showNotification("Pick at least one request.", type = "error"))
+      df <- df_all(); rows <- df[which(as.character(df[["Record ID"]]) %in% ids), , drop = FALSE]
+      bulk_report(bulk_apply(rows, "Merged", note = paste("Linked to", key), linked = key), "Linked")
+    })
     observeEvent(input$save_status, {
       event <- status_snapshot();req(!is.null(event))
       tryCatch({
@@ -582,6 +679,7 @@ requisitions_module_server <- function(id, store) {
 
     observeEvent(input$table_rows_selected, {
       idx <- input$table_rows_selected; df <- filtered()
+      if (identical(p4_stage(), "req_pool") && requisition_is_admin(store)) return()  # multi-select mode: the bulk bar handles it
       if (length(idx) == 1L && !is.na(idx) && idx >= 1L && idx <= nrow(df)) {
         selected_id(df$.row_id[idx]); drawer_open(TRUE)
       }

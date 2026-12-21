@@ -1,5 +1,11 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.7.0 (2026-12-21)
+Dashboard redesign, Requisitions actionability, unified minimalist theme. No data or schema changes.
+- **Theme**: sidebar is now warm off-white (#F8F7F4) with a 1px hairline (#E6E4DF), slate text (#1F2937) and a soft active pill (#EFECE6) on the white canvas.
+- **Dashboard** (`R/module_dashboard.R`): 4-card quick-action strip (+ New Request, LN2 Tanks, Quick Inventory, Protocols) under the search bar; 40/60 role-based body. Lab users see My Active Requests + My LN2 Boxes on the left; admins see Action Items on the left and Project Budgets (spent / remaining) over "Requisitions still waiting" on the right. Date and Status columns have fixed widths so Expected Delivery is not clipped.
+- **Requisitions**: Status column is 170px (full "PO(s) Dispatched"). Merged / linked requests appear as clickable sub-chips under Item Description (e.g. `↳ GULAB-REQ-00000120 (Yi Zhang)`) that open the drawer on that record. With **Requests pool** active, rows get checkboxes and a bar with **Merge Selected / Needs Info / Cancel Selected** (reasons required, results reported per request). With **ERP orders** active, unlinked ERP rows get a **+ Link Request** chip.
+
 ## v1.6.15 (2026-12-21)
 Merged-request visibility in Requisitions (single sheet, no new tabs).
 - New top chips **Requests pool** (Requested / Needs Info / Merged) and **ERP orders** (rows with an ERP Requisition ID), with counts.
