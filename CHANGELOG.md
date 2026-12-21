@@ -1,5 +1,11 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.6.16 (2026-12-21)
+LN2 moves are logged and undoable.
+- Single-slot moves (slot editor) now appear in Recent activity as a Move row with `old -> new` position and have one-click Undo.
+- Box Move / swap records Undo data; undo now works when a swap re-uses its own old slot keys.
+- Box owners (not only inventory managers) can see and use Box Move on their own boxes.
+
 ## v1.6.15 (2026-12-21)
 Merged-request visibility in Requisitions (single sheet, no new tabs).
 - New top chips **Requests pool** (Requested / Needs Info / Merged) and **ERP orders** (rows with an ERP Requisition ID), with counts.
