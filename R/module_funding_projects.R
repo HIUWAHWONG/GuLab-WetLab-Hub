@@ -230,8 +230,8 @@ funding_project_choices <- function(store, current = "", all = FALSE, date = Sys
   if (nzchar(current) && !current %in% choices && current != "Unassigned") choices <- c(choices, stats::setNames(current, paste0(current, " [Existing value]")))
   c("Unassigned" = "", choices)
 }
-funding_project_input <- function(id, current, store) {
-  selectizeInput(id, "Funding project", choices = funding_project_choices(store, current),
+funding_project_input <- function(id, current, store, label = "Funding project") {
+  selectizeInput(id, label, choices = funding_project_choices(store, current),
     selected = current, width = "100%", options = list(create = FALSE, placeholder = "Choose an active project"))
 }
 funding_request_project <- function(row) {
