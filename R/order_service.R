@@ -319,8 +319,10 @@ requisition_collect_request <- function(input, prefix = "request", previous = NU
   keep_unknown_unit <- !is.null(previous) && !nzchar(unit) && !nzchar(existing("Unit of Measure (UOM)"))
   if (minimal && kind == "Goods" && (is.na(qty) || !is.finite(qty) || qty <= 0)) qty <- NA_real_  # optional for a first request; the buyer can complete it
   if (kind == "Goods" && !minimal && ((!keep_unknown_quantity && (is.na(qty) || !is.finite(qty) || qty <= 0)) || (!keep_unknown_unit && !nzchar(unit)))) stop("Enter a positive quantity and the order unit (EA, box, case, pack, etc.).")
-  price <- requisition_num(get("price"))
-  if (nzchar(text("price")) && (is.na(price) || !is.finite(price) || price < 0)) stop("Total price must be a nonnegative number or blank.")
+  # The form collects a UNIT price; the ERP-facing Total Price / Price Per UOM columns keep their names and are derived here.
+  unit_price <- requisition_num(get("unit_price"))
+  if (nzchar(text("unit_price")) && (is.na(unit_price) || !is.finite(unit_price) || unit_price < 0)) stop("Unit price must be a nonnegative number or blank.")
+  price <- if (is.na(unit_price)) NA_real_ else unit_price * (if (is.finite(qty) && qty > 0) qty else 1)
   priority <- text("priority"); if (minimal && !nzchar(priority)) priority <- "Medium"
   if (!priority %in% requisition_priorities &&
       (is.null(previous) || priority != requisition_value(previous, "Priority"))) stop("Select a valid priority.")
@@ -340,11 +342,11 @@ requisition_collect_request <- function(input, prefix = "request", previous = NU
     "Request Date" = requisition_date(if(is.null(get("request_date"))) existing("Request Date") else get("request_date")), "Item Description" = item_text, "Item Type" = kind, "Request Type" = type,
     "Purchase Channel" = channel, "Quantity" = if (is.na(qty)) "" else as.character(qty),
     "Unit of Measure (UOM)" = unit, "Total Price" = if (is.na(price)) "" else as.character(round(price, 2)),
-    "Price Per UOM" = if (is.na(price)) "" else as.character(round(price, 2) / if (is.finite(qty) && qty > 0) qty else 1),
+    "Price Per UOM" = if (is.na(unit_price)) "" else as.character(round(unit_price, 4)),
     "Package / Specification" = text("spec"), "Supplier / Vendor" = vendor,
     "Supplier Item #" = text("catalog"), "Item Link" = text("link"),
     "Priority" = priority, "Deliver To" = text("recipient"), "Ship To" = if (is.null(get("ship"))) { if (nzchar(existing("Ship To"))) existing("Ship To") else "@@ship_to@@" } else text("ship"), "Delivery Location" = text("delivery"),
-    "Project" = project, "Quote / Document Link" = text("document"),
+    "Project" = project, "Quote / Document Link" = if (is.null(get("document"))) existing("Quote / Document Link") else text("document"),
     "Header Comments" = text("purpose"), "Notes" = text("notes"),
     "Item Master ID" = text("master"), "Manufacturer" = text("manufacturer"),
     "Manufacturer Item #" = text("manufacturer_item"), "Requisition Name / Internal P_ID" = text("name"))
@@ -1612,3 +1614,59 @@ gulab_erp_apply_pos <- function(df, found, actor, only_blank = FALSE) {  # gulab
   list(df = df, changed = unique(changed))
 }
 
+
+
+# ---- New lab request form helpers (v1.7.2) ----
+requisition_default_delivery <- function() site_cfg("default_delivery_location", "1218 S 5th Ave, Monrovia, CA 91016, City of Hope/BRC, Room1160 Bench 15-18")
+
+# Unit price shown in the form: Price Per UOM, else Total Price / Quantity.
+requisition_form_unit_price <- function(row) {
+  if (is.null(row) || !nrow(row)) return(NA_real_)
+  per <- requisition_num(requisition_value(row, "Price Per UOM")); if (is.finite(per)) return(per)
+  tot <- requisition_num(requisition_value(row, "Total Price")); qty <- requisition_num(requisition_value(row, "Quantity"))
+  if (!is.finite(tot)) return(NA_real_)
+  if (is.finite(qty) && qty > 0) tot / qty else tot
+}
+
+# Live "Unit price x Quantity" hint (client side only; the server recomputes on save).
+requisition_subtotal_script <- function() tags$script(HTML("(function(){if(window.gulabSubtotal)return;window.gulabSubtotal=1;
+function num(el){if(!el)return NaN;var v=parseFloat(String(el.value).replace(/,/g,''));return v}
+function vis(el){return !!(el&&el.offsetParent!==null)}
+function upd(){document.querySelectorAll('.req-subtotal').forEach(function(h){var p=document.getElementById(h.dataset.price),q=document.getElementById(h.dataset.qty),u=num(p);
+if(!isFinite(u)){h.textContent='Estimated subtotal: enter a unit price';return}
+var n=vis(q)?num(q):1;if(!isFinite(n)||n<=0)n=1;h.textContent='Estimated subtotal: $'+(u*n).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})+'  ('+u+' \u00d7 '+n+')'})}
+document.addEventListener('input',upd);document.addEventListener('change',upd);document.addEventListener('shiny:value',function(){setTimeout(upd,50)});setInterval(upd,700);})();"))
+
+# ---- Quote PDF storage: DATA_ROOT/quotes/<Record ID>_<YYYYMMDD>_<item>.pdf ; the record keeps the path relative to DATA_ROOT ----
+req_quote_root <- function(store) file.path(store$data_root, "quotes")
+
+requisition_quote_current_note <- function(link) {
+  if (!nzchar(requisition_text(link))) return(NULL)
+  p("Current quote: ", tags$code(requisition_text(link)), ". Choosing a new PDF replaces it (the old file is kept in quotes/_replaced).", class = "text-muted", style = "font-size:12px;margin-top:-8px")
+}
+
+req_quote_is_local <- function(link) { l <- requisition_text(link); nzchar(l) && grepl("^quotes/[^/\\\\]+\\.pdf$", l, ignore.case = TRUE) }
+
+# Resolved absolute path of a stored quote, or "" when it is a link / missing / outside quotes/.
+req_quote_file <- function(store, link) {
+  if (!req_quote_is_local(link)) return("")
+  f <- file.path(store$data_root, requisition_text(link))
+  if (file.exists(f)) f else ""
+}
+
+# Validates and stores an uploaded PDF (a fileInput data frame); returns the relative path. `old_link` is moved to quotes/_replaced.
+req_quote_save <- function(store, up, record_id, item, old_link = "") {
+  if (!is.data.frame(up) || !nrow(up)) return("")
+  if (!grepl("\\.pdf$", up$name[1L], ignore.case = TRUE)) stop("The quote must be a .pdf file.")
+  if (isTRUE(up$size[1L] > 25 * 1024^2)) stop("The quote PDF is larger than 25 MB.")
+  if (!identical(rawToChar(readBin(up$datapath[1L], "raw", 5L)), "%PDF-")) stop("That file does not look like a PDF.")
+  dir <- req_quote_root(store); dir.create(dir, recursive = TRUE, showWarnings = FALSE)
+  slug <- gsub("^_+|_+$", "", gsub("[^A-Za-z0-9]+", "_", substr(requisition_text(item), 1, 40))); if (!nzchar(slug)) slug <- "quote"
+  rid <- gsub("[^A-Za-z0-9._-]", "_", requisition_text(record_id))
+  base <- sprintf("%s_%s_%s", rid, format(Sys.Date(), "%Y%m%d"), slug); name <- paste0(base, ".pdf"); k <- 1L
+  while (file.exists(file.path(dir, name))) { k <- k + 1L; name <- sprintf("%s_%d.pdf", base, k) }
+  if (!isTRUE(file.copy(up$datapath[1L], file.path(dir, name)))) stop("Could not save the quote PDF.")
+  old <- req_quote_file(store, old_link)
+  if (nzchar(old)) { rd <- file.path(dir, "_replaced"); dir.create(rd, showWarnings = FALSE); file.rename(old, file.path(rd, paste0(format(Sys.time(), "%Y%m%d%H%M%S_"), basename(old)))) }
+  paste0("quotes/", name)
+}

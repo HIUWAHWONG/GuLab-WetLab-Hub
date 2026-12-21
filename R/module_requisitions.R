@@ -67,7 +67,7 @@ requisition_request_form <- function(ns, prefix = "request", row = NULL, recipie
       requisition_person_input(id("requester"), "Requester / end user", val("Requester", requester), store),
       requisition_person_input(id("operator"), "Order operator", val("Requisition Originator", site_cfg("default_operator","")), store,optional=TRUE),
       requisition_date_input(id("request_date"), "Request date", val("Request Date", as.character(Sys.Date()))),
-      textInput(id("item"), "Item / service description (or paste a product link below)", val("Item Description")),
+      textInput(id("item"), "Item / service description", val("Item Description")),
       selectInput(id("item_category"), "Category", c(requisition_categories), selected = { c0 <- val("Category"); if (nzchar(c0)) c0 else if (is.null(row)) "Reagents" else requisition_guess_category(val("Item Description")) }),
       selectInput(id("category"), "Request type", category_choices, selected = category),
       conditionalPanel(sprintf("input['%s'] === 'Buyer to determine'", id("category")),
@@ -83,12 +83,14 @@ requisition_request_form <- function(ns, prefix = "request", row = NULL, recipie
       conditionalPanel(goods_condition,
         numericInput(id("quantity"), "Quantity to buy", value = requisition_num(val("Quantity", "1")), min = 0.001),
         requisition_option_input(id("unit"), "Order unit / UOM", "UOM", val("Unit of Measure (UOM)", "EA"), store),
-        requisition_option_input(id("physical_state"), "Physical state (if relevant)", "Physical State", val("Physical State"), store),
         class = "record-form-grid", style = "grid-column:1 / -1"),
       conditionalPanel(service_condition,
         selectInput(id("service_unit"), "Order unit / UOM", choices = c("EA" = "EA"), selected = "EA"),
-        p(class = "text-muted", "Services are tracked as 1 EA. Describe scope and duration in the specifications; enter the entire service cost in Total price if known."),
+        p(class = "text-muted", "Services are tracked as 1 EA. Describe scope and duration in the specifications; enter the entire service cost as the Unit price if known."),
         style = "grid-column:1 / -1"),
+      div(class = "req-unit-price",
+        numericInput(id("unit_price"), "Unit price (USD)", value = requisition_form_unit_price(row), min = 0, step = .01),
+        div(class = "req-subtotal text-muted", `data-price` = id("unit_price"), `data-qty` = id("quantity"), `data-svc` = id("service_unit"), "Estimated subtotal: enter a unit price")),
       textInput(id("spec"), "Package size / specifications", val("Package / Specification"), placeholder = "Example: 500 tips / box; 10 boxes / case"),
       conditionalPanel(general_condition,
         textInput(id("suggested_vendor"), "Suggested supplier (if known)", val("Supplier / Vendor"))),
@@ -100,17 +102,20 @@ requisition_request_form <- function(ns, prefix = "request", row = NULL, recipie
         class = "record-form-grid", style = "grid-column:1 / -1"),
       textInput(id("catalog"), "Supplier catalog / part number (if known)", val("Supplier Item #")),
       textInput(id("link"), "Product link", val("Item Link")),
-      selectInput(id("priority"), "Priority", requisition_choices(requisition_priorities,val("Priority","Medium")), selected = val("Priority", "Medium")),
+      div(selectInput(id("priority"), "Priority (Optional)", requisition_choices(requisition_priorities,val("Priority","Medium")), selected = val("Priority", "Medium")),
+        p(class = "text-muted", style = "font-size:12px;margin-top:-8px", "For internal lab reference only; does not affect actual ERP purchasing/processing speed.")),
       textInput(id("recipient"), "Deliver to / contact name", val("Deliver To", recipient)),
       requisition_shipto_input(id("ship"), "Ship to", val("Ship To"), store, requester),
-      numericInput(id("price"), "Total price (USD, entire item or service line)",
-        value = if (is.null(row) || !nzchar(val("Total Price")) && !nzchar(val("Price Per UOM"))) NA_real_ else requisition_amounts(row)[1L], min = 0, step = .01),
-      textInput(id("delivery"), "Lab / room / delivery location", val("Delivery Location")),
-      funding_project_input(id("project"), requisition_project_default(row), store),
-      p(class = "text-muted", "Used for project cost tracking. This is the Project in ChartFields3, not the 5-digit Fund. Historical FundingSource project numbers remain included.")),
+      textInput(id("delivery"), "Lab / room / delivery location", if (is.null(row)) requisition_default_delivery() else val("Delivery Location")),
+      funding_project_input(id("project"), requisition_project_default(row), store, label = "Funding project (Optional)"),
+      p(class = "text-muted", "Non-purchasing staff can leave this blank; the Buyer will fill it in. Used for project cost tracking (the Project in ChartFields3, not the 5-digit Fund)."),
+      conditionalPanel(goods_condition,
+        requisition_option_input(id("physical_state"), "Physical state (Optional)", "Physical State", val("Physical State"), store),
+        class = "record-form-grid", style = "grid-column:1 / -1")),
     tags$details(tags$summary("Quotes and notes (optional)"),
       div(class = "record-form-grid",
-        textInput(id("document"), "Quote / supporting document link or shared path", val("Quote / Document Link")),
+        div(fileInput(id("quote"), "Quote PDF (Optional)", accept = c(".pdf", "application/pdf"), buttonLabel = "Choose PDF", placeholder = "No file selected", width = "100%"),
+          requisition_quote_current_note(val("Quote / Document Link"))),
         textAreaInput(id("purpose"), "Purpose / justification / special instructions", val("Header Comments"), rows = 2),
         textAreaInput(id("notes"), "Other notes", val("Notes"), rows = 2))),
     tags$details(tags$summary("ERP request options (optional; the buyer can complete these)"),
@@ -707,7 +712,7 @@ requisitions_module_server <- function(id, store) {
         div(class = "drawer-body",
           p("Reporting project: ", requisition_project_info(row)$Project,
             if (nzchar(requisition_project_info(row)[["Project Issue"]])) paste0(" - ", requisition_project_info(row)[["Project Issue"]])),
-          h3("Files"), uiOutput(ns("req_files")), req_att_drawer(ns, row, store),
+          h3("Files"), uiOutput(ns("req_quote_pdf")), uiOutput(ns("req_files")), req_att_drawer(ns, row, store),
           h3("Request"), requisition_detail_fields(row, c("Item Description", "Category", "Request Category", "Item Type", "Purchase Channel", "Request Type", "Quantity", "Unit of Measure (UOM)",
             "Package / Specification", "Total Price", "Price Per UOM", "Requester", "Priority",
             "Supplier / Vendor", "Supplier ID", "Supplier Name", "Supplier", "Physical State", "Supplier Item #", "Item Link", "Quote / Document Link", "Header Comments", "Notes"), store),
@@ -797,6 +802,16 @@ requisitions_module_server <- function(id, store) {
       tagList(tags$script(HTML(js)), body,
         if (requisition_is_admin(store)) div(style = "margin-top:10px", shiny::fileInput(ns("req_upload"), NULL, multiple = TRUE, width = "100%", buttonLabel = "Add files", placeholder = "Quotes, PO, delivery papers")))
     })
+    output$req_quote_pdf <- renderUI({
+      row <- selected(); if (is.null(row)) return(NULL)
+      link <- requisition_value(row, "Quote / Document Link"); if (!req_quote_is_local(link)) return(NULL)
+      div(class = "task-note", style = "margin-bottom:8px", tags$b("Quote PDF: "),
+        if (nzchar(req_quote_file(store, link))) downloadLink(ns("quote_dl"), basename(link), target = "_blank") else tagList(basename(link), " (file not found in the data folder)"))
+    })
+    output$quote_dl <- downloadHandler(
+      filename = function() basename(requisition_value(selected(), "Quote / Document Link")),
+      contentType = "application/pdf",
+      content = function(file) { f <- req_quote_file(store, requisition_value(selected(), "Quote / Document Link")); if (!nzchar(f)) stop("Quote PDF not found."); file.copy(f, file, overwrite = TRUE) })
     observeEvent(input$create_req_folder, {
       row <- selected(); req(!is.null(row))
       if (!requisition_is_admin(store)) return(showNotification("Only requisition managers can create folders.", type = "error"))
@@ -907,6 +922,7 @@ requisitions_module_server <- function(id, store) {
         row <- requisition_set_fields(row, fields)
         duplicates<-duplicate_review$check("request",row,df)
         row[["Record ID"]] <- next_stable_id(store, "Requisitions")
+        if (is.data.frame(input$request_quote)) row[["Quote / Document Link"]] <- req_quote_save(store, input$request_quote, row[["Record ID"]], fields[["Item Description"]])
         row[["Request Date"]] <- if(nzchar(fields[["Request Date"]])) fields[["Request Date"]] else as.character(Sys.Date()); row[["Created By"]] <- actor
         row[["Status"]] <- "Requested"
         row[["Request Operator"]] <- requisition_operator_manual
@@ -939,6 +955,7 @@ requisitions_module_server <- function(id, store) {
         if (!requisition_can_edit(old, store)) stop("This request is no longer editable by its requester or tracker creator.")
         fields <- funding_align_request_fields(old, requisition_collect_request(input, "edit", old))
         row <- requisition_set_fields(old, fields)
+        if (is.data.frame(input$edit_quote)) row[["Quote / Document Link"]] <- req_quote_save(store, input$edit_quote, requisition_value(old, "Record ID"), fields[["Item Description"]], requisition_value(old, "Quote / Document Link"))
         row$Status <- "Requested"
         budget_warning <- funding_validate_request_change(store, row, old)
         row <- funding_note_reassignment(row, old, requisition_actor(store))
@@ -1370,15 +1387,16 @@ requisition_request_form_full <- requisition_request_form
 requisition_request_form <- function(ns,prefix="request",row=NULL,recipient="",requester="",store=NULL) {
   form <- requisition_request_form_full(ns,prefix,row,recipient,requester,store)
   main <- form[[2L]]
-  ids <- vapply(c("requester","item","category","quantity","unit","service_unit","kind","price","project","link","ship"),function(x)ns(paste0(prefix,"_",x)),character(1))
+  ids <- vapply(c("requester","item","category","quantity","unit","service_unit","kind","unit_price","link","catalog","suggested_vendor","vendor"),function(x)ns(paste0(prefix,"_",x)),character(1))
   core <- vapply(main$children,task_node_has_id,logical(1),ids=ids)
   essential <- main; essential$children <- main$children[core];essential$attribs$class<-"record-form-grid req-form-essential"
   optional <- main;optional$children<-main$children[!core]
   tagList(
-    p(class="task-note","Enter the item name or paste a product link; that is enough to submit. Quantity, project and price are optional and help the buyer and budget checks."),
+    p(class="task-note","Enter the item name or paste a product link; that is enough to submit. Quantity and unit price are optional and help the buyer and budget checks."),
     if(prefix=="request")uiOutput(ns("request_duplicate_notice")),
     essential,
-    tags$details(class="req-form-section",tags$summary("Supplier, priority and delivery"),optional),
+    tags$details(class="req-form-section",open=NA,tags$summary("Supplier, priority and delivery"),optional),
+    requisition_subtotal_script(),
     if(length(form)>2L)form[-(1:2)])
 }
 # GuLab task views 1.9.0 installed

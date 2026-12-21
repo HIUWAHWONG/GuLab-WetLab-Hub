@@ -1,5 +1,12 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.7.3 (2026-12-21)
+New lab request form and Quote PDF upload. No schema changes; ERP field names are unchanged.
+- **Form order**: item description, quantity / UOM, unit price (with live `Unit price x Quantity` subtotal), supplier, catalog # and product link come first; "Supplier, priority and delivery" is now open by default. Item label is just `Item / service description`.
+- **Unit price**: the form asks for `Unit price (USD)`; the existing `Total Price` is saved as unit price x quantity (services = 1 EA) and `Price Per UOM` as the unit price.
+- **Defaults / Optional labels**: delivery location is pre-filled with `1218 S 5th Ave, Monrovia, CA 91016, City of Hope/BRC, Room1160 Bench 15-18` (override with `default_delivery_location` in site config); `Funding project (Optional)`, `Priority (Optional)` with an internal-reference note, and `Physical state (Optional)` moved to the end.
+- **Quote PDF**: the quote link box became a PDF upload (Optional). Files are saved as `data/quotes/<Record ID>_<YYYYMMDD>_<item>.pdf`; the record's `Quote / Document Link` keeps the relative path (`quotes/...`). The request drawer shows a download link; replacing a quote moves the old file to `quotes/_replaced/`. Existing links stay untouched. Tests: `tools/V172_TEST.R`.
+
 ## v1.7.2 (2026-12-21)
 LN2 moves are logged and undoable.
 - Single-slot moves (slot editor) now appear in Recent activity as a Move row with `old -> new` position and have one-click Undo.
