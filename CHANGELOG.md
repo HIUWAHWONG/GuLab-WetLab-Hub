@@ -1,5 +1,10 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.7.5 (2026-12-21)
+LN2 Tank 1 / Tank 2 top bar. UI only; no data or schema changes.
+- The tank page now opens on **All boxes** (My boxes is one click away; the choice is still remembered while the page is open).
+- The rack row and the box row have `Rack` / `Box` labels on the left and share a light tinted container; their right edge lines up exactly with the Slots Layout card below (the tools stay above Recent activity).
+
 ## v1.7.4 (2026-12-21)
 Quote PDFs are filed into the ERP order folder. No schema changes.
 - A quote uploaded in New lab request is held in `data/quotes/_pending/`. As soon as the request has an ERP Business Unit + Requisition ID (any save path), the existing order folder logic (`<root>\\<BU><ERP ID>`, root = `GULAB_REQ_FOLDER_ROOT`, default `...\\Requisitions_Inventory\\00_Requisitions`) is used: the folder is created if needed, the PDF is copied in, the size is verified, the pending file is removed, and `Quote / Document Link` becomes `00_Requisitions/<BU><ID>/<file>.pdf` with a history entry.

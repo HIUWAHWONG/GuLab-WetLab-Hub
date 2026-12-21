@@ -15,7 +15,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
     today <- function() format(Sys.Date(), "%Y-%m-%d")
     # Phase 3: the slot file is the single source of truth; after any slot change the stock, location summary and dates of the touched Cell Line / PDX items are recomputed from it.
     sync_items <- function(ids, verified = FALSE) tryCatch(ln2_sync_inventory(store, ids, verified = verified), error = function(e) showNotification(paste("Inventory sync failed:", conditionMessage(e)), type = "warning", duration = 8))
-    owner_f <- reactiveVal(NULL)   # NULL = not chosen yet (default: my boxes when I own any), "mine" or "all"
+    owner_f <- reactiveVal(NULL)   # NULL = not chosen yet (default: all boxes), "mine" or "all"
     open_label <- label_dialog_server(input, output, session, store)
 
     ledger <- reactive({ req(active()); tick(); ln2_ledger(store, tank) })
@@ -81,7 +81,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
     owner_keys <- reactive({ ln2_owner_keys(store, me()) })
     box_owner <- reactive({ tick(); ln2_box_owners(slots(), boxnotes()) })
     mine_keys <- reactive({ o <- box_owner(); names(o)[ln2_is_mine(o, owner_keys())] })
-    owner_mode <- reactive({ m <- owner_f(); if (is.null(m)) { if (length(mine_keys())) "mine" else "all" } else m })
+    owner_mode <- reactive({ m <- owner_f(); if (is.null(m)) "all" else m })   # v1.7.5: default view is All boxes
     show_box <- function(rack, box) { if (!identical(owner_mode(), "mine")) return(TRUE); k <- paste(rack, box, sep = "|"); k %in% mine_keys() || !(k %in% names(box_owner())) }   # empty boxes always stay visible
     observeEvent(input$owner_pick, { owner_f(as.character(input$owner_pick)); pre_sel(NULL); rf <- rack_f(); box_f(if (rf %in% c("all", "__none")) "all" else first_box(rf)) }, ignoreInit = TRUE)
     output$owner_bar <- renderUI({

@@ -3187,3 +3187,19 @@ html body td.req-erp-linked .req-erp-sub { display: block; color: #6B7280; font-
 .req-rel-card.is-request.is-linked { border-color: #A7F3D0; background: #F6FEFA; }
 .req-rel-card.is-request .req-rel-title { color: #5B21B6; }
 .req-rel-card.is-request.is-linked .req-rel-title { color: #065F46; }
+
+/* ==== v1.7.5 LN2 top bar: "Rack" / "Box" row labels, tinted row containers, right edge aligned with the Slots Layout card ====
+   cols: radar | owner switch | row label | rack / box row (1fr) | tools (389 px = the 400 px Recent-activity column minus the card border + padding).
+   Row containers end exactly where .ln2-map-main ends (14 px gap before the right column). Below 1100 px the page stacks, so the tools column becomes auto. */
+html body .gulab-ln2-page .ln2-p4-nav { grid-template-columns: 68px 68px 34px minmax(0, 1fr) 389px; grid-template-areas: "radar own l1 r1c r1r" "radar own l2 r2c r2r"; column-gap: 14px; }
+html body .ln2-nv-l1 { grid-area: l1; } html body .ln2-nv-l2 { grid-area: l2; }
+html body .ln2-rowlab { display: flex; align-items: center; justify-content: center; height: 36px; margin-right: -14px; padding: 0 0 0 8px; box-sizing: border-box; background: #F1F5F9; border: 1px solid #E2E8F0; border-right: 0; border-radius: 8px 0 0 8px; color: #64748B; font-size: 11px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; }
+html body .ln2-nv-r1c .ln2-p4-racks, html body .ln2-nv-r2c { height: 36px; box-sizing: border-box; background: #F1F5F9; border: 1px solid #E2E8F0; border-left: 0; border-radius: 0 8px 8px 0; align-self: center; }
+html body .ln2-nv-r1c .ln2-p4-racks { padding: 0 8px 0 4px; align-items: center; }
+html body .ln2-nv-r2c { padding: 0 8px 0 4px; display: flex; align-items: center; overflow: hidden; }
+html body .ln2-nv-r2c .ln2-p4-boxes { flex: 1 1 auto; width: 100%; }
+html body .ln2-nv-r2c .ln2-bxwrap { height: 34px; }
+html body .ln2-nv-r1r, html body .ln2-nv-r2r { width: 100%; box-sizing: border-box; }
+html body .ln2-nv-r1r { display: flex; justify-content: flex-end; }
+html body .ln2-nv-r2r { justify-content: flex-end; }
+@media (max-width: 1100px) { html body .gulab-ln2-page .ln2-p4-nav { grid-template-columns: 68px 68px 34px minmax(0, 1fr) auto; } }
