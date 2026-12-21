@@ -1,5 +1,15 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.8.0 (2026-12-21)
+LN2 Box map: simpler top bar, no Batch mode, direct click / drag selection, and safety nets against slips. No schema or data changes.
+- **No more Batch button.** Click a slot to select it; drag a rectangle (or Ctrl/Cmd-click to add, Shift-click for a range) to select several. Esc or a click on empty space clears the selection. A selection bar under the top bar shows `N selected (K empty / M filled)` and only the actions that make sense: one filled slot = Details / Edit, **Copy to...**, Take out, Print; one empty slot = Put in; several = Fill K empty, Copy to empties, Clear, Print. The bar has a fixed height so the grid never jumps while dragging.
+- **One tidy top bar**, same width as the 9x9 grid: left `Rack 1 / Box 1`, `68 / 81`, clickable `Owner: Unassigned`; right `Undo`, `Note` (dot when the box has a note), `Copy`, `Move`, `Print` (same height and border, no text links).
+- **Undo** keeps the last 3 changes of the session (put in, take out, clear, copy, box move) and puts the slots and stock back in one click; greyed out when there is nothing to undo. The 5-second toast Undo uses the same stack.
+- **Copy**: pick a source vial (Copy button or `Copy to...`), then click or drag over targets and press Paste. The source may be in another box (switch box while copy mode is on). Logged as one Put-in entry ("Copied from ..."), stock updated, undoable.
+- **Safety**: copying or filling only fills empty slots and skips occupied ones (the message says how many were filled and skipped); replacing needs the `Overwrite existing` tick, and replaced vials are logged as taken out. Clearing one vial is immediate; clearing two or more asks first ("About to clear M vials from Rack X / Box Y (incl. ...)"). Names are trimmed and an empty name is refused, so no ghost tubes. Print with nothing selected prints a label for every vial in the box.
+- Freezer layouts are unchanged (they still use their own toolbar).
+- Test: `tools/V180_UI_TEST.js` (drag select, copy skip/overwrite, clear confirm, undo) against a sandbox data folder.
+
 ## v1.7.6 (2026-12-21)
 Faster saves and page loads: a fast local copy of every data sheet, with the Excel files written silently in the background. No schema changes; the `.xlsx` files keep their names, folders and layout.
 - **Where the time went** (3,000 rows x 25 columns, same machine): a save spent 0.5 s writing the xlsx (1.5 s for Requisitions / Funding / Settings, which also read it back to verify) and 2.9-4.6 s at 10,000 rows; reading an xlsx took 0.2 s (0.8 s at 10,000 rows). The tank CSV files read in ~80 ms even at 20,000 rows, so they are unchanged.

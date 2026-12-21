@@ -3203,3 +3203,40 @@ html body .ln2-nv-r1r, html body .ln2-nv-r2r { width: 100%; box-sizing: border-b
 html body .ln2-nv-r1r { display: flex; justify-content: flex-end; }
 html body .ln2-nv-r2r { justify-content: flex-end; }
 @media (max-width: 1100px) { html body .gulab-ln2-page .ln2-p4-nav { grid-template-columns: 68px 68px 34px minmax(0, 1fr) auto; } }
+
+/* ---- v1.8.0 LN2 Box map: one-row toolbar (info capsules left, icon buttons right) + floating selection bar ---------------------------------- */
+html body .ln2-toolbar-map { display: block; padding: 6px 10px; }
+html body .ln2-toolbar-map > .shiny-html-output { display: block; width: 100%; }
+html body .ln2-tb { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: nowrap; width: 100%; }
+@media (max-width: 1280px) { html body .ln2-tb { flex-wrap: wrap; } }
+html body .ln2-tb-l, html body .ln2-tb-r { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; min-width: 0; }
+html body .ln2-tb-r { margin-left: auto; justify-content: flex-end; }
+html body .ln2-cap { display: inline-flex; align-items: center; height: 28px; padding: 0 10px; border: 1px solid #d9dfeb; border-radius: 999px; background: #fff; color: #344054; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+html body .ln2-cap-n { font-variant-numeric: tabular-nums; }
+html body button.ln2-cap-own.is-admin { cursor: pointer; }
+html body button.ln2-cap-own.is-admin:hover { background: #f5f7fb; border-color: #b9c3dc; }
+html body .ln2-tbtn { position: relative; display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 9px; margin: 0; border: 1px solid #d9dfeb; border-radius: 8px; background: #fff; color: #344054; font-size: 12.5px; font-weight: 600; text-decoration: none; box-shadow: none; line-height: 1; }
+html body .ln2-tbtn:hover:not([disabled]) { background: #f5f7fb; border-color: #b9c3dc; color: #1d2f8f; text-decoration: none; }
+html body .ln2-tbtn[disabled] { opacity: .4; cursor: not-allowed; }
+html body .ln2-tbtn.is-on { background: #eef2ff; border-color: #27358f; color: #27358f; }
+html body .ln2-tbtn svg { flex: 0 0 auto; }
+html body .ln2-tbtn-dot { position: absolute; top: 3px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: #2e6bd3; }
+html body .ln2-slotgrid { user-select: none; -webkit-user-select: none; cursor: pointer; }
+html body .ln2-floatbar { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; min-height: 42px; margin: 0 0 8px; padding: 6px 12px; background: #fff; border: 1px solid #c9d2ee; border-radius: 12px; box-shadow: 0 4px 14px rgba(16, 24, 40, .10); }
+html body .ln2-floatbar.is-idle { background: #fafbfd; border-color: #e3e8f2; box-shadow: none; }
+html body .ln2-selcount.is-idle { color: #98a2b3; font-weight: 500; }
+html body .gulab-ln2-page .ln2-map-main .ln2-slotgrid { grid-auto-rows: clamp(48px, calc((100vh - 322px) / 9 - 5px), 96px); }
+html body .ln2-floatbar.is-copy { border-color: #27358f; background: #f7f9ff; }
+html body .ln2-selcount { font-size: 13px; font-weight: 600; color: #27358f; margin-right: auto; }
+html body .ln2-fcap { font-size: 13px; color: #344054; font-weight: 600; }
+html body .ln2-fbtn { height: 30px; padding: 0 14px; border: 1px solid #d9dfeb; border-radius: 8px; background: #fff; color: #344054; font-size: 13px; font-weight: 600; cursor: pointer; }
+html body .ln2-fbtn:hover:not([disabled]) { background: #f5f7fb; border-color: #b9c3dc; }
+html body .ln2-fbtn[disabled] { opacity: .4; cursor: not-allowed; }
+html body .ln2-fbtn.is-out { background: #fff4e5; border-color: #f5c37a; color: #b45309; }
+html body .ln2-fbtn.is-in { background: #e8f6ee; border-color: #9ad3b0; color: #166534; }
+html body .ln2-fbtn.is-primary { background: #27358f; border-color: #27358f; color: #fff; }
+html body .ln2-fbtn.is-x { padding: 0 10px; font-size: 16px; line-height: 1; }
+html body .ln2-over { display: inline-flex; align-items: center; margin: 0; font-size: 13px; font-weight: 600; color: #b42318; }
+html body .ln2-over .checkbox, html body .ln2-over .form-group { margin: 0; }
+html body .ln2-warnbox { margin: 6px 0; padding: 8px 10px; border: 1px solid #f5c37a; border-radius: 8px; background: #fffaf0; font-size: 13px; color: #92400e; }
+html body .ln2-warnbox .checkbox { margin: 6px 0 0; }

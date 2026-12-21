@@ -59,7 +59,8 @@ ln2_ui <- function(id, tank, label) {
   ns <- NS(id)
   div(class = "gulab-ln2-page",
     tags$head(tags$script(src = paste0("ln2-tip.js?v=", tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0")), defer = NA),
-      tags$script(src = paste0("ln2-find.js?v=", tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0")), defer = NA)),
+      tags$script(src = paste0("ln2-find.js?v=", tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0")), defer = NA),
+      tags$script(src = paste0("ln2-select.js?v=", tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0")), defer = NA)),
     uiOutput(ns("alerts")),
     # v1.5.1: 3-column grid (92px 1fr auto, ~88 px high): left = 84px circular tank radar (spans both rows); centre row 1 = owner switch + rack pills,
     # centre row 2 = box buttons (B1 (67)); right row 1 = status + Quick guide, right row 2 = Box map | List | Tank care + vial search.
@@ -82,10 +83,8 @@ ln2_ui <- function(id, tank, label) {
       tabPanel("Box map", value = "map",
         div(class = "ln2-map-grid",
           div(class = "ln2-map-main",
-            div(class = "ln2-toolbar",
-              uiOutput(ns("map_title"), inline = TRUE),
-              div(class = "ln2-map-actions", uiOutput(ns("map_actions")))),
-            uiOutput(ns("map_guide")), uiOutput(ns("boxgrid"))),
+            div(class = "ln2-toolbar ln2-toolbar-map", uiOutput(ns("map_title"))),
+            uiOutput(ns("map_guide")), uiOutput(ns("map_actions")), uiOutput(ns("boxgrid"))),   # v1.8.0: map_actions = selection bar (fixed-height slot, so the grid never jumps while dragging)
           div(class = "ln2-map-side",
             conditionalPanel("input.vsearch", ns = ns,
               div(class = "ln2-sub", "Found", span(class = "ln2-hint", "click a row to jump to that slot")),
@@ -141,7 +140,7 @@ ln2_guide_card_ui <- function() {
   grid <- paste0('<svg viewBox="0 0 64 64" width="64" height="64"><g stroke="#27358f" fill="#fff">', paste(unlist(lapply(0:4, function(r) lapply(0:4, function(c) sprintf('<rect x="%d" y="%d" width="10" height="10" fill="%s"/>', 7 + c * 11, 7 + r * 11, if (r == 2 && c == 2) "#ffb86b" else "#fff")))), collapse = ""), '</g></svg>')
   btns <- '<svg viewBox="0 0 64 64" width="64" height="64"><rect x="6" y="14" width="52" height="16" rx="8" fill="#fff4e0" stroke="#d97706"/><text x="32" y="26" text-anchor="middle" font-size="9" font-weight="700" fill="#b45309">Take out</text><rect x="6" y="36" width="52" height="16" rx="8" fill="#e8f7ee" stroke="#16a34a"/><text x="32" y="48" text-anchor="middle" font-size="9" font-weight="700" fill="#15803d">Put in</text></svg>'
   div(class = "ln2-guide-card", div(class = "ln2-guide-h", "How to find and log a vial"),
-    div(class = "ln2-gsteps", step("1", tank, "Pick a rack", "the rack buttons at the top"), arrow, step("2", boxes, "Pick a box", "the Box buttons under the racks"), arrow, step("3", grid, "Click a slot", "to select it (double-click for details)"), arrow, step("4", btns, "Take out / Put in", "buttons beside the search box, above the map")),
+    div(class = "ln2-gsteps", step("1", tank, "Pick a rack", "the rack buttons at the top"), arrow, step("2", boxes, "Pick a box", "the Box buttons under the racks"), arrow, step("3", grid, "Click or drag over slots", "to select them (double-click for details)"), arrow, step("4", btns, "Take out / Put in", "buttons beside the search box, above the map")),
     div(class = "ln2-guide-or", "Or type in the search box to find a vial anywhere in the tank."))
 
 }
