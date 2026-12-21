@@ -1,10 +1,16 @@
 # Gu Lab Wet Lab Hub changelog
 
-## v1.7.1 (2026-12-21)
+## v1.7.2 (2026-12-21)
 LN2 moves are logged and undoable.
 - Single-slot moves (slot editor) now appear in Recent activity as a Move row with `old -> new` position and have one-click Undo.
 - Box Move / swap records Undo data; undo now works when a swap re-uses its own old slot keys.
 - Box owners (not only inventory managers) can see and use Box Move on their own boxes.
+
+## v1.7.1 (2026-12-21)
+UI only; no data or schema changes.
+- **Sidebar**: restored the deep navy (#0F172A) sidebar with sky-blue active item (replaces the v1.7.0 off-white sidebar).
+- **Requested tag**: `Requested` status now renders as a violet badge, clearly distinct from the amber Open/Pending and the blue/green later states.
+- **Request vs ERP order**: new `ERP Order` column in Requisitions (shown by default, next to Status): `Not ordered` (violet, italic) for requests with no ERP number / PO / link, otherwise a green `ERP <BU/ID>` with status, received/ordered quantity and PO underneath. The drawer shows a matching card on plain requests ("Request - not ordered in ERP yet" or "Request linked to an ERP order" with order status, received / ordered and PO).
 
 ## v1.7.0 (2026-12-21)
 Dashboard redesign, Requisitions actionability, unified minimalist theme. No data or schema changes.

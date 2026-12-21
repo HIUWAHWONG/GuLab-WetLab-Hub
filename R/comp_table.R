@@ -170,6 +170,27 @@ requisition_detail_fields <- function(row, fields, store = NULL) {
   if (length(items)) div(class = "detail-inline", items)
 }
 
+# v1.7.1: one human-readable line per request saying whether it has an ERP order yet.
+# "Not ordered" = no ERP number, PO or link; otherwise "ERP <BU/ID> | <status> | received/ordered | PO".
+requisition_erp_link_text <- function(df) {
+  n <- nrow(df); if (!n) return(character(0))
+  col <- function(nm) { x <- if (nm %in% names(df)) as.character(df[[nm]]) else rep("", n); x[is.na(x)] <- ""; trimws(x) }
+  erp <- col("ERP Requisition ID"); bu <- col("ERP Business Unit"); st <- col("Status"); po <- col("Purchase Order(s)")
+  lk <- col("Linked Orders"); qty <- col("Quantity"); rec <- col("Quantity Received")
+  vapply(seq_len(n), function(i) {
+    if (st[i] %in% c("Canceled", "Denied") && !nzchar(erp[i])) return("Canceled")
+    if (!nzchar(erp[i]) && !nzchar(po[i]) && !nzchar(lk[i])) return("Not ordered")
+    head <- if (nzchar(erp[i])) paste0("ERP ", if (nzchar(bu[i])) paste0(bu[i], "/") else "", erp[i]) else if (nzchar(lk[i])) paste0("In ERP order ", lk[i]) else "PO issued"
+    prog <- if (nzchar(qty[i])) paste0((if (nzchar(rec[i])) rec[i] else "0"), "/", qty[i], " received") else ""
+    paste(c(head, if (nzchar(st[i])) st[i], prog, if (nzchar(po[i])) paste0("PO ", po[i])), collapse = " | ")
+  }, character(1))
+}
+
+requisition_erp_cell_callback <- function(display) {
+  k <- match("ERP Order", names(display)); if (is.na(k)) return("")
+  paste0("function erpCells(){table.rows({page:'current'}).every(function(){var c=$(table.cell(this.index(),", k - 1L, ").node()),v=String(this.data()[", k - 1L, "]||'');c.removeClass('req-erp-none req-erp-linked');if(v==='Not ordered')c.addClass('req-erp-none');else if(v&&v!=='Canceled'){c.addClass('req-erp-linked');var p=v.split(' | ');if(p.length>1&&!c.find('.req-erp-sub').length){c.empty().append($('<span></span>').text(p[0])).append($('<span class=\"req-erp-sub\"></span>').text(p.slice(1).join(' | ')));}}});}table.off('draw.erpCell').on('draw.erpCell',erpCells);erpCells();")
+}
+
 requisition_display <- function(df, store = NULL) {
   df <- requisition_fill_order_dates(df)
   fields <- c("Record ID", "Request Date", "Item Description", "Project", "Total Price", "Quantity", "Requester", "Requisition Originator", "Request Operator", "Status", "Priority",
@@ -194,7 +215,8 @@ requisition_display <- function(df, store = NULL) {
   erp_id <- as.character(df[["ERP Requisition ID"]]);erp_id[is.na(erp_id)] <- ""
   erp_unit <- as.character(df[["ERP Business Unit"]]);erp_unit[is.na(erp_unit)] <- ""
   display[["ERP Requisition"]] <- ifelse(nzchar(trimws(erp_id)),paste0(ifelse(nzchar(trimws(erp_unit)),paste0(erp_unit,"/"),""),erp_id),"")
-  priority <- c("Record ID","Item Description","Project","Total Price","Status","Priority","ERP Requisition","PO Number","Request Date","Order Date","Quantity","Requester","Order operator")
+  display[["ERP Order"]] <- requisition_erp_link_text(df)
+  priority <- c("Record ID","Item Description","Project","Total Price","Status","ERP Order","Priority","ERP Requisition","PO Number","Request Date","Order Date","Quantity","Requester","Order operator")
   display <- display[,c(intersect(priority,names(display)),setdiff(names(display),priority)),drop=FALSE]
   for(nm in intersect(c("Request Date","Order Date","Needed By","Expected Delivery","Received Date"),names(display))) {
     dates <- funding_parse_dates(display[[nm]]);good <- !is.na(dates)
@@ -204,7 +226,7 @@ requisition_display <- function(df, store = NULL) {
   display
 }
 
-requisition_default_columns <- function(columns) intersect(columns,c("Item Description","Project","Total Price","Status","Priority","ERP Requisition","PO Number","Quantity","Requester"))
+requisition_default_columns <- function(columns) intersect(columns,c("Item Description","Project","Total Price","Status","ERP Order","Priority","ERP Requisition","PO Number","Quantity","Requester"))
 
 requisition_column_rules <- function(display,selected=NULL) {
   columns<-names(display);visible<-if(is.null(selected))requisition_default_columns(columns)else unique(c("Item Description",as.character(selected)))
@@ -568,7 +590,20 @@ requisition_relation_card <- function(df, row, ns, store = NULL) {
       if (length(sib)) tagList(div(class = "req-rel-sub", paste0("Also merged into this order (", length(sib), ")")), lapply(sib, req_line))))
   }
   inc <- sort(unique(c(rel$inn[[i]], rel$same[[i]])))
-  if (!length(inc)) return(NULL)
+  if (!length(inc)) {
+    txt <- requisition_erp_link_text(df[i, , drop = FALSE])
+    if (identical(txt, "Canceled")) return(NULL)
+    linked <- !identical(txt, "Not ordered")
+    erp <- g("ERP Requisition ID", i); po <- g("Purchase Order(s)", i); q <- g("Quantity", i); qr <- g("Quantity Received", i)
+    return(div(class = paste("req-rel-card is-request", if (linked) "is-linked"),
+      div(class = "req-rel-title", if (linked) "Request linked to an ERP order" else "Request - not ordered in ERP yet"),
+      if (linked) div(class = "req-rel-target",
+        tags$b(if (nzchar(erp)) paste0(g("ERP Business Unit", i), if (nzchar(g("ERP Business Unit", i))) "/" else "", erp) else g("Linked Orders", i)),
+        span(class = "req-rel-meta", paste0("Order status: ", if (nzchar(g("Status", i))) g("Status", i) else "n/a")),
+        span(class = "req-rel-meta", paste0("Received: ", if (nzchar(qr)) qr else "0", if (nzchar(q)) paste0(" / ", q) else "")),
+        span(class = "req-rel-meta", paste0("PO: ", if (nzchar(po)) po else "n/a")))
+      else div(class = "req-rel-target", span(class = "req-rel-meta", "No ERP requisition or PO number yet. An admin must place this order in ERP and link it here."))))
+  }
   tot <- currency_text(requisition_amounts(df[inc, , drop = FALSE]))
   tot[!nzchar(g("Total Price", inc)) & !nzchar(g("Price Per UOM", inc))] <- ""
   div(class = "req-rel-card is-erp",
