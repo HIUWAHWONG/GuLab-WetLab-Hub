@@ -65,8 +65,10 @@ ln2_ui <- function(id, tank, label) {
     # centre row 2 = box buttons (B1 (67)); right row 1 = status + Quick guide, right row 2 = Box map | List | Tank care + vial search.
     div(class = "ln2-p4-nav",
       div(class = "ln2-nv-radar", uiOutput(ns("p4_radar"))),
+      div(class = "ln2-nv-l1 ln2-rowlab ln2-rowlab-rack", "Rack"),
       div(class = "ln2-nv-r1c", uiOutput(ns("p4_row1"))),
       div(class = "ln2-nv-r1r", uiOutput(ns("p4_status"))),
+      div(class = "ln2-nv-l2 ln2-rowlab ln2-rowlab-box", "Box"),
       div(class = "ln2-nv-r2c", uiOutput(ns("p4_boxes"), class = "ln2-p4-boxes")),
       div(class = "ln2-nv-r2r", uiOutput(ns("p4_tabs"), inline = TRUE),
         conditionalPanel("input.tab != 'items' && input.tab != 'care'", ns = ns,
