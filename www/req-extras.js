@@ -18,18 +18,39 @@
     setTimeout(run,0);setTimeout(run,300);
   };
   // v1.6.15 merged-request badges; map = {Record ID: {m:{text,tip}, e:{text,tip}}}; column indexes are -1 when absent.
-  window.gulabMergeBadges=function(table,map,ic,sc,ec,dc){
+  window.gulabMergeBadges=function(table,map,ic,sc,ec,dc,jump){
     function node(r,c){return(c<0||!table.column(c).visible())?null:table.cell(r,c).node();}
     function add(td,b){if(td&&b)$('<span class="req-mg-badge"></span>').text(b.text).attr('data-tip',b.tip).appendTo(td);}
+    // v1.7.0: inline sub-chips under Item Description; a chip opens the drawer on that record, "+ Link Request" opens the pairing dialog.
+    function chips(td,m,id){
+      if(!td)return;var $td=$(td);$td.find('.req-sub-chips').remove();
+      if(!(m.s&&m.s.length)&&!m.link)return;
+      var box=$('<div class="req-sub-chips"></div>');
+      (m.s||[]).forEach(function(c){
+        $('<span class="req-sub-chip" role="button"></span>').text('\u21b3 '+c.label).attr('title','Open '+c.label).attr('data-row',c.row==null?'':c.row).appendTo(box);});
+      if(m.more)$('<span class="req-sub-more"></span>').text('+'+m.more+' more').appendTo(box);
+      if(m.link)$('<span class="req-sub-chip is-link" role="button" title="Attach a pooled request to this ERP order">+ Link Request</span>').attr('data-erp-row',id).appendTo(box);
+      box.appendTo(td);
+    }
     function run(){
       table.rows({page:'current'}).every(function(){
         var d=this.data(),id=String(d[ic]==null?'':d[ic]).replace(/<[^>]*>/g,'').trim(),r=this.index(),m=map[id];
-        [sc,ec,dc].forEach(function(c){var n=node(r,c);if(n)$(n).find('.req-mg-badge').remove();});
+        [sc,ec,dc].forEach(function(c){var n=node(r,c);if(n){$(n).find('.req-mg-badge').remove();$(n).find('.req-sub-chips').remove();}});
         if(!m)return;
         if(m.m)add(node(r,sc),m.m);
         if(m.e)add(node(r,ec)||node(r,dc),m.e);
+        chips(node(r,dc),m,id);
       });
     }
+    // One delegated handler per table; capture phase so the row selection (which opens the drawer) does not also fire.
+    var el=table.table().body();
+    $(el).off('click.mgchip').on('click.mgchip','.req-sub-chip',function(e){
+      e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();
+      if(!jump||!window.Shiny)return;
+      var $c=$(this);
+      if($c.hasClass('is-link')){Shiny.setInputValue(jump.replace('drawer_jump_id','link_req_open'),{id:$c.attr('data-erp-row'),t:Date.now()},{priority:'event'});return;}
+      var rw=parseInt($c.attr('data-row'),10);if(!isNaN(rw))Shiny.setInputValue(jump,rw,{priority:'event'});
+    });
     table.off('draw.mgbadge').on('draw.mgbadge',function(){setTimeout(run,0);});
     setTimeout(run,0);setTimeout(run,300);
   };

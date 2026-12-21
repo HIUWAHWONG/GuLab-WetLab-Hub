@@ -278,7 +278,7 @@ requisition_review_form <- function(ns, row, store, fid = "review_files") {
 
 requisition_dashboard_display <- function(df,store=NULL) {
   display <- requisition_display(ensure_requisition_columns(df),store)
-  fields <- c("Item Description","Status","PO Number","Project","Total Price","Request Date","Order Date","Expected Delivery","Received Date")
+  fields <- c("Item Description","Status","Total Price","Expected Delivery")  # v1.7.0 compact: Expected Delivery must fit the 60% column
   display[,intersect(fields,names(display)),drop=FALSE]
 }
 
@@ -496,6 +496,9 @@ requisition_merge_badges <- function(df, store = NULL) {
   rel <- requisition_relations(df)
   g <- function(nm, idx = seq_len(n)) requisition_merge_text(df, idx, nm)
   st <- g("Status"); id <- g("Record ID"); erp <- g("ERP Requisition ID"); lk <- g("Linked Orders")
+  rid <- if (".row_id" %in% names(df)) as.integer(df$.row_id) else rep(NA_integer_, n)
+  # v1.7.0 inline sub-chips: one clickable chip per linked record; chips open the drawer on that record's .row_id
+  chip_set <- function(idx, label) { idx <- utils::head(idx, 4L); lapply(seq_along(idx), function(k) list(label = label[k], row = rid[idx[k]])) }
   out <- list()
   for (i in seq_len(n)) {
     if (!nzchar(id[i])) next
@@ -508,6 +511,7 @@ requisition_merge_badges <- function(df, store = NULL) {
         stt <- st[tg]; stt[!nzchar(stt)] <- "no status"
         tip <- paste0("Merged into ", ifelse(nzchar(erp[tg]), "ERP order ", "request "), ifelse(nzchar(erp[tg]), erp[tg], id[tg]), "\nStatus: ", stt, "\nExpected delivery: ", eta)
         b$m <- list(text = paste0("\u21b3 ", paste(lab, collapse = ", ")), tip = paste(tip, collapse = "\n\n"))
+        b$s <- chip_set(tg, ifelse(nzchar(erp[tg]), paste0(erp[tg], " (", id[tg], ")"), id[tg]))
       } else if (nzchar(lk[i])) {
         b$m <- list(text = paste0("\u21b3 ", paste(requisition_link_split(lk[i]), collapse = ", ")), tip = paste0("Linked order(s): ", lk[i], "\nNot found in this table."))
       }
@@ -520,20 +524,23 @@ requisition_merge_badges <- function(df, store = NULL) {
         tip <- paste0(id[inc][shown], " \u00b7 ", ifelse(nzchar(who[shown]), who[shown], "?"), " \u00b7 ", substr(orig[shown], 1L, 70L))
         if (length(inc) > 12L) tip <- c(tip, paste0("... and ", length(inc) - 12L, " more"))
         b$e <- list(text = paste0("Merged: ", length(inc), if (length(inc) == 1L) " req" else " reqs"), tip = paste(tip, collapse = "\n"))
-      }
+        b$s <- chip_set(inc, paste0(id[inc], ifelse(nzchar(who), paste0(" (", sub("\\s*\\([^()]*\\)$", "", who), ")"), "")))
+        if (length(inc) > 4L) b$more <- length(inc) - 4L
+      } else if (!st[i] %in% c("Canceled", "Denied")) b$link <- TRUE
     }
     if (length(b)) out[[id[i]]] <- b
   }
   out
 }
 
-requisition_merge_badge_callback <- function(df, display, store = NULL) {
+requisition_merge_badge_callback <- function(df, display, store = NULL, jump_input = "", link_ok = FALSE) {
   ic <- match("Record ID", names(display)); if (is.na(ic)) return("")
   map <- tryCatch(requisition_merge_badges(df, store), error = function(e) list())
+  if (!link_ok) map <- Filter(length, lapply(map, function(b) { b$link <- NULL; b }))
   if (!length(map)) return("")
   idx <- function(nm) { k <- match(nm, names(display)); if (is.na(k)) -1L else k - 1L }
   paste0("if(window.gulabMergeBadges){window.gulabMergeBadges(table,", as.character(jsonlite::toJSON(map, auto_unbox = TRUE)), ",",
-    ic - 1L, ",", idx("Status"), ",", idx("ERP Requisition"), ",", idx("Item Description"), ");}")
+    ic - 1L, ",", idx("Status"), ",", idx("ERP Requisition"), ",", idx("Item Description"), ",", jsonlite::toJSON(jump_input, auto_unbox = TRUE), ");}")
 }
 
 # Always-visible relationship card for the drawer. Jump links send the target's .row_id to input$drawer_jump_id.
