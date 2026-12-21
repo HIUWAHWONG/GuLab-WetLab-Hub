@@ -72,8 +72,8 @@ ln2_undo_slots <- function(usage_id, backup_root = file.path(DATA_ROOT, "backups
     if (!is.null(added)) { ka <- ln2_slot_key(added); m <- match(ka, kd)
       if (anyNA(m)) stop("Cannot undo: a slot this entry filled (", paste(ln2_slot_label(added$Rack, added$Box, added$Slot)[is.na(m)], collapse = "; "), ") has been emptied or moved since.")
       if (any(trimws(d$Material[m]) != trimws(added$Material) | trimws(d[["Item ID"]][m]) != trimws(added[["Item ID"]]))) stop("Cannot undo: a slot this entry filled has been changed since.") }
-    if (!is.null(removed)) { kr <- ln2_slot_key(removed)
-      if (any(kr %in% kd)) stop("Cannot undo: a slot this entry emptied (", paste(ln2_slot_label(removed$Rack, removed$Box, removed$Slot)[kr %in% kd], collapse = "; "), ") has been filled again since.") }
+    if (!is.null(removed)) { kr <- ln2_slot_key(removed); kd_rest <- if (!is.null(added)) kd[!(kd %in% ln2_slot_key(added))] else kd   # a move/swap may re-use its own old keys
+      if (any(kr %in% kd_rest)) stop("Cannot undo: a slot this entry emptied (", paste(ln2_slot_label(removed$Rack, removed$Box, removed$Slot)[kr %in% kd_rest], collapse = "; "), ") has been filled again since.") }
     if (file.exists(ln2_slots_path())) { dir.create(file.path(backup_root, "ln2_undo"), recursive = TRUE, showWarnings = FALSE); file.copy(ln2_slots_path(), file.path(backup_root, "ln2_undo", paste0("tank_slots_", format(Sys.time(), "%Y%m%d_%H%M%S"), ".csv")), overwrite = TRUE) }
     if (!is.null(added)) d <- d[!(kd %in% ln2_slot_key(added)), , drop = FALSE]
     if (!is.null(removed)) d <- rbind(d, removed)

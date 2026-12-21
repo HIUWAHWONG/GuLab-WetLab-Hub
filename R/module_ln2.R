@@ -446,7 +446,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
           if (inventory_can_add(store)) tags$button(type = "button", class = "ln2-own-tag is-admin", title = "Change this box's owner", onclick = sprintf("Shiny.setInputValue('%s',Date.now(),{priority:'event'})", ns("own_open_box")), lab) else span(class = "ln2-own-tag", lab) },
         if (!bon && nzchar(note)) span(class = "ln2-map-note", title = note, note),
         if (!bon && can_manage()) actionLink(ns("box_note"), "Note", class = "ln2-guide", title = "Box note"),
-        if (!bon && can_manage()) actionLink(ns("box_move"), "Move", class = "ln2-guide", title = "Move or swap this box"))
+        if (!bon && (can_manage() || paste(rf, bf, sep = "|") %in% mine_keys())) actionLink(ns("box_move"), "Move", class = "ln2-guide", title = "Move or swap this box"))
     })
     output$map_actions <- renderUI({
       rf <- rack_f(); bf <- box_f(); if (rf %in% c("all", "__none") || bf == "all") return(NULL)
@@ -627,7 +627,8 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       showNotification(if (nzchar(b)) paste0("Rack ", r, ", Box ", b, " - click a slot to see or take out the vial.") else paste0("Showing the items in Rack ", r, ". Click All to go back."), type = "message", duration = 5)
     })
     observeEvent(input$box_move, {
-      if (!can_manage()) return(); rf <- rack_f(); bf <- box_f(); if (rf %in% c("all", "__none") || bf == "all") return()
+      rf <- rack_f(); bf <- box_f(); if (rf %in% c("all", "__none") || bf == "all") return()
+      if (!(can_manage() || paste(rf, bf, sep = "|") %in% mine_keys())) return()   # managers, or the box owner
       n <- sum(slots()$Rack == rf & slots()$Box == bf)
       showModal(modalDialog(size = "s", easyClose = TRUE, title = paste0("Move or swap Rack ", rf, ", Box ", bf),
         div(class = "ln2-note", paste0("The whole box (", n, " vial", if (n == 1L) "" else "s", ", with its note) goes to the place you pick. If that place already holds a box, the two boxes swap.")),
@@ -647,23 +648,27 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       div(class = "ln2-note", if (n) paste0("Rack ", tr, ", Box ", tb, " holds ", n, " vial", if (n == 1L) "" else "s", ": the two boxes will swap places.") else paste0("Rack ", tr, ", Box ", tb, " is empty: the box will move there."))
     })
     observeEvent(input$bm_ok, tryCatch({
-      if (!can_manage()) stop("Only an inventory manager can move boxes.")
-      rf <- rack_f(); bf <- box_f(); tr <- as.character(input$bm_rack %||% ""); tb <- as.character(input$bm_box %||% "")
+      rf <- rack_f(); bf <- box_f()
+      if (!(can_manage() || paste(rf, bf, sep = "|") %in% mine_keys())) stop("Only an inventory manager or the box owner can move boxes.")
+      tr <- as.character(input$bm_rack %||% ""); tb <- as.character(input$bm_box %||% "")
       if (!nzchar(tr) || !nzchar(tb)) stop("Pick the place to move the box to.")
       if (identical(c(tr, tb), c(rf, bf))) stop("That is where the box is now.")
       stamp <- format(Sys.time(), "%Y-%m-%d %H:%M"); swapped <- FALSE; moved <- 0L
       touched <- { sl0 <- slots(); sl0[["Item ID"]][(sl0$Rack == rf & sl0$Box == bf) | (sl0$Rack == tr & sl0$Box == tb)] }
+      before_rows <- NULL; after_rows <- NULL
       ln2_slots_edit(function(d) {
         a <- d$Tank == tank & d$Rack == rf & d$Box == bf; b <- d$Tank == tank & d$Rack == tr & d$Box == tb
         moved <<- sum(a); swapped <<- any(b)
         if (!any(a) && !any(b)) stop("Both boxes are empty - nothing to move.")
+        before_rows <<- d[a | b, , drop = FALSE]   # snapshot before the move (for Undo)
         d$Rack[a] <- tr; d$Box[a] <- tb; d$Rack[b] <- rf; d$Box[b] <- bf
-        d$Updated[a | b] <- stamp; d[["Updated By"]][a | b] <- actor_id(); d })
+        d$Updated[a | b] <- stamp; d[["Updated By"]][a | b] <- actor_id(); after_rows <<- d[a | b, , drop = FALSE]; d })
       ln2_boxes_edit(function(d) {
         a <- d$Tank == tank & d$Rack == rf & d$Box == bf; b <- d$Tank == tank & d$Rack == tr & d$Box == tb
         d$Rack[a] <- tr; d$Box[a] <- tb; d$Rack[b] <- rf; d$Box[b] <- bf; d })
       what <- paste0("Box ", bf, " (Rack ", rf, ") ", if (swapped) "swapped with" else "moved to", " Rack ", tr, ", Box ", tb)
-      log_entry("move", list(id = "", name = what, linked = FALSE, key = ""), NA_real_, "", list(Position = ln2_pos_compose(tr, tb, "")))
+      mv_id <- log_entry("move", list(id = "", name = what, linked = FALSE, key = ""), NA_real_, "", list(Position = ln2_pos_compose(tr, tb, "")))
+      tryCatch(ln2_undo_save(mv_id, tank, added = after_rows, removed = before_rows), error = function(e) NULL)
       safe_append_audit_log(store, "LN2 box move", "LN2", record_id = paste0(tank, " ", rf, "-", bf), details = what)
       sync_items(touched)
       rack_f(tr); box_f(tb); pre_sel(NULL); removeModal(); tick(tick() + 1L)
@@ -779,15 +784,21 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       pick <- if (m %in% ln2_cell_lines(store)[["Item ID"]]) resolve_item(m) else NULL; if (!is.null(pick)) m <- pick$name
       nr <- as.character(input$sl_rack %||% ss$rack); nb <- as.character(input$sl_box %||% ss$box); ns_ <- as.character(input$sl_slotno %||% ss$slot)
       moved <- !identical(c(nr, nb, ns_), c(ss$rack, ss$box, ss$slot))
-      d0 <- NULL; old_item <- NULL
+      d0 <- NULL; old_item <- NULL; before_row <- NULL; after_row <- NULL
       ln2_slots_edit(function(d) {
         i <- which(d$Tank == tank & d$Rack == ss$rack & d$Box == ss$box & d$Slot == ss$slot); if (length(i) != 1L) stop("The slot changed. Refresh and try again.")
-        old_item <<- trimws(d[["Item ID"]][i])
+        old_item <<- trimws(d[["Item ID"]][i]); before_row <<- d[i, , drop = FALSE]   # snapshot before any edit (for Undo)
         if (moved && any(d$Tank == tank & d$Rack == nr & d$Box == nb & d$Slot == ns_)) stop(paste0(ln2_slot_label(nr, nb, ns_), " is not empty."))
         if (!is.null(pick)) d[["Item ID"]][i] <- pick$id else if (!identical(m, d$Material[i])) d[["Item ID"]][i] <- tryCatch(resolve_item_name(m)$id, error = function(e) "")
         d[["Legacy Status"]][i] <- trimws(input$sl_legacy %||% "")
         d$Material[i] <- m; d$Passage[i] <- trimws(input$sl_passage %||% ""); d$Amount[i] <- trimws(input$sl_amount %||% ""); d$Source[i] <- trimws(input$sl_source %||% ""); d$Person[i] <- trimws(input$sl_person %||% ""); d$Date[i] <- sl_when(); d$Note[i] <- trimws(input$sl_note %||% ""); d[["Freeze Medium"]][i] <- trimws(input$sl_fmed %||% ""); d[["Cell Number"]][i] <- trimws(input$sl_cells %||% ""); d$Batch[i] <- trimws(input$sl_batch %||% ""); d[["Myco Tested"]][i] <- trimws(input$sl_myco %||% "")
-        d$Rack[i] <- nr; d$Box[i] <- nb; d$Slot[i] <- ns_; d$Updated[i] <- format(Sys.time(), "%Y-%m-%d %H:%M"); d[["Updated By"]][i] <- actor_id(); d })
+        d$Rack[i] <- nr; d$Box[i] <- nb; d$Slot[i] <- ns_; d$Updated[i] <- format(Sys.time(), "%Y-%m-%d %H:%M"); d[["Updated By"]][i] <- actor_id()
+        after_row <<- d[i, , drop = FALSE]; d })
+      if (moved) tryCatch({   # log the move in Recent activity and keep one-click Undo
+        it <- (if (nzchar(old_item)) resolve_item(old_item) else NULL) %||% list(id = "", name = m, linked = FALSE, key = "")
+        new_id <- log_entry("move", it, NA_real_, trimws(input$sl_note %||% ""), list(Position = paste0(ln2_slot_label(ss$rack, ss$box, ss$slot), " -> ", ln2_slot_label(nr, nb, ns_))))
+        ln2_undo_save(new_id, tank, added = after_row, removed = before_row)
+      }, error = function(e) showNotification(paste("Moved, but could not log it:", conditionMessage(e)), type = "warning"))
       sync_items(c(old_item, if (!is.null(pick)) pick$id else trimws(slots_after_item(nr, nb, ns_))))
       safe_append_audit_log(store, "LN2 slot edit", "LN2", record_id = m, details = paste0(tank, " ", ln2_slot_label(ss$rack, ss$box, ss$slot), if (moved) paste0(" -> ", ln2_slot_label(nr, nb, ns_)) else ""))
       removeModal(); tick(tick() + 1L); showNotification(if (moved) paste0("Moved to ", ln2_slot_label(nr, nb, ns_)) else "Saved.", type = "message", duration = 4)

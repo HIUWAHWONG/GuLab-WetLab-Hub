@@ -1,5 +1,11 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.7.2 (2026-12-21)
+LN2 moves are logged and undoable.
+- Single-slot moves (slot editor) now appear in Recent activity as a Move row with `old -> new` position and have one-click Undo.
+- Box Move / swap records Undo data; undo now works when a swap re-uses its own old slot keys.
+- Box owners (not only inventory managers) can see and use Box Move on their own boxes.
+
 ## v1.7.1 (2026-12-21)
 UI only; no data or schema changes.
 - **Sidebar**: restored the deep navy (#0F172A) sidebar with sky-blue active item (replaces the v1.7.0 off-white sidebar).
