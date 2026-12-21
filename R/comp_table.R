@@ -455,3 +455,122 @@ req_file_list <- function(row) {
   out[order(out$mtime, decreasing = TRUE), , drop = FALSE]
 }
 
+
+# ---- Merged-request visibility (v1.6.15) ----------------------------------------------------------------------
+# All relations come from the single Requisitions sheet. For every row we compute:
+#   out  = rows it points to (Linked Orders holding an ERP key, ERP id or Record ID)
+#   inn  = rows that point to it
+#   same = other rows with the same ERP Business Unit + Requisition ID, or the same Merged Group
+requisition_relations <- function(df) {
+  n <- nrow(df)
+  empty <- function() rep(list(integer()), n)
+  rel <- list(out = empty(), inn = empty(), same = empty())
+  if (!n) return(rel)
+  col <- function(nm) { x <- if (nm %in% names(df)) as.character(df[[nm]]) else rep("", n); x[is.na(x)] <- ""; trimws(x) }
+  erp <- col("ERP Requisition ID"); ids <- col("Record ID"); groups <- col("Merged Group")
+  keys <- ifelse(nzchar(erp), paste0(ifelse(nzchar(col("ERP Business Unit")), paste0(col("ERP Business Unit"), "/"), ""), erp), "")
+  links <- lapply(col("Linked Orders"), requisition_link_split)
+  for (m in which(lengths(links) > 0L)) {
+    l <- links[[m]]
+    hit <- setdiff(which((nzchar(keys) & keys %in% l) | (nzchar(erp) & erp %in% l) | (nzchar(ids) & ids %in% l)), m)
+    rel$out[[m]] <- hit
+    for (j in hit) rel$inn[[j]] <- c(rel$inn[[j]], m)
+  }
+  by_key <- split(seq_len(n)[nzchar(keys)], keys[nzchar(keys)])
+  by_grp <- split(seq_len(n)[nzchar(groups)], groups[nzchar(groups)])
+  for (i in seq_len(n)) {
+    mem <- c(if (nzchar(keys[i])) by_key[[keys[i]]], if (nzchar(groups[i])) by_grp[[groups[i]]])
+    rel$same[[i]] <- setdiff(unique(mem), i)
+  }
+  rel
+}
+
+# Per-request pieces shared by the table badges and the drawer cards.
+requisition_merge_text <- function(df, idx, what) {
+  x <- if (what %in% names(df)) as.character(df[[what]][idx]) else rep("", length(idx)); x[is.na(x)] <- ""; trimws(x)
+}
+
+# Badges for the table: list(Record ID = list(m = merged-request badge, e = ERP-order badge)); each badge is list(text, tip).
+requisition_merge_badges <- function(df, store = NULL) {
+  n <- nrow(df); if (!n) return(list())
+  rel <- requisition_relations(df)
+  g <- function(nm, idx = seq_len(n)) requisition_merge_text(df, idx, nm)
+  st <- g("Status"); id <- g("Record ID"); erp <- g("ERP Requisition ID"); lk <- g("Linked Orders")
+  out <- list()
+  for (i in seq_len(n)) {
+    if (!nzchar(id[i])) next
+    b <- list()
+    if (st[i] == "Merged") {
+      tg <- rel$out[[i]]
+      if (length(tg)) {
+        lab <- unique(ifelse(nzchar(erp[tg]), erp[tg], id[tg]))
+        eta <- g("Expected Delivery", tg); eta[!nzchar(eta)] <- "n/a"
+        stt <- st[tg]; stt[!nzchar(stt)] <- "no status"
+        tip <- paste0("Merged into ", ifelse(nzchar(erp[tg]), "ERP order ", "request "), ifelse(nzchar(erp[tg]), erp[tg], id[tg]), "\nStatus: ", stt, "\nExpected delivery: ", eta)
+        b$m <- list(text = paste0("\u21b3 ", paste(lab, collapse = ", ")), tip = paste(tip, collapse = "\n\n"))
+      } else if (nzchar(lk[i])) {
+        b$m <- list(text = paste0("\u21b3 ", paste(requisition_link_split(lk[i]), collapse = ", ")), tip = paste0("Linked order(s): ", lk[i], "\nNot found in this table."))
+      }
+    } else if (nzchar(erp[i])) {
+      inc <- sort(unique(c(rel$inn[[i]], rel$same[[i]])))
+      if (length(inc)) {
+        who <- requisition_person_labels(g("Requester", inc), store)
+        orig <- g("Original Item Description", inc); orig[!nzchar(orig)] <- g("Item Description", inc)[!nzchar(orig)]
+        shown <- utils::head(seq_along(inc), 12L)
+        tip <- paste0(id[inc][shown], " \u00b7 ", ifelse(nzchar(who[shown]), who[shown], "?"), " \u00b7 ", substr(orig[shown], 1L, 70L))
+        if (length(inc) > 12L) tip <- c(tip, paste0("... and ", length(inc) - 12L, " more"))
+        b$e <- list(text = paste0("Merged: ", length(inc), if (length(inc) == 1L) " req" else " reqs"), tip = paste(tip, collapse = "\n"))
+      }
+    }
+    if (length(b)) out[[id[i]]] <- b
+  }
+  out
+}
+
+requisition_merge_badge_callback <- function(df, display, store = NULL) {
+  ic <- match("Record ID", names(display)); if (is.na(ic)) return("")
+  map <- tryCatch(requisition_merge_badges(df, store), error = function(e) list())
+  if (!length(map)) return("")
+  idx <- function(nm) { k <- match(nm, names(display)); if (is.na(k)) -1L else k - 1L }
+  paste0("if(window.gulabMergeBadges){window.gulabMergeBadges(table,", as.character(jsonlite::toJSON(map, auto_unbox = TRUE)), ",",
+    ic - 1L, ",", idx("Status"), ",", idx("ERP Requisition"), ",", idx("Item Description"), ");}")
+}
+
+# Always-visible relationship card for the drawer. Jump links send the target's .row_id to input$drawer_jump_id.
+requisition_relation_card <- function(df, row, ns, store = NULL) {
+  i <- match(row$.row_id[1], df$.row_id); if (is.na(i)) return(NULL)
+  rel <- requisition_relations(df)
+  g <- function(nm, idx) requisition_merge_text(df, idx, nm)
+  jump <- function(idx, label, cls) tags$button(type = "button", class = cls,
+    onclick = sprintf("Shiny.setInputValue('%s',%s,{priority:'event'})", ns("drawer_jump_id"), as.integer(df$.row_id[idx])), label)
+  req_line <- function(j) div(class = "req-rel-row",
+    tags$b(g("Record ID", j)), span(class = "req-rel-desc", { d <- g("Original Item Description", j); if (!nzchar(d)) d <- g("Item Description", j); d }),
+    span(class = "req-rel-meta", requisition_person_labels(g("Requester", j), store)), jump(j, "View", "req-rel-view"))
+  if (identical(g("Status", i), "Merged")) {
+    tg <- rel$out[[i]]
+    sib <- setdiff(unique(c(unlist(rel$inn[tg]), rel$same[[i]])), c(i, tg))
+    return(div(class = "req-rel-card is-merged",
+      div(class = "req-rel-title", "Merged into an ERP order"),
+      if (length(tg)) lapply(tg, function(t) div(class = "req-rel-target",
+        tags$b(paste0(g("ERP Business Unit", t), if (nzchar(g("ERP Business Unit", t))) "/" else "", g("ERP Requisition ID", t), if (!nzchar(g("ERP Requisition ID", t))) g("Record ID", t) else "")),
+        span(class = "req-rel-meta", paste0("Status: ", if (nzchar(g("Status", t))) g("Status", t) else "n/a")),
+        span(class = "req-rel-meta", paste0("PO: ", if (nzchar(g("Purchase Order(s)", t))) g("Purchase Order(s)", t) else "n/a")),
+        span(class = "req-rel-meta", paste0("Expected delivery: ", if (nzchar(g("Expected Delivery", t))) g("Expected Delivery", t) else "n/a")),
+        jump(t, "Open ERP Order", "btn btn-primary-soft btn-sm")))
+      else div(class = "req-rel-target", tags$b(g("Linked Orders", i)), span(class = "req-rel-meta", "This order is not in the table yet.")),
+      if (length(sib)) tagList(div(class = "req-rel-sub", paste0("Also merged into this order (", length(sib), ")")), lapply(sib, req_line))))
+  }
+  inc <- sort(unique(c(rel$inn[[i]], rel$same[[i]])))
+  if (!length(inc)) return(NULL)
+  tot <- currency_text(requisition_amounts(df[inc, , drop = FALSE]))
+  tot[!nzchar(g("Total Price", inc)) & !nzchar(g("Price Per UOM", inc))] <- ""
+  div(class = "req-rel-card is-erp",
+    div(class = "req-rel-title", paste0("Included Requests (", length(inc), ")")),
+    lapply(seq_along(inc), function(k) { j <- inc[k]
+      div(class = "req-rel-row", tags$b(g("Record ID", j)),
+        span(class = "req-rel-desc", { d <- g("Original Item Description", j); if (!nzchar(d)) d <- g("Item Description", j); d }),
+        span(class = "req-rel-meta", requisition_person_labels(g("Requester", j), store)),
+        span(class = "req-rel-meta", tot[k]),
+        span(class = "req-rel-meta", if (nzchar(g("ERP Line", j))) paste0("Line ", g("ERP Line", j)) else ""),
+        jump(j, "View", "req-rel-view")) }))
+}

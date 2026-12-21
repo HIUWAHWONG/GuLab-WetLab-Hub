@@ -1,9 +1,9 @@
 (function(){
   function tipEl(){var t=document.getElementById('gulab-tip');if(!t){t=document.createElement('div');t.id='gulab-tip';document.body.appendChild(t);}return t;}
   function place(e){var t=tipEl(),x=e.clientX+14,y=e.clientY+16,w=t.offsetWidth,h=t.offsetHeight;if(x+w>window.innerWidth-8)x=Math.max(8,e.clientX-w-14);if(y+h>window.innerHeight-8)y=Math.max(8,e.clientY-h-14);t.style.left=x+'px';t.style.top=y+'px';}
-  document.addEventListener('mouseover',function(e){var n=e.target.closest&&e.target.closest('.req-st-has-flag');if(!n)return;var t=tipEl();t.textContent=n.getAttribute('data-tip')||'';t.style.display='block';place(e);});
-  document.addEventListener('mousemove',function(e){var n=e.target.closest&&e.target.closest('.req-st-has-flag');if(n)place(e);});
-  document.addEventListener('mouseout',function(e){var n=e.target.closest&&e.target.closest('.req-st-has-flag');if(n)tipEl().style.display='none';});
+  document.addEventListener('mouseover',function(e){var n=e.target.closest&&e.target.closest('.req-st-has-flag,.req-mg-badge');if(!n)return;var t=tipEl();t.textContent=n.getAttribute('data-tip')||'';t.style.display='block';place(e);});
+  document.addEventListener('mousemove',function(e){var n=e.target.closest&&e.target.closest('.req-st-has-flag,.req-mg-badge');if(n)place(e);});
+  document.addEventListener('mouseout',function(e){var n=e.target.closest&&e.target.closest('.req-st-has-flag,.req-mg-badge');if(n)tipEl().style.display='none';});
   // "!" flag on the Status cell of canceled / denied / merged requests; map = {Record ID: text}
   window.gulabStatusFlags=function(table,map,sc,ic,amber){
     amber=amber||{};
@@ -15,6 +15,22 @@
       });
     }
     table.off('draw.stflag').on('draw.stflag',function(){setTimeout(run,0);});
+    setTimeout(run,0);setTimeout(run,300);
+  };
+  // v1.6.15 merged-request badges; map = {Record ID: {m:{text,tip}, e:{text,tip}}}; column indexes are -1 when absent.
+  window.gulabMergeBadges=function(table,map,ic,sc,ec,dc){
+    function node(r,c){return(c<0||!table.column(c).visible())?null:table.cell(r,c).node();}
+    function add(td,b){if(td&&b)$('<span class="req-mg-badge"></span>').text(b.text).attr('data-tip',b.tip).appendTo(td);}
+    function run(){
+      table.rows({page:'current'}).every(function(){
+        var d=this.data(),id=String(d[ic]==null?'':d[ic]).replace(/<[^>]*>/g,'').trim(),r=this.index(),m=map[id];
+        [sc,ec,dc].forEach(function(c){var n=node(r,c);if(n)$(n).find('.req-mg-badge').remove();});
+        if(!m)return;
+        if(m.m)add(node(r,sc),m.m);
+        if(m.e)add(node(r,ec)||node(r,dc),m.e);
+      });
+    }
+    table.off('draw.mgbadge').on('draw.mgbadge',function(){setTimeout(run,0);});
     setTimeout(run,0);setTimeout(run,300);
   };
   function toast(msg){var t=document.getElementById('gulab-toast');if(!t){t=document.createElement('div');t.id='gulab-toast';document.body.appendChild(t);}t.textContent=msg;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(function(){t.style.display='none';},1400);}

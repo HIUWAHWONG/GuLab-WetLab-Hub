@@ -176,6 +176,8 @@ requisitions_module_server <- function(id, store) {
     task_target_seen<-reactiveVal(NULL)
     observe({target<-store$task_request_target;req(store$page_ready("requisitions"),target)
       if(!identical(isolate(task_target_seen()),target$nonce)){task_target_seen(target$nonce);updateTextInput(session,"search",value="");updateSelectizeInput(session,"queue",choices=requisition_queue_choices(),selected=target$queue,server=FALSE)}})
+    p4_stage <- reactiveVal(NULL)
+    `%|na|%` <- function(x, y) { x[is.na(x)] <- y; x }
     filtered <- reactive({
       df <- df_all()
       if (!nrow(df)) return(df)
@@ -203,6 +205,10 @@ requisitions_module_server <- function(id, store) {
         }
       }
       keep[is.na(keep)] <- FALSE
+      # Workflow-stage chips (single sheet): Requests pool / ERP orders.
+      stage <- p4_stage()
+      if (identical(stage, "req_pool")) keep <- keep & status %in% c("Requested", "Needs Info", "Merged")
+      if (identical(stage, "erp_orders")) keep <- keep & nzchar(trimws(as.character(df[["ERP Requisition ID"]]) %|na|% ""))
       requisition_order_newest(df[keep, , drop = FALSE])
     })
     output$metrics <- renderUI({
@@ -223,8 +229,9 @@ requisitions_module_server <- function(id, store) {
     p4_groups <- list(requested = c("Requested", "Needs Info", "Open", "Pending"),
       progress = c("Approved", "PO(s) Created", "PO(s) Dispatched", "Partially Dispatched", "Partially Received", "PO(s) Partially Completed"))
     output$p4_chips <- renderUI({
-      st <- as.character(df_all()$Status); sel <- sort(setdiff(as.character(input$queue %||% character()), "All requests"))
-      same <- function(x) identical(sel, sort(x))
+      st <- as.character(df_all()$Status); erp_ids <- as.character(df_all()[["ERP Requisition ID"]]); erp_ids[is.na(erp_ids)] <- ""; sel <- sort(setdiff(as.character(input$queue %||% character()), "All requests"))
+      stage <- p4_stage()
+      same <- function(x) is.null(stage) && identical(sel, sort(x))
       chip <- function(key, txt, n, on) tags$button(type = "button", class = paste("req-chip", if (on) "is-on"), onclick = sprintf("Shiny.setInputValue('%s','%s',{priority:'event'})", ns("p4_chip"), key), txt, if (!is.null(n)) span(class = "req-chip-n", n))
       adm <- requisition_is_admin(store)
       div(class = "req-chips",
@@ -232,9 +239,14 @@ requisitions_module_server <- function(id, store) {
         if (adm) chip("active", "Active", sum(st %in% c(p4_groups$requested, p4_groups$progress)), same(c(p4_groups$requested, p4_groups$progress))),
         chip("requested", "Requested", sum(st %in% p4_groups$requested), same(p4_groups$requested)),
         chip("progress", "In progress", sum(st %in% p4_groups$progress), same(p4_groups$progress)),
-        chip("all", if (adm) "All" else "All requests", NULL, !length(sel)))
+        chip("req_pool", "Requests pool", sum(st %in% c("Requested", "Needs Info", "Merged")), identical(stage, "req_pool")),
+        chip("erp_orders", "ERP orders", sum(nzchar(trimws(erp_ids))), identical(stage, "erp_orders")),
+        chip("all", if (adm) "All" else "All requests", NULL, is.null(stage) && !length(sel)))
     })
+    # Stage chips clear the status filter; any later status-filter change clears the stage.
+    observeEvent(input$queue, { if (length(setdiff(as.character(input$queue %||% character()), c("", "All requests")))) p4_stage(NULL) }, ignoreNULL = FALSE, ignoreInit = TRUE)
     observeEvent(input$p4_chip, {
+      stg <- as.character(input$p4_chip); p4_stage(if (stg %in% c("req_pool", "erp_orders")) stg else NULL)
       v <- switch(as.character(input$p4_chip), mine = "My requests", requested = p4_groups$requested, progress = p4_groups$progress, active = c(p4_groups$requested, p4_groups$progress), character())
       updateSelectizeInput(session, "queue", choices = requisition_queue_choices(), selected = v, server = FALSE)
     }, ignoreInit = TRUE)
@@ -303,7 +315,7 @@ requisitions_module_server <- function(id, store) {
         df <- filtered(); stage <- "prepare display"; display <- requisition_display(df, store)
         stage <- "build table"
         DT::datatable(display, rownames = FALSE, selection = "single", escape = TRUE, class = "stripe hover",
-          callback = DT::JS(paste0(as.character(funding_inline_callback(df, display, store, ns)),requisition_priority_callback(df,display,store,ns),task_status_callback(display),requisition_inline_admin_callback(df,display,store,ns),requisition_status_flag_callback(df,display))),
+          callback = DT::JS(paste0(as.character(funding_inline_callback(df, display, store, ns)),requisition_priority_callback(df,display,store,ns),task_status_callback(display),requisition_inline_admin_callback(df,display,store,ns),requisition_status_flag_callback(df,display),requisition_merge_badge_callback(df,display,store))),
           options = list(order=list(),paging = FALSE, lengthChange = FALSE, info = TRUE, scrollX = TRUE,
             columnDefs = c(requisition_column_rules(display,input$visible_columns),list(
               list(targets=which(names(display)=="Item Description")-1L,width="200px",className="req-desc"),
@@ -607,11 +619,10 @@ requisitions_module_server <- function(id, store) {
               requisition_detail_fields(row, requisition_snapshot_columns, store)),
           { s <- requisition_stock_summary(store, row)
             if (s$received > 0 || s$stocked > 0) p(class = "task-note", paste0("Inventory: received ", s$received, " | added to stock ", s$stocked, " | left to add ", s$left)) },
+          tryCatch(requisition_relation_card(df_all(), row, ns, store), error = function(e) NULL),
           h3("Purchasing and delivery"), requisition_detail_fields(row, c("Status", "Requisition Originator", "Item Master ID",
             "ERP Business Unit", "ERP Requisition ID", "ERP Requisition Name", "ERP Requisition Date", "ERP Requester", "ERP Budget Status", "ERP Requisition Total", "ERP Line", "Supplier Order Number",
             "Order Date", "Expected Delivery", "Lead Time Days", "Lead Time Basis", "ERP Buyer", "ERP Ship To", "ERP Item Category", "Quantity Received", "Received Date", "Deliver To", "Delivery Location", "Ship To", "Status Note", "Linked Orders", "Split From ID", "Merged Group", "Stock Table", "Stock Item ID", "Stocked Flag"), store),
-          { lr <- tryCatch(requisition_linked_requests(df_all(), row), error = function(e) NULL)
-            if (!is.null(lr) && nrow(lr)) div(class = "detail-inline", tags$span(class = "detail-inline-item wide", tags$b("Linked requests:"), " ", paste0(lr[["Record ID"]], " (", lr[["Item Description"]], ")", collapse = "; "))) },
           tags$details(tags$summary("Accounting and additional details"), requisition_detail_fields(row, c("Funding Source", "GL Business Unit", "Account", "Fund", "Department", "Operating Unit",
             "PC Business Unit", "Project", "Activity", "Contract ID", "Supplier Location", "UNSPSC Category", "Serial Number",
             "Manufacturer", "Manufacturer Item #", "Requisition Name / Internal P_ID", "Batch", "Created By", "Request Date", "Approval Date"), store)),
@@ -623,6 +634,11 @@ requisitions_module_server <- function(id, store) {
               tags$pre(style = "white-space:pre-wrap", requisition_value(row, "History Revisions"))))))
     })
     observeEvent(input$close_drawer, drawer_open(FALSE))
+    # Jump from a relationship card to the related request without closing the drawer.
+    observeEvent(input$drawer_jump_id, {
+      target <- suppressWarnings(as.integer(input$drawer_jump_id)); df <- df_all()
+      if (!is.na(target) && target %in% df$.row_id) { selected_id(target); drawer_open(TRUE) }
+    }, ignoreInit = TRUE)
     req_files_tick <- reactiveVal(0L)
     req_dl_n <- 0L
     observeEvent(input$req_file_pick, {

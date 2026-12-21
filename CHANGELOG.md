@@ -1,5 +1,12 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.6.15 (2026-12-21)
+Merged-request visibility in Requisitions (single sheet, no new tabs).
+- New top chips **Requests pool** (Requested / Needs Info / Merged) and **ERP orders** (rows with an ERP Requisition ID), with counts.
+- Table badges: Merged rows show `↳ <ERP id>` next to Status; ERP-linked rows with linked requests show `Merged: N reqs` next to ERP Requisition. Hover shows the target order's live status and ETA, or each included request.
+- Drawer: always-visible relationship card above Purchasing and delivery (Open ERP Order / Included Requests with View jump links) replaces the one-line "Linked requests".
+- Relations come from shared ERP Business Unit + Requisition ID, Linked Orders and Merged Group. No data or schema changes.
+
 ## v1.6.14 (2026-12-18)
 Undo on every Recent activity row (LN2 Tanks and Freezer Layouts).
 - New **Undo** link on each Take out / Put in / Move row (Batch operations included; one row per item). Opens a small confirm; undone rows show **Undone** and cannot be undone twice.
