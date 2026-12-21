@@ -11,6 +11,7 @@ library(lubridate)
 
 source("R/site_config.R", local = TRUE, encoding = "UTF-8")
 source("R/data_store.R", local = TRUE)
+source("R/fast_store.R", local = TRUE)
 source_site("R/ui_helpers.R")
 source_site("R/auth.R")
 source_site("R/auth_policy.R")
@@ -96,6 +97,7 @@ DATA_FILES <- c(
   Workspace_Config = file.path("system", "Workspace_Config.xlsx")
 )
 
+tryCatch(gulab_fast_init(DATA_ROOT, DATA_FILES, BACKUP_ROOT, APP_ROOT, watch = TRUE), error = function(e) warning("Fast data store is off: ", conditionMessage(e), call. = FALSE))   # v1.7.6
 equipment_initialize_data(DATA_ROOT,APP_ROOT,BACKUP_ROOT)
 tryCatch(cell_pdx_split_initialize_data(DATA_ROOT,BACKUP_ROOT),error=function(e)warning("Cell Lines / PDX Models split was not applied: ",conditionMessage(e),call.=FALSE))
 tryCatch(pc_asset_tag_initialize_data(DATA_ROOT,BACKUP_ROOT),error=function(e)warning("Computers / Asset Tag update was not applied: ",conditionMessage(e),call.=FALSE))
@@ -928,8 +930,8 @@ server <- function(input, output, session) {
     modules <- unique(c("Requisitions", "Locations", "Workspace_Config",
       vapply(asset_definitions, `[[`, character(1), "sheet")))
     paths <- file.path(DATA_ROOT, unname(DATA_FILES[modules]))
-    info <- file.info(paths)
-    paste(DATA_ROOT, paste(modules, info$size, as.numeric(info$mtime), collapse = "|"), sep = "::")
+    sigs <- vapply(paths, function(p) { x <- tryCatch(module_file_signature(p), error = function(e) NA_character_); if (is.na(x)) "" else x }, character(1))
+    paste(DATA_ROOT, paste(modules, sigs, collapse = "|"), sep = "::")
   }
 
   calculate_overview <- function() {

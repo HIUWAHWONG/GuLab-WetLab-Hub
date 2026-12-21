@@ -1,5 +1,14 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.7.6 (2026-12-21)
+Faster saves and page loads: a fast local copy of every data sheet, with the Excel files written silently in the background. No schema changes; the `.xlsx` files keep their names, folders and layout.
+- **Where the time went** (3,000 rows x 25 columns, same machine): a save spent 0.5 s writing the xlsx (1.5 s for Requisitions / Funding / Settings, which also read it back to verify) and 2.9-4.6 s at 10,000 rows; reading an xlsx took 0.2 s (0.8 s at 10,000 rows). The tank CSV files read in ~80 ms even at 20,000 rows, so they are unchanged.
+- **Now**: each sheet also lives in `<data>\.fast\` (binary, safe to delete). Reads come from it (about 10x faster) and a save writes it and returns (about 30 ms instead of 0.5-4.6 s). A separate background process (`tools/fast_export.R`) then writes the `.xlsx` right after, normally within a second or two, so the folder always ends up with the latest Excel files.
+- **Safety**: the fast copy is used only while the `.xlsx` is the file the app last saw. If anyone edits or replaces an `.xlsx` (Excel, another tool, an import), the `.xlsx` wins and the fast copy is rebuilt from it; a save that had not been exported yet is kept in `backups\fast_conflicts\`. The exporter writes to a temp file and renames it over the `.xlsx` under the same `.lock` the saves use, so a crash or kill leaves the old `.xlsx` intact and the export is simply redone (also after a restart). If an `.xlsx` is open in Excel the rename waits and retries.
+- **First start**: one timestamped copy of every `.xlsx` is taken to `backups\fast_store_migration_<time>\` (marker `.fast\MIGRATED.json`; never repeated). Snapshots flush pending exports first.
+- **Switch off** any time: set `GULAB_FAST_STORE=false` and restart; pending exports are flushed to the `.xlsx` first and everything works as before. `GULAB_FAST_EXPORT=sync` exports inside the app instead of a background process.
+- Tests: `tools/V176_TEST.R` (parity with xlsx, edit-outside-the-app, hard kill of the exporter mid-write, lock, off switch).
+
 ## v1.7.5 (2026-12-21)
 LN2 Tank 1 / Tank 2 top bar. UI only; no data or schema changes.
 - The tank page now opens on **All boxes** (My boxes is one click away; the choice is still remembered while the page is open).
