@@ -31,7 +31,7 @@ check("unit price prefill from Total / Qty", requisition_form_unit_price({r <- p
 pdf <- tempfile(fileext = ".pdf"); writeBin(c(charToRaw("%PDF-1.4\n"), as.raw(1:50)), pdf)
 up <- data.frame(name = "Fisher quote.PDF", size = file.size(pdf), type = "application/pdf", datapath = pdf, stringsAsFactors = FALSE)
 rel <- req_quote_save(store, up, "REQ-0001", "Pipette tips / 200uL")
-check("relative path under quotes/", grepl("^quotes/REQ-0001_[0-9]{8}_Pipette_tips_200uL\\.pdf$", rel))
+check("relative path under quotes/", grepl("^quotes/_pending/REQ-0001_[0-9]{8}_Pipette_tips_200uL\\.pdf$", rel))
 check("file stored and resolvable", nzchar(req_quote_file(store, rel)) && file.exists(file.path(work, rel)))
 rel2 <- req_quote_save(store, up, "REQ-0001", "Pipette tips / 200uL", rel)
 check("replace moves old file to _replaced", rel2 != rel && !file.exists(file.path(work, rel)) && length(list.files(file.path(work, "quotes", "_replaced"))) == 1L)

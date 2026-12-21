@@ -1,5 +1,11 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.7.4 (2026-12-21)
+Quote PDFs are filed into the ERP order folder. No schema changes.
+- A quote uploaded in New lab request is held in `data/quotes/_pending/`. As soon as the request has an ERP Business Unit + Requisition ID (any save path), the existing order folder logic (`<root>\\<BU><ERP ID>`, root = `GULAB_REQ_FOLDER_ROOT`, default `...\\Requisitions_Inventory\\00_Requisitions`) is used: the folder is created if needed, the PDF is copied in, the size is verified, the pending file is removed, and `Quote / Document Link` becomes `00_Requisitions/<BU><ID>/<file>.pdf` with a history entry.
+- Failures (lab drive unreachable, etc.) never block saving: the pending file stays. The request drawer shows `Quote not filed yet` with a Retry button (managers); `More > File quotes now` retries all pending quotes. Everything is idempotent.
+- The drawer download link works for pending and filed quotes. Tests: `tools/V174_TEST.R`.
+
 ## v1.7.3 (2026-12-21)
 New lab request form and Quote PDF upload. No schema changes; ERP field names are unchanged.
 - **Form order**: item description, quantity / UOM, unit price (with live `Unit price x Quantity` subtotal), supplier, catalog # and product link come first; "Supplier, priority and delivery" is now open by default. Item label is just `Item / service description`.

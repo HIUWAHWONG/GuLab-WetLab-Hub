@@ -137,6 +137,8 @@ funding_save_requisitions <- function(store, requests, check_projects = TRUE) {
   requests <- requisition_fill_order_dates(requests)
   requests <- requisition_stamp_lifecycle(requests, tryCatch(get_sheet(store, "Requisitions"), error = function(e) NULL))
   requests <- requests[,setdiff(names(requests),c("ERP Status","ERP Receipt Status")),drop=FALSE]
+  # v1.7.4: a quote PDF uploaded before the request had an ERP ID is filed into the order folder as soon as the ID exists (failures keep the pending file).
+  requests <- tryCatch(req_quote_file_all(store, requests, tryCatch(requisition_actor(store), error = function(e) "system"))$df, error = function(e) requests)
   save <- function() funding_with_file_lock(module_disk_path(store, "Requisitions"), function() {
     assert_module_current(store, "Requisitions")
     if (check_projects) assert_module_current(store, "Funding_Projects")

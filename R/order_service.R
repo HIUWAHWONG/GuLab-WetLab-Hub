@@ -1645,13 +1645,52 @@ requisition_quote_current_note <- function(link) {
   p("Current quote: ", tags$code(requisition_text(link)), ". Choosing a new PDF replaces it (the old file is kept in quotes/_replaced).", class = "text-muted", style = "font-size:12px;margin-top:-8px")
 }
 
-req_quote_is_local <- function(link) { l <- requisition_text(link); nzchar(l) && grepl("^quotes/[^/\\\\]+\\.pdf$", l, ignore.case = TRUE) }
+req_quote_is_pending <- function(link) grepl("^quotes/_pending/[^/\\\\]+\\.pdf$", requisition_text(link), ignore.case = TRUE)
+req_quote_is_filed <- function(link) grepl("^00_Requisitions/[^/\\\\]+/[^/\\\\]+\\.pdf$", requisition_text(link), ignore.case = TRUE)
+req_quote_is_local <- function(link) { l <- requisition_text(link); nzchar(l) && (grepl("^quotes/[^/\\\\]+\\.pdf$", l, ignore.case = TRUE) || req_quote_is_pending(l) || req_quote_is_filed(l)) }
 
-# Resolved absolute path of a stored quote, or "" when it is a link / missing / outside quotes/.
+# Resolved absolute path of a stored quote, or "" when it is a link / missing / outside the known folders.
+# quotes/... is under DATA_ROOT; 00_Requisitions/<order folder>/... is under the lab drive requisitions root (req_folder_root()).
 req_quote_file <- function(store, link) {
   if (!req_quote_is_local(link)) return("")
-  f <- file.path(store$data_root, requisition_text(link))
-  if (file.exists(f)) f else ""
+  l <- requisition_text(link)
+  f <- if (req_quote_is_filed(l)) file.path(req_folder_root(), sub("^00_Requisitions/", "", l, ignore.case = TRUE)) else file.path(store$data_root, l)
+  if (isTRUE(tryCatch(file.exists(f), error = function(e) FALSE))) f else ""
+}
+
+# Files one pending quote into the request's ERP folder (<BU><ERP ID> under req_folder_root()). Idempotent; never deletes the pending
+# copy until the copy in the order folder has the same size. Returns list(row, status = filed|waiting|error|none, msg).
+req_quote_file_one <- function(store, row, actor = "system") {
+  link <- requisition_value(row, "Quote / Document Link")
+  if (!req_quote_is_pending(link)) return(list(row = row, status = "none", msg = ""))
+  folder <- req_folder_name(row)
+  if (!nzchar(folder)) return(list(row = row, status = "waiting", msg = "Waiting for the ERP requisition ID."))
+  src <- file.path(store$data_root, link)
+  if (!file.exists(src)) return(list(row = row, status = "error", msg = "The pending quote file is missing."))
+  res <- tryCatch({
+    dir <- file.path(req_folder_root(), folder)
+    if (!dir.exists(dir) && !isTRUE(dir.create(dir, recursive = TRUE, showWarnings = FALSE))) stop("Could not create the order folder. Check that the lab drive is reachable from the PC that runs the app.")
+    name <- basename(src); dest <- file.path(dir, name); k <- 1L
+    while (file.exists(dest) && file.size(dest) != file.size(src)) { k <- k + 1L; dest <- file.path(dir, sub("\\.pdf$", sprintf("_%d.pdf", k), name, ignore.case = TRUE)) }
+    if (!file.exists(dest) && !isTRUE(file.copy(src, dest))) stop("Could not copy the quote into the order folder.")
+    if (!identical(as.numeric(file.size(dest)), as.numeric(file.size(src)))) stop("The copy in the order folder has a different size; the pending file was kept.")
+    unlink(src)
+    row[["Quote / Document Link"]] <- paste0("00_Requisitions/", folder, "/", basename(dest))
+    row <- requisition_add_history(row, actor, paste0("Quote PDF filed into the order folder: ", folder, "/", basename(dest)))
+    list(row = row, status = "filed", msg = paste0("Quote filed into ", folder, "."))
+  }, error = function(e) list(row = row, status = "error", msg = conditionMessage(e)))
+  res
+}
+
+# Tries every pending quote in a requisitions data frame; returns list(df, filed, failed, waiting).
+req_quote_file_all <- function(store, df, actor = "system") {
+  out <- list(df = df, filed = 0L, failed = 0L, waiting = 0L)
+  if (is.null(df) || !nrow(df) || !"Quote / Document Link" %in% names(df)) return(out)
+  for (i in which(vapply(df[["Quote / Document Link"]], req_quote_is_pending, logical(1)))) {
+    r <- req_quote_file_one(store, df[i, , drop = FALSE], actor)
+    if (r$status == "filed") { df[i, ] <- r$row; out$filed <- out$filed + 1L } else if (r$status == "error") out$failed <- out$failed + 1L else out$waiting <- out$waiting + 1L
+  }
+  out$df <- df; out
 }
 
 # Validates and stores an uploaded PDF (a fileInput data frame); returns the relative path. `old_link` is moved to quotes/_replaced.
@@ -1660,13 +1699,13 @@ req_quote_save <- function(store, up, record_id, item, old_link = "") {
   if (!grepl("\\.pdf$", up$name[1L], ignore.case = TRUE)) stop("The quote must be a .pdf file.")
   if (isTRUE(up$size[1L] > 25 * 1024^2)) stop("The quote PDF is larger than 25 MB.")
   if (!identical(rawToChar(readBin(up$datapath[1L], "raw", 5L)), "%PDF-")) stop("That file does not look like a PDF.")
-  dir <- req_quote_root(store); dir.create(dir, recursive = TRUE, showWarnings = FALSE)
+  dir <- file.path(req_quote_root(store), "_pending"); dir.create(dir, recursive = TRUE, showWarnings = FALSE)
   slug <- gsub("^_+|_+$", "", gsub("[^A-Za-z0-9]+", "_", substr(requisition_text(item), 1, 40))); if (!nzchar(slug)) slug <- "quote"
   rid <- gsub("[^A-Za-z0-9._-]", "_", requisition_text(record_id))
   base <- sprintf("%s_%s_%s", rid, format(Sys.Date(), "%Y%m%d"), slug); name <- paste0(base, ".pdf"); k <- 1L
   while (file.exists(file.path(dir, name))) { k <- k + 1L; name <- sprintf("%s_%d.pdf", base, k) }
   if (!isTRUE(file.copy(up$datapath[1L], file.path(dir, name)))) stop("Could not save the quote PDF.")
-  old <- req_quote_file(store, old_link)
-  if (nzchar(old)) { rd <- file.path(dir, "_replaced"); dir.create(rd, showWarnings = FALSE); file.rename(old, file.path(rd, paste0(format(Sys.time(), "%Y%m%d%H%M%S_"), basename(old)))) }
-  paste0("quotes/", name)
+  old <- if (req_quote_is_filed(old_link)) "" else req_quote_file(store, old_link)
+  if (nzchar(old)) { rd <- file.path(req_quote_root(store), "_replaced"); dir.create(rd, showWarnings = FALSE); file.rename(old, file.path(rd, paste0(format(Sys.time(), "%Y%m%d%H%M%S_"), basename(old)))) }
+  paste0("quotes/_pending/", name)
 }

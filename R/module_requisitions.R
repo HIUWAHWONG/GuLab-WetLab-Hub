@@ -156,7 +156,7 @@ requisitions_module_ui <- function(id, can_manage = TRUE) {
           div(class = "dropdown-menu dropdown-menu-end req-more-menu",
             uiOutput(ns("column_chooser")),
             downloadLink(ns("export"), "Export CSV", class = "dropdown-item"),
-            actionLink(ns("refresh"), "Refresh", class = "dropdown-item"), uiOutput(ns("bulk_delete_ui"), inline = TRUE))))),
+            actionLink(ns("refresh"), "Refresh", class = "dropdown-item"), if (isTRUE(can_manage)) actionLink(ns("quote_file_all"), "File quotes now", class = "dropdown-item", title = "File pending quote PDFs into their ERP order folders"), uiOutput(ns("bulk_delete_ui"), inline = TRUE))))),
     uiOutput(ns("bulk_bar")),
     div(class = "full-table-panel req-main-table", DTOutput(ns("table"))), uiOutput(ns("drawer")))
 }
@@ -803,10 +803,28 @@ requisitions_module_server <- function(id, store) {
         if (requisition_is_admin(store)) div(style = "margin-top:10px", shiny::fileInput(ns("req_upload"), NULL, multiple = TRUE, width = "100%", buttonLabel = "Add files", placeholder = "Quotes, PO, delivery papers")))
     })
     output$req_quote_pdf <- renderUI({
-      row <- selected(); if (is.null(row)) return(NULL)
+      status_refresh(); row <- selected(); if (is.null(row)) return(NULL)
       link <- requisition_value(row, "Quote / Document Link"); if (!req_quote_is_local(link)) return(NULL)
+      ok <- nzchar(req_quote_file(store, link)); pending <- req_quote_is_pending(link)
       div(class = "task-note", style = "margin-bottom:8px", tags$b("Quote PDF: "),
-        if (nzchar(req_quote_file(store, link))) downloadLink(ns("quote_dl"), basename(link), target = "_blank") else tagList(basename(link), " (file not found in the data folder)"))
+        if (ok) downloadLink(ns("quote_dl"), basename(link), target = "_blank") else tagList(basename(link), " (file not found)"),
+        if (pending) tagList(tags$br(), tags$span(style = "color:#b45309", if (nzchar(req_folder_name(row))) "Quote not filed yet" else "Quote not filed yet (waits for the ERP requisition ID)"), " ",
+          if (nzchar(req_folder_name(row)) && requisition_is_admin(store)) actionButton(ns("quote_retry"), "Retry", class = "btn-secondary-soft", style = "padding:2px 10px;font-size:12px")))
+    })
+    observeEvent(input$quote_retry, {
+      row <- selected(); req(!is.null(row)); if (!requisition_is_admin(store)) return()
+      tryCatch({ df <- df_all(); idx <- which(df$.row_id == selected_id()); req(length(idx) == 1L)
+        r <- req_quote_file_one(store, df[idx, , drop = FALSE], requisition_actor(store))
+        if (r$status == "filed") { df[idx, ] <- r$row; funding_save_requisitions(store, df); status_refresh(status_refresh() + 1L) }
+        showNotification(r$msg, type = if (r$status == "filed") "message" else "warning", duration = 8)
+      }, error = function(e) showNotification(conditionMessage(e), type = "error", duration = 8))
+    })
+    observeEvent(input$quote_file_all, {
+      if (!requisition_is_admin(store)) return()
+      tryCatch({ r <- req_quote_file_all(store, df_all(), requisition_actor(store))
+        if (r$filed) { funding_save_requisitions(store, r$df); status_refresh(status_refresh() + 1L) }
+        showNotification(sprintf("Quotes filed: %d. Failed: %d. Waiting for an ERP ID: %d.", r$filed, r$failed, r$waiting), type = if (r$failed) "warning" else "message", duration = 8)
+      }, error = function(e) showNotification(conditionMessage(e), type = "error", duration = 8))
     })
     output$quote_dl <- downloadHandler(
       filename = function() basename(requisition_value(selected(), "Quote / Document Link")),
