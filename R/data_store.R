@@ -20,7 +20,16 @@ normalize_sheet <- function(df) {
   df
 }
 
+# Fast store hooks (R/fast_store.R replaces these when loaded; without it everything reads the .xlsx directly).
+gulab_fast_tracked <- function(path) FALSE
+gulab_fast_flush <- function(timeout = 60) invisible(0L)
+
 read_first_sheet <- function(path) {
+  if (gulab_fast_tracked(path)) return(gulab_fast_read(path))
+  read_first_sheet_xlsx(path)
+}
+
+read_first_sheet_xlsx <- function(path) {
   sheets <- readxl::excel_sheets(path)
   if (!length(sheets)) return(data.frame(.row_id = integer()))
   normalize_sheet(readxl::read_excel(path, sheet = sheets[[1]], col_types = "text", trim_ws=FALSE))
@@ -38,6 +47,7 @@ load_split_data <- function(data_root, file_map) {
 
 
 module_file_signature <- function(path) {
+  if (gulab_fast_tracked(path)) return(gulab_fast_signature(path))
   if (!file.exists(path)) return(NA_character_)
   unname(tools::md5sum(path))
 }
@@ -316,11 +326,17 @@ persist_sheet <- function(store, sheet_name, df) {
         if (!is.null(merged)) df <- merged
     }
     backup_module_file(store, sheet_name)
+    if (gulab_fast_tracked(target)) {
+        # v1.7.6: save the fast copy now; the .xlsx is written by a background process right after the lock is released
+        gulab_fast_commit(target, df)
+        on.exit(gulab_fast_kick(), add = TRUE)
+    } else {
     temp_path <- tempfile(pattern = paste0(tools::file_path_sans_ext(basename(target)), "_"), tmpdir = dirname(target), fileext = ".xlsx")
     on.exit(unlink(temp_path, force = TRUE), add = TRUE)
     write_module_file(df, temp_path, sheet_name)
     if (!file.copy(temp_path, target, overwrite = TRUE, copy.date = TRUE)) {
         stop("Could not replace data file: ", basename(target))
+    }
     }
     update_module_signature(store, sheet_name)
     attr(target, "merged") <- merged
@@ -447,6 +463,7 @@ export_split_zip <- function(store, zip_path) {
 }
 
 create_full_snapshot <- function(store, prefix = "snapshot") {
+  gulab_fast_flush()   # the .xlsx files must be current before they are copied
   stamp <- paste0(prefix, "_", backup_timestamp())
   target_root <- file.path(store$backup_root, "snapshots", stamp)
   dir.create(target_root, recursive = TRUE, showWarnings = FALSE)
