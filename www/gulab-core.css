@@ -3126,22 +3126,21 @@ a.ln2-undo{color:#6B7280;text-decoration:none;font-size:11.5px;border-bottom:1px
 .req-rel-desc{flex:1 1 220px;min-width:0;color:#111827}.req-rel-meta{color:#6B7280}
 .req-rel-view{background:none;border:0;padding:0;color:#2563EB;font-size:12.5px;cursor:pointer}.req-rel-view:hover{text-decoration:underline}
 
-/* ===== v1.7.0 unified minimalist SaaS theme: warm off-white sidebar on a pure white canvas ===== */
-:root { --bg-sidebar: #F8F7F4; --sb-line: #E6E4DF; --sb-ink: #1F2937; --sb-active: #EFECE6; --sb-muted: #6B7280; }
-html body .sidebar, html body #sidebar, html body .app-sidebar { background: #F8F7F4 !important; border-right: 1px solid #E6E4DF !important; box-shadow: none !important; color: #1F2937 !important; }
-html body .sidebar-brand { border-bottom: 1px solid #E6E4DF !important; }
-html body .brand-name { color: #1F2937 !important; }
-html body .version-label { color: #6B7280 !important; }
-html body .nav-section-label { color: #9CA3AF !important; }
-html body .nav-link-btn.btn { color: #1F2937 !important; background: transparent !important; box-shadow: none !important; }
-html body .nav-link-btn.btn:hover { background: #F1EFEA !important; color: #111827 !important; }
-html body .nav-link-btn.btn.is-active, html body .sidebar .nav-link.active, html body .sidebar a.active { background: #EFECE6 !important; color: #111827 !important; font-weight: 650; box-shadow: none !important; border-radius: 999px; }
-html body .nav-link-btn.btn::before { background: #C9C5BC !important; box-shadow: none !important; }
-html body .nav-link-btn.btn:hover::before { background: #9CA3AF !important; }
-html body .nav-link-btn.btn.is-active::before { background: #1F2937 !important; box-shadow: none !important; }
-html body .sidebar-footer { border-top: 1px solid #E6E4DF !important; color: #6B7280 !important; }
-html body .sidebar-footer small { color: #9CA3AF !important; }
-html body .sidebar-scroll::-webkit-scrollbar-thumb { background: #D6D3CB; }
+/* ===== v1.7.1 navy sidebar restored (replaces the v1.7.0 off-white sidebar); canvas stays white ===== */
+:root { --bg-sidebar: #0F172A; }
+html body .sidebar, html body #sidebar, html body .app-sidebar { background: #0F172A !important; border-right: 1px solid rgba(255,255,255,.06) !important; box-shadow: none !important; color: #CBD5E1 !important; }
+html body .sidebar-brand, html body .sidebar-footer { border-color: rgba(255,255,255,.08) !important; }
+html body .brand-name { color: #FFFFFF !important; } html body .version-label { color: #94A3B8 !important; }
+html body .brand-mark { background: rgba(56,189,248,.16) !important; color: #38BDF8 !important; border: 1px solid rgba(56,189,248,.45) !important; }
+html body .nav-section-label { color: #94A3B8 !important; }
+html body .nav-link-btn.btn { color: #CBD5E1 !important; background: transparent !important; box-shadow: none !important; }
+html body .nav-link-btn.btn:hover { background: rgba(255,255,255,.08) !important; color: #FFFFFF !important; }
+html body .nav-link-btn.btn.is-active, html body .sidebar .nav-link.active, html body .sidebar a.active { background: rgba(56,189,248,.16) !important; color: #FFFFFF !important; font-weight: 650; box-shadow: inset 3px 0 0 #38BDF8 !important; border-radius: 8px; }
+html body .nav-link-btn.btn::before { background: #475569 !important; box-shadow: none !important; }
+html body .nav-link-btn.btn:hover::before { background: #94A3B8 !important; }
+html body .nav-link-btn.btn.is-active::before { background: #38BDF8 !important; box-shadow: none !important; }
+html body .sidebar-footer { color: #CBD5E1 !important; } html body .sidebar-footer small { color: #94A3B8 !important; }
+html body .sidebar-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,.16); }
 html body .app-main, html body .content-wrap { background: #FFFFFF; }
 
 /* ===== v1.7.0 Dashboard: quick-action strip + 40/60 role-based body ===== */
@@ -3176,6 +3175,15 @@ html body .req-main-table table td.req-status-cell, html body .req-main-table ta
 .req-bulkbar .btn-bulk-danger { color: #B42318 !important; border: 1px solid #F3C6C0 !important; background: #fff !important; }
 .req-main-table.is-multi table.dataTable tbody td:first-child::before { content: "\2610"; display: inline-block; width: 18px; color: #9CA3AF; font-size: 14px; }
 .req-main-table.is-multi table.dataTable tbody tr.selected td:first-child::before { content: "\2611"; color: #111827; }
-html body .brand-mark { background: #1F2937 !important; color: #fff !important; border: 0 !important; }
 .req-sub-chip { white-space: normal; max-width: 100%; word-break: break-word; line-height: 16px; padding: 1px 8px; }
 .req-sub-more { font-size: 11px; color: #6B7280; align-self: center; }
+
+/* ===== v1.7.1 Requested = violet (distinct from amber Open/Pending); ERP link column ===== */
+html body .task-status[data-tone=request], html body .req-inline-status[data-tone=request] { background: #EDE9FE; color: #5B21B6; box-shadow: inset 0 0 0 1px #C4B5FD; }
+html body td.req-erp-none { color: #5B21B6; font-style: italic; }
+html body td.req-erp-linked { color: #065F46; font-weight: 600; }
+html body td.req-erp-linked .req-erp-sub { display: block; color: #6B7280; font-weight: 400; font-size: 11.5px; }
+.req-rel-card.is-request { border-color: #DDD6FE; background: #FAF8FF; }
+.req-rel-card.is-request.is-linked { border-color: #A7F3D0; background: #F6FEFA; }
+.req-rel-card.is-request .req-rel-title { color: #5B21B6; }
+.req-rel-card.is-request.is-linked .req-rel-title { color: #065F46; }
