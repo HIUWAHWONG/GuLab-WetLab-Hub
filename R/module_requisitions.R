@@ -315,7 +315,7 @@ requisitions_module_server <- function(id, store) {
         df <- filtered(); stage <- "prepare display"; display <- requisition_display(df, store)
         stage <- "build table"
         DT::datatable(display, rownames = FALSE, selection = "single", escape = TRUE, class = "stripe hover",
-          callback = DT::JS(paste0(as.character(funding_inline_callback(df, display, store, ns)),requisition_priority_callback(df,display,store,ns),task_status_callback(display),requisition_inline_admin_callback(df,display,store,ns),requisition_status_flag_callback(df,display),requisition_merge_badge_callback(df,display,store))),
+          callback = DT::JS(paste0(as.character(funding_inline_callback(df, display, store, ns)),requisition_priority_callback(df,display,store,ns),task_status_callback(display),requisition_inline_admin_callback(df,display,store,ns),requisition_status_flag_callback(df,display),requisition_merge_badge_callback(df_all(),display,store))),
           options = list(order=list(),paging = FALSE, lengthChange = FALSE, info = TRUE, scrollX = TRUE,
             columnDefs = c(requisition_column_rules(display,input$visible_columns),list(
               list(targets=which(names(display)=="Item Description")-1L,width="200px",className="req-desc"),
