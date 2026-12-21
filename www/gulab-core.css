@@ -3115,3 +3115,13 @@ html body, html body table, html body input, html body .badge, html body .metric
 .ln2-selmenu-item{background:none;border:0;text-align:left;padding:7px 10px;border-radius:6px;font-size:13px;color:#344054;cursor:pointer}.ln2-selmenu-item:hover{background:#f2f4f7}
 
 a.ln2-undo{color:#6B7280;text-decoration:none;font-size:11.5px;border-bottom:1px dashed #D1D5DB}a.ln2-undo:hover{color:#111827}.ln2-undone{color:#9CA3AF;font-size:11.5px}
+
+/* v1.6.15 merged-request badges and drawer relationship cards (neutral gray; color reserved for alerts) */
+.req-mg-badge{display:inline-block;margin-left:6px;padding:0 7px;border:1px solid #E5E7EB;border-radius:999px;background:#F9FAFB;color:#4B5563;font-size:11px;line-height:17px;white-space:nowrap;cursor:default}
+.req-rel-card{margin:12px 0;padding:10px 12px;border:1px solid #E5E7EB;border-radius:10px;background:#fff}
+.req-rel-card.is-merged{border-left:3px solid #9CA3AF}.req-rel-card.is-erp{border-left:3px solid #D1D5DB}
+.req-rel-title{font-weight:600;font-size:13px;color:#111827;margin-bottom:6px}.req-rel-sub{font-size:12px;color:#6B7280;margin:8px 0 4px}
+.req-rel-target,.req-rel-row{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:4px 0;font-size:12.5px;border-top:1px solid #F3F4F6}
+.req-rel-title+.req-rel-target,.req-rel-title+.req-rel-row{border-top:0}
+.req-rel-desc{flex:1 1 220px;min-width:0;color:#111827}.req-rel-meta{color:#6B7280}
+.req-rel-view{background:none;border:0;padding:0;color:#2563EB;font-size:12.5px;cursor:pointer}.req-rel-view:hover{text-decoration:underline}
