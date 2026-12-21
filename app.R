@@ -50,6 +50,7 @@ source_site("R/module_ln2.R")
 source_site("R/phase3.R")
 source_site("R/phase4.R")
 source_site("R/module_protocols.R")
+source_site("R/module_dashboard.R")
 source_site("R/module_upgrade.R")
 source_site("R/stay_signed_in.R")
 
@@ -290,7 +291,7 @@ ui <- fluidPage(
       href = "favicon.ico"
       ),
     tags$script(src="notices.js?v=1"),
-    tags$script(src="req-extras.js?v=4"),
+    tags$script(src="req-extras.js?v=5"),
     tags$script(src="field-tips.js?v=1"),
     tags$script(src="cell-clip.js?v=1"),
     tags$script(src="settings-align.js?v=1"),
@@ -1041,17 +1042,10 @@ server <- function(input, output, session) {
     if(!identical(overview_status(),"ready"))return(div(class="p4-card p4-loading",if(identical(overview_status(),"error"))"Could not load data. Use Refresh."else"Reading inventory and requests…"))
     admin <- p4_is_admin(store)
     find_bar <- if(policy_allows(store, "inventory.view"))div(class="dash-find p4-findbar", div(class="dash-find-in", textInput("dash_find",NULL,placeholder="Find anything: item, ID, catalog #, location, box, tank position...",width="100%")), tags$button(type="button",class="btn btn-primary",onclick="Shiny.setInputValue('dash_find_enter',document.getElementById('dash_find').value,{priority:'event'})","Find"), actionButton("dash_find_loc","Browse locations",icon=icon("location-dot"),class="btn-light"), actionButton("overview_refresh","Refresh",icon=icon("rotate"),class="btn-light",title="Recalculate the summaries now (they also update by themselves after every change)"), tags$script(HTML("$(document).off('keydown.dfind').on('keydown.dfind','#dash_find',function(e){if(e.key==='Enter'){Shiny.setInputValue('dash_find_enter',e.target.value,{priority:'event'});}});")))
-    if(!admin) return(tagList(find_bar,
-      div(class="dash-board p4-dash",
-        div(class="dash-board-left", uiOutput("p4_my_requests_card")),
-        div(class="dash-board-right", uiOutput("p4_my_boxes_card"),
-          if(policy_allows(store, "purchase.view"))div(class="p4-card dash-list-card",uiOutput("dashboard_requisitions_panel"))))))
-    tagList(find_bar,
-      div(class="dash-board p4-dash",
-        div(class="dash-board-left", dash_cards_ui()),
-        div(class="dash-board-right",
-          if(policy_allows(store, "funding.view"))div(class="p4-card",div(class="p4-card-h","Current project budgets"),uiOutput("task_budget_bars")),
-          if(policy_allows(store, "purchase.view")||policy_allows(store, "inventory.view"))div(class="p4-card dash-list-card",uiOutput("dashboard_requisitions_panel")))),
+    quick <- dash_quick_action_strip(store)
+    if(!admin) return(tagList(find_bar, quick, dash_board_layout(store, FALSE)))
+    budget_ui <- if(policy_allows(store, "funding.view"))div(class="p4-card",div(class="p4-card-h","Project budgets"),uiOutput("task_budget_bars"))
+    tagList(find_bar, quick, dash_board_layout(store, TRUE, budget_ui = budget_ui, action_ui = dash_cards_ui()),
       if(policy_allows(store, "inventory.view"))tags$details(class="req-form-section p4-more",tags$summary("Inventory coverage"),DTOutput("dashboard_categories"),
         if(policy_allows(store, "inventory.edit"))tags$details(tags$summary("Storage location ranking"),DTOutput("task_locations"))),
       if(policy_allows(store, "purchase.manage"))tags$details(class="req-form-section p4-more",tags$summary("Delivery lead times by supplier"),DTOutput("task_delivery")),
@@ -1098,10 +1092,13 @@ server <- function(input, output, session) {
     data<-task_budget();data<-data[data$Status=="Active",,drop=FALSE]
     if(!nrow(data))return(p(class="task-note","No active funding projects."))
     tagList(lapply(seq_len(nrow(data)),function(i){row<-data[i,,drop=FALSE]; pct<-suppressWarnings(as.numeric(row$Utilization)); if(is.na(pct))pct<-0
-      div(class="p4-budget-row",title=paste("Fulfilled",currency_text(row$Fulfilled),"| Pending",currency_text(row$Pending),"|",row[["Counted Lines"]],"lines"),
+      lim<-suppressWarnings(as.numeric(row[["Cycle Limit"]]));used<-suppressWarnings(as.numeric(row[["Used / committed"]]))
+      rem<-if(is.finite(lim)&&is.finite(used))currency_text(max(0,lim-used))else"n/a"
+      div(class="p4-budget-row is-split",title=paste("Fulfilled",currency_text(row$Fulfilled),"| Pending",currency_text(row$Pending),"|",row[["Counted Lines"]],"lines"),
         strong(row[["Project ID"]]),
         div(class="p4-bar",div(class=paste("p4-bar-fill",if(pct>=1)"is-over" else if(pct>=.8)"is-high"),style=sprintf("width:%d%%",as.integer(min(100,round(100*pct)))))),
-        span(class="p4-budget-n",paste0(currency_text(row[["Used / committed"]])," / ",currency_text(row[["Cycle Limit"]])," (",as.integer(round(100*pct)),"%)")))}),
+        span(class="p4-budget-n",paste0(as.integer(round(100*pct)),"%")),
+        span(class="p4-budget-sub",paste0("Spent ",currency_text(row[["Used / committed"]])," of ",currency_text(row[["Cycle Limit"]])," \u00b7 Remaining ",rem)))}),
       div(class="p4-card-foot",actionButton("task_all_budgets","All projects \u2192",class="dash-card-link")))
   })
   output$task_funnel <- renderUI({
@@ -1180,12 +1177,17 @@ server <- function(input, output, session) {
       if (v == "all" && !admin && policy_allows(store, "purchase.view")) actionButton("dashboard_new_request", "Request an item", class = "btn-primary"))))
     tagList(head, DTOutput("dashboard_requisitions"))
   })
+  observeEvent(input$dash_qa_new,{if(policy_allows(store, "purchase.view")){go_to_page("requisitions");session$sendCustomMessage("gulab.clickWhenReady","requisitions-add")}})
+  observeEvent(input$dash_qa_ln2, go_to_page("ln2_1"))
+  observeEvent(input$dash_qa_inventory, go_to_page("inventory"))
+  observeEvent(input$dash_qa_protocols, go_to_page("protocols"))
   observeEvent(input$dashboard_new_request,{if(policy_allows(store, "purchase.view")){go_to_page("requisitions");session$sendCustomMessage("gulab.clickWhenReady","requisitions-add")}})
   output$dashboard_requisitions <- renderDT({
     d <- dash_view_data(); df <- if (d$kind == "requisitions") requisition_dashboard_display(d$df, store) else d$df
     h <- if (policy_allows(store, "funding.view")) "max(200px, calc(100vh - 660px))" else "max(240px, calc(100vh - 300px))"
     datatable(df, rownames = FALSE, class = "stripe hover", callback = htmlwidgets::JS(task_status_callback(df)),
-              options = list(paging = FALSE, scrollX = TRUE, scrollY = h, scrollCollapse = FALSE, dom = "ti", columnDefs = if ("PO" %in% names(df)) list(list(targets = which(names(df) == "PO") - 1L, width = "110px")) else NULL)) # po_col_width
+              options = list(paging = FALSE, scrollX = FALSE, autoWidth = FALSE, scrollY = h, scrollCollapse = FALSE, dom = "ti", columnDefs = local({ w <- c(PO = "110px", Status = "125px", `Expected Delivery` = "135px", `Request Date` = "100px", `Order Date` = "100px", `Received Date` = "110px", `Total Price` = "90px")
+                w <- w[names(w) %in% names(df)]; lapply(seq_along(w), function(k) list(targets = which(names(df) == names(w)[k]) - 1L, width = w[[k]], className = "req-nowrap")) }))) # po_col_width / v1.7.0 fixed widths so dates and status are never clipped
   })
   output$dashboard_categories <- renderDT({
     req(policy_allows(store, "inventory.view"));dashboard_data()
