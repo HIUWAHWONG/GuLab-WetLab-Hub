@@ -1,5 +1,11 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.7.1 (2026-12-21)
+UI only; no data or schema changes.
+- **Sidebar**: restored the deep navy (#0F172A) sidebar with sky-blue active item (replaces the v1.7.0 off-white sidebar).
+- **Requested tag**: `Requested` status now renders as a violet badge, clearly distinct from the amber Open/Pending and the blue/green later states.
+- **Request vs ERP order**: new `ERP Order` column in Requisitions (shown by default, next to Status): `Not ordered` (violet, italic) for requests with no ERP number / PO / link, otherwise a green `ERP <BU/ID>` with status, received/ordered quantity and PO underneath. The drawer shows a matching card on plain requests ("Request - not ordered in ERP yet" or "Request linked to an ERP order" with order status, received / ordered and PO).
+
 ## v1.7.0 (2026-12-21)
 Dashboard redesign, Requisitions actionability, unified minimalist theme. No data or schema changes.
 - **Theme**: sidebar is now warm off-white (#F8F7F4) with a 1px hairline (#E6E4DF), slate text (#1F2937) and a soft active pill (#EFECE6) on the white canvas.

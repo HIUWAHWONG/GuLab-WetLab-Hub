@@ -317,13 +317,13 @@ requisitions_module_server <- function(id, store) {
         multi_pick <- identical(p4_stage(), "req_pool") && requisition_is_admin(store)  # v1.7.0: checkbox selection only in the Requests pool
         stage <- "build table"
         DT::datatable(display, rownames = FALSE, selection = if (multi_pick) list(mode = "multiple", target = "row") else "single", escape = TRUE, class = "stripe hover",
-          callback = DT::JS(paste0(as.character(funding_inline_callback(df, display, store, ns)),requisition_priority_callback(df,display,store,ns),task_status_callback(display),requisition_inline_admin_callback(df,display,store,ns),requisition_status_flag_callback(df,display),requisition_merge_badge_callback(df_all(),display,store,ns("drawer_jump_id"),link_ok = identical(p4_stage(), "erp_orders") && requisition_is_admin(store)))),
+          callback = DT::JS(paste0(as.character(funding_inline_callback(df, display, store, ns)),requisition_priority_callback(df,display,store,ns),task_status_callback(display),requisition_inline_admin_callback(df,display,store,ns),requisition_status_flag_callback(df,display),requisition_erp_cell_callback(display),requisition_merge_badge_callback(df_all(),display,store,ns("drawer_jump_id"),link_ok = identical(p4_stage(), "erp_orders") && requisition_is_admin(store)))),
           options = list(order=list(),paging = FALSE, lengthChange = FALSE, info = TRUE, scrollX = TRUE,
             columnDefs = c(requisition_column_rules(display,input$visible_columns),list(
               list(targets=which(names(display)=="Item Description")-1L,width="200px",className="req-desc"),
               list(targets=which(names(display)=="Project")-1L,width="80px"),list(targets=which(names(display)=="Total Price")-1L,width="86px"),
               list(targets=which(names(display)=="Status")-1L,width="170px",className="req-status-cell"),list(targets=which(names(display)=="Priority")-1L,width="92px"),
-              list(targets=which(names(display)=="ERP Requisition")-1L,width="140px"),list(targets=which(names(display)=="Quantity")-1L,width="62px"),
+              list(targets=which(names(display)=="ERP Requisition")-1L,width="140px"),list(targets=which(names(display)=="ERP Order")-1L,width="200px",className="req-erp-cell"),list(targets=which(names(display)=="Quantity")-1L,width="62px"),
               list(targets=which(names(display)=="Requester")-1L,width="110px"),
               list(targets=which(names(display) %in% c("Record ID","Project","Total Price","ERP Requisition","Request Date","Order Date","Needed By","Expected Delivery","Received Date","Quantity","Requester","Order operator"))-1L,className="req-nowrap"))),
             scrollY = "clamp(240px, calc(100vh - 300px), 900px)", scrollCollapse = TRUE, autoWidth = FALSE, dom = "ti",
