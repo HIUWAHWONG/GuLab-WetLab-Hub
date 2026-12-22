@@ -1,5 +1,13 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.8.3 (2026-12-22)
+- New lab request form rebuilt as a clean 12-column grid (no more patching the old layout): one Quantity and one Unit box, the Requester dropdown no longer covers the item field (selectize height is auto), and the Product link "Open" button stays inside the dialog.
+- Removed duplicate `metrics` / `stock_banner` code in the requisitions module.
+- Plain wording: "Unit (e.g. EA, BX)", simpler Purchase category names, ERP-only fields grouped under "For Buyer / Admin use only".
+- Request drawer and list show the stage line "1. Lab Requested -> 2. ERP Ordered [ID / PO] -> 3. Received"; unlinked requests read "Awaiting ERP order".
+- One final design layer in gulab-core.css: 34px controls, danger buttons, modal widths 860 / 1240 / 460, status badges; removed conflicting old input/button rules.
+- One-line hint above each core workspace; dates shown and saved as YYYY-MM-DD (MM/DD/YYYY is still accepted when typed).
+
 ## v1.8.2 (2026-12-22)
 New lab request form rebuilt on a 12-column grid sized to field content (several short fields per row). No schema or data changes.
 - Row 1 Requester / Request type / Item type (4:5:3); row 2 Item description / Product link (7:5) with a light `Open` button that opens the link in a new tab (greyed out until the box holds a valid http/https URL); row 3 Quantity, Unit, Unit price and a live `Estimated total` on the same line (2:2:3:5); row 4 Suggested supplier / Catalog # / Package size (5:4:3); row 5 Operator / Request date / Delivery location (3:3:6); row 6 Category / Funding project / Quote PDF (3:4:5); row 7 Priority, Physical state, Purpose.

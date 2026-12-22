@@ -1501,7 +1501,7 @@ observeEvent(input$task_missing_locations, dash_view("missing"))
     open_inventory_item(key, search_value)
   }, ignoreInit = TRUE)
 
-  output$main_page <- renderUI({
+  main_page_body <- reactive({
     page <- active_page()
     profile <- page_access_profile()
     req(!is.null(profile))
@@ -1556,6 +1556,12 @@ observeEvent(input$task_missing_locations, dash_view("missing"))
     }
 
     uiOutput("dashboard_ui")
+  })
+  # v1.8.3: one quiet line at the top of each workspace: what this page is for and the first click.
+  output$main_page <- renderUI({
+    body <- main_page_body()
+    hint <- gulab_page_hint(active_page())
+    if (is.null(hint)) body else tagList(hint, body)
   })
   observeEvent(input[["settings-open_requisitions"]], {
     if(policy_allows(store, "purchase.manage")) go_to_page("requisitions")
