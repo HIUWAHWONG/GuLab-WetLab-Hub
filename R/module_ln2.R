@@ -7,7 +7,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
     tick <- reactiveVal(0L); void_id <- reactiveVal(""); rack_f <- reactiveVal("all"); box_f <- reactiveVal("all"); dlg <- reactiveVal(""); pre_sel <- reactiveVal(NULL); sel_slot <- reactiveVal(NULL); slot_ops <- reactiveVal(NULL); edit_id <- reactiveVal(NULL)
-    last_entry <- reactiveVal(NULL); last_pos <- reactiveVal(list(rack = "", box = "")); resolve_id <- reactiveVal("")
+    last_entry <- reactiveVal(NULL); undo_stack <- reactiveVal(list()); copy_src <- reactiveVal(NULL); last_pos <- reactiveVal(list(rack = "", box = "")); resolve_id <- reactiveVal("")
     me <- function() tryCatch(stock_user(store), error = function(e) "")
     can_manage <- function() policy_allows(store, "inventory.edit")
     is_super <- function() identical(tryCatch(as.character(store$access_profile()$role), error = function(e) ""), "Super_Admin")
@@ -370,8 +370,9 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
         Category = if (it$linked) definitions[[it$key]]$sheet else "", `Source ID` = tank, `Entry Time` = format(Sys.time(), "%H:%M")), extra)
       stock_ledger_append(store, list(row)); tail(stock_ledger_normalize(get_sheet(store, "Usage"))[["Usage ID"]], 1)
     }
+    push_undo <- function(ids) undo_stack(head(c(list(as.character(ids)), undo_stack()), 3L))   # v1.8.0: the toolbar Undo keeps the last 3 changes of this session
     toast <- function(msg, undo_id = NULL, type = "message") {
-      if (!is.null(undo_id)) last_entry(list(id = tail(undo_id, 1), ids = undo_id, t = Sys.time()))
+      if (!is.null(undo_id)) { last_entry(list(id = tail(undo_id, 1), ids = undo_id, t = Sys.time())); push_undo(undo_id) }
       showNotification(tagList(msg, if (!is.null(undo_id)) actionLink(ns("undo_last"), "Undo", style = "margin-left:10px;font-weight:700")), type = type, id = ns("toast"), duration = 5)
     }
     person_name <- function() ln2_user_name(store, actor_id())
@@ -434,38 +435,61 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
     # ---- box map (81 slots per box) ---------------------------------------------------------------------------
     vq <- reactive({ q <- trimws(input$vsearch %||% ""); if (nzchar(q)) inventory_search_tokens(q) else character() })
     slot_text <- function(d) tolower(paste(d$Material, d$Passage, d$Amount, d$Source, d$Person, d$Date, d$Note, d$Original, d$Rack, d$Box))
+    ico <- function(d) HTML(sprintf('<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">%s</svg>', d))
+    ico_paths <- list(undo = '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/>', note = '<path d="M5 3h10l4 4v14H5z"/><path d="M9 12h6M9 16h6"/>', copy = '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 012-2h9"/>',
+      move = '<path d="M5 9l-3 3 3 3M19 9l3 3-3 3M2 12h20M12 2v20"/>', print = '<path d="M6 9V3h12v6M6 18H4v-7h16v7h-2"/><rect x="6" y="14" width="12" height="7"/>')
+    tbtn <- function(id, lbl, key, ttl, disabled = FALSE, on = FALSE, dot = FALSE) actionButton(ns(id), tagList(ico(ico_paths[[key]]), span(lbl), if (dot) span(class = "ln2-tbtn-dot")), class = paste("ln2-tbtn", if (on) "is-on"), title = ttl, disabled = if (disabled) NA else NULL)
     output$map_title <- renderUI({
       rf <- rack_f(); bf <- box_f()
       if (rf %in% c("all", "__none") || bf == "all") return(NULL)
       sl <- slots(); n <- sum(sl$Rack == rf & sl$Box == bf); bn <- boxnotes(); nt <- bn[bn$Rack == rf & bn$Box == bf, , drop = FALSE]
-      bon <- batch_on()
       note <- if (nrow(nt) && nzchar(nt$Note[1])) nt$Note[1] else ""; upd <- if (nrow(nt) && nzchar(nt$Updated[1])) paste0("updated ", nt$Updated[1]) else ""
-      div(class = "ln2-map-title", style = paste0("--rk-h:", rk_hue(rf)), span(class = "ln2-rack-pill", paste0("Rack ", rf, " / Box ", bf)),
-        span(class = "ln2-map-sub", title = paste(c(paste0(n, " of 81 slots in use"), note, upd), collapse = " - "), paste0(n, "/81")),
-        if (!bon) { ow <- spatial_owner_of(box_owner(), rf, bf); lab <- paste0("Box Owner: ", if (nzchar(ow)) ow else "Unassigned")
-          if (inventory_can_add(store)) tags$button(type = "button", class = "ln2-own-tag is-admin", title = "Change this box's owner", onclick = sprintf("Shiny.setInputValue('%s',Date.now(),{priority:'event'})", ns("own_open_box")), lab) else span(class = "ln2-own-tag", lab) },
-        if (!bon && nzchar(note)) span(class = "ln2-map-note", title = note, note),
-        if (!bon && can_manage()) actionLink(ns("box_note"), "Note", class = "ln2-guide", title = "Box note"),
-        if (!bon && (can_manage() || paste(rf, bf, sep = "|") %in% mine_keys())) actionLink(ns("box_move"), "Move", class = "ln2-guide", title = "Move or swap this box"))
+      ow <- spatial_owner_of(box_owner(), rf, bf); lab <- paste0("Owner: ", if (nzchar(ow)) ow else "Unassigned")
+      can_mv <- can_manage() || paste(rf, bf, sep = "|") %in% mine_keys()
+      div(class = "ln2-map-title ln2-tb", style = paste0("--rk-h:", rk_hue(rf)),
+        div(class = "ln2-tb-l", span(class = "ln2-rack-pill", paste0("Rack ", rf, " / Box ", bf)),
+          span(class = "ln2-cap ln2-cap-n", title = paste(c(paste0(n, " of 81 slots in use"), upd), collapse = " - "), paste0(n, " / 81")),
+          if (inventory_can_add(store)) tags$button(type = "button", class = "ln2-cap ln2-cap-own is-admin", title = "Change this box's owner", onclick = sprintf("Shiny.setInputValue('%s',Date.now(),{priority:'event'})", ns("own_open_box")), lab) else span(class = "ln2-cap ln2-cap-own", lab)),
+        div(class = "ln2-tb-r",
+          tbtn("tb_undo", "Undo", "undo", if (length(undo_stack())) paste0("Undo the last change (", length(undo_stack()), " step", if (length(undo_stack()) == 1L) "" else "s", " kept this session)") else "Nothing to undo yet", disabled = !length(undo_stack())),
+          if (can_manage()) tbtn("box_note", "Note", "note", if (nzchar(note)) paste0("Box note: ", note) else "Add a box note", dot = nzchar(note)),
+          tbtn("tb_copy", "Copy", "copy", "Pick a source vial, then click or drag over the target slots", on = !is.null(copy_src())),
+          if (can_mv) tbtn("box_move", "Move", "move", "Move or swap this box"),
+          tbtn("tb_print", "Print", "print", "Dymo labels for the selected vials (or every vial in this box when nothing is selected)")))
     })
+    sel_info <- function() {   # the current selection against what the box really holds
+      rf <- rack_f(); bf <- box_f(); ks <- as.character(unlist(input$slot_sel)); sl <- slots(); filled <- sl$Slot[sl$Rack == rf & sl$Box == bf]
+      ks <- ks[order(suppressWarnings(as.integer(ks)))]; list(rf = rf, bf = bf, ks = ks, fk = ks[ks %in% filled], ek = ks[!ks %in% filled], filled = filled)
+    }
     output$map_actions <- renderUI({
       rf <- rack_f(); bf <- box_f(); if (rf %in% c("all", "__none") || bf == "all") return(NULL)
-      ks <- as.character(unlist(input$slot_sel)); sl <- slots(); filled <- sl$Slot[sl$Rack == rf & sl$Box == bf]
-      nf <- sum(ks %in% filled); ne <- sum(!ks %in% filled)
-      can_out <- nf > 0L && ne == 0L; can_in <- ne > 0L && nf == 0L
-      bon <- batch_on(); tb <- function(lbl, evt, ok, cls, ttl) tags$button(type = "button", class = paste("btn btn-sm ln2-rowbtn", cls), disabled = if (!ok) NA else NULL, title = ttl, onclick = sprintf("Shiny.setInputValue('%s',Date.now(),{priority:'event'})", ns(evt)), lbl)
-      normal <- list(if (length(ks) && can_out) tb("Take out", "act_take", TRUE, "ln2-out", "Take out the vial in the selected slot"), if (length(ks) && can_in) tb("Put in", "act_put", TRUE, "ln2-in", "Put a vial into the selected slot"),
-        tb("Print", "act_label", nf > 0L, "", "Print a Dymo label for each selected filled slot"))
-      div(class = "ln2-actbar", grid_batch_bar(ns("slot_sel"), ns, bon, ks, filled, normal))
+      si <- sel_info(); nf <- length(si$fk); ne <- length(si$ek); n <- nf + ne; cs <- copy_src(); sl <- slots()
+      ev <- function(evt) sprintf("Shiny.setInputValue('%s',Date.now(),{priority:'event'})", ns(evt))
+      fb <- function(lbl, evt, cls = "", ttl = NULL, ok = TRUE) tags$button(type = "button", class = paste("ln2-fbtn", cls), title = ttl, disabled = if (!ok) NA else NULL, onclick = ev(evt), lbl)
+      counter <- span(class = "ln2-selcount", title = if (n) paste(ln2_slot_name(c(si$ek, si$fk)), collapse = ", ") else NULL, sprintf("%d selected (%d empty / %d filled)", n, ne, nf))
+      if (!is.null(cs)) {   # Copy mode: a source vial is picked, the person clicks / drags the targets
+        src <- sl[sl$Rack == cs$rack & sl$Box == cs$box & sl$Slot == cs$slot, , drop = FALSE]
+        lab <- if (nrow(src)) paste0(src$Material[1], if (nzchar(src$Passage[1])) paste0(" P", src$Passage[1]), " from ", ln2_slot_label(cs$rack, cs$box, cs$slot)) else "(source is gone)"
+        return(div(class = "ln2-floatbar is-copy", span(class = "ln2-fcap", paste0("Copy ", lab)), if (n) counter else span(class = "ln2-selcount", "Click or drag over the target slots"),
+          if (nf > 0L) tags$label(class = "ln2-over", checkboxInput(ns("cp_over"), "Overwrite existing", value = isolate(input$cp_over %||% FALSE), width = "auto")),
+          fb(if (n) paste0("Paste into ", if (isTRUE(input$cp_over)) n else ne, " slot", if ((if (isTRUE(input$cp_over)) n else ne) == 1L) "" else "s") else "Paste", "act_copy_do", "is-primary", if (nf > 0L && !isTRUE(input$cp_over)) paste0("Only the ", ne, " empty slot(s) are filled; ", nf, " occupied slot(s) are skipped") else NULL, ok = n > 0L && (isTRUE(input$cp_over) || ne > 0L)),
+          fb("Cancel", "act_copy_cancel", "")))
+      }
+      if (n == 0L) return(div(class = "ln2-floatbar is-idle", span(class = "ln2-selcount is-idle", "Click a slot, or drag over several. Ctrl / Shift adds to the selection; Esc clears it.")))
+      btns <- if (n == 1L && nf == 1L) list(fb("Details / Edit", "act_edit", "", "Open this vial"), fb("Copy to...", "act_copy_start", "", "Copy this vial's details into other slots"), fb("Take out", "act_take", "is-out", "Take this vial out (Undo is one click away)"), fb("Print", "act_label", "", "Dymo label"))
+        else if (n == 1L) list(fb("Put in", "act_put", "is-in", "Put a vial into this slot"))
+        else list(if (ne > 0L) fb(paste0("Fill ", ne, " empty"), "act_put", "is-in", if (nf > 0L) paste0(nf, " occupied slot(s) are skipped unless you tick Overwrite in the form") else "Put the same vial into every selected empty slot"),
+          if (nf == 1L && ne > 0L) fb("Copy to empties", "act_copy_sel", "", "Copy the selected vial into the selected empty slots"),
+          if (nf > 0L) fb("Clear", "act_clear", "is-out", paste0("Empty ", nf, " slot(s); you are asked to confirm first")), if (nf > 0L) fb("Print", "act_label", "", "Dymo labels for the selected vials"))
+      div(class = "ln2-floatbar", counter, btns, tags$button(type = "button", class = "ln2-fbtn is-x", title = "Deselect (Esc)", onclick = "window.ln2ClearSel&&window.ln2ClearSel()", HTML("&times;")))
     })
     output$map_guide <- renderUI(NULL)   # Phase 4: the illustrated how-to lives in the Quick guide popup
     observeEvent(list(rack_f(), box_f()), sel_slot(NULL), ignoreInit = TRUE)
-    batch_on <- reactiveVal(FALSE)   # v1.6.12: Batch Select toggle; off = the old single-click behaviour
-    observeEvent(input$batch_toggle, { batch_on(!batch_on()); pre_sel(NULL); sel_slot(NULL) }, ignoreInit = TRUE)
     open_act <- function(kind, only = c("any", "empty", "filled")) {
       only <- match.arg(only)
       rf <- rack_f(); bf <- box_f(); ks <- as.character(unlist(input$slot_sel)); req(length(ks) > 0L)
-      if (only != "any") { sl0 <- slots(); used <- sl0$Slot[sl0$Rack == rf & sl0$Box == bf]; ks <- if (only == "empty") ks[!ks %in% used] else ks[ks %in% used]; req(length(ks) > 0L) }
+      sl0 <- slots(); used <- sl0$Slot[sl0$Rack == rf & sl0$Box == bf]; n_used <- sum(ks %in% used)
+      if (only != "any") { ks <- if (only == "empty") ks[!ks %in% used] else ks[ks %in% used]; req(length(ks) > 0L) }
       ks <- ks[order(as.integer(ks))]; sel_slot(list(rack = rf, box = bf, slot = ks[1], slots = ks, filled = identical(kind, "take")))
       sl <- slots(); s0 <- sl[sl$Rack == rf & sl$Box == bf & sl$Slot %in% ks, , drop = FALSE]; s0 <- s0[order(as.integer(s0$Slot)), , drop = FALSE]
       where <- paste0("Rack ", rf, ", Box ", bf)
@@ -477,22 +501,23 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       } else {
         showModal(modalDialog(size = "m", easyClose = FALSE, title = paste0("Put in ", length(ks), " vial", if (length(ks) == 1L) "" else "s", " - ", where, ", slot", if (length(ks) == 1L) " " else "s ", paste(ln2_slot_name(ks), collapse = ", ")), who_ui(), slot_fields(NULL),
           div(class = "ln2-hint", "One vial goes into each selected slot."),
+          if (n_used > 0L) div(class = "ln2-warnbox", paste0(length(ks) - n_used, " empty slot(s) will be filled; ", n_used, " slot(s) already hold a sample and are skipped."), checkboxInput(ns("sl_over"), paste0("Overwrite existing (replace the ", n_used, " sample(s) already there)"), FALSE)),
           footer = tagList(modalButton("Cancel"), actionButton(ns("sl_put"), "Put in", class = "btn btn-primary"))))
       }
     }
-    observeEvent(input$act_label, {
-      rf <- rack_f(); bf <- box_f(); ks <- as.character(unlist(input$slot_sel)); sl <- slots(); s0 <- sl[sl$Rack == rf & sl$Box == bf & sl$Slot %in% ks, , drop = FALSE]
-      if (!nrow(s0)) return(showNotification("Select filled slots first.", type = "warning"))
+    observeEvent(input$act_label, do_label(), ignoreInit = TRUE)
+    do_label <- function() {
+      rf <- rack_f(); bf <- box_f(); if (rf %in% c("all", "__none") || bf == "all") return(); ks <- as.character(unlist(input$slot_sel)); sl <- slots(); s0 <- sl[sl$Rack == rf & sl$Box == bf & (sl$Slot %in% ks | !length(ks)), , drop = FALSE]   # nothing selected = every vial in this box
+      if (!nrow(s0)) return(showNotification("This box has no vials to print labels for.", type = "warning"))
       s0 <- s0[order(as.integer(s0$Slot)), , drop = FALSE]
       open_label(lapply(seq_len(nrow(s0)), function(i) label_lines(s0$Material[i], s0$Passage[i], s0$Date[i], label_position_text(tank, s0$Rack[i], s0$Box[i], s0$Slot[i]), s0$Person[i])))
-    }, ignoreInit = TRUE)
+    }
     observeEvent(input$act_take, {   # v1.5.0: no confirmation dialog - take out now, the toast offers Undo for 5 seconds
-      rf <- rack_f(); bf <- box_f(); ks <- as.character(unlist(input$slot_sel)); req(length(ks) > 0L); ks <- ks[order(as.integer(ks))]
-      sel_slot(list(rack = rf, box = bf, slot = ks[1], slots = ks, filled = TRUE)); do_take()
+      si <- sel_info(); ks <- si$fk; req(length(ks) > 0L)
+      sel_slot(list(rack = si$rf, box = si$bf, slot = ks[1], slots = ks, filled = TRUE)); do_take()
     }, ignoreInit = TRUE)
     observeEvent(input$act_put, open_act("put"), ignoreInit = TRUE)
-    observeEvent(input$batch_put, open_act("put", "empty"), ignoreInit = TRUE)    # one form, one write for every selected empty slot (sl_put)
-    observeEvent(input$batch_take, open_act("take", "filled"), ignoreInit = TRUE) # confirm list + optional note, one write (sl_take -> do_take)
+    observeEvent(input$act_edit, { si <- sel_info(); req(length(si$fk) == 1L); open_slot(si$fk[1]) }, ignoreInit = TRUE)
     output$boxgrid <- renderUI({
       rf <- rack_f(); bf <- box_f(); if (rf %in% c("all", "__none") || bf == "all") return(NULL)
       pre <- pre_sel(); sl <- slots(); s <- sl[sl$Rack == rf & sl$Box == bf, , drop = FALSE]; tk <- vq(); hue <- ln2_hue(s$Material); txt <- slot_text(s)
@@ -501,15 +526,14 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
         tryCatch(ln2_slot_tip_html(s[i, , drop = FALSE], if (is.na(j)) NULL else cl_all[j, , drop = FALSE], as.integer(bcount[[bkey(s[i, , drop = FALSE])]] %||% 1L)), error = function(e) htmltools::htmlEscape(paste(s$Material[i], s$Passage[i]))) }
       cells <- lapply(1:81, function(k) {
         i <- match(as.character(k), s$Slot); dbl <- sprintf("Shiny.setInputValue('%s',%d,{priority:'event'})", ns("slot_click"), k)
-        click <- grid_click_js(ns("slot_sel"))
-        if (is.na(i)) return(tags$button(type = "button", class = paste("ln2-slot is-empty", if (length(tk)) "is-dim" else "", if (identical(pre, as.character(k))) "is-sel" else ""), onclick = click, ondblclick = dbl, `data-k` = k, title = paste0("Slot ", ln2_slot_name(k), " - empty. Click to select, double-click to put a vial in."), span(class = "ln2-slot-n", ln2_slot_name(k))))
+        if (is.na(i)) return(tags$button(type = "button", class = paste("ln2-slot is-empty", if (length(tk)) "is-dim" else "", if (identical(pre, as.character(k))) "is-sel" else ""), ondblclick = dbl, `data-k` = k, title = paste0("Slot ", ln2_slot_name(k), " - empty. Click or drag to select, double-click to put a vial in."), span(class = "ln2-slot-n", ln2_slot_name(k))))
         hit <- length(tk) && all(vapply(tk, function(t) grepl(t, txt[i], fixed = TRUE), logical(1)))
         sub <- paste(c(if (nzchar(s$Passage[i])) paste0("P", s$Passage[i]), if (!is.na(suppressWarnings(as.Date(s$Date[i])))) format(as.Date(s$Date[i]), "%m/%d/%y")), collapse = " ")
-        tags$button(type = "button", class = paste("ln2-slot", if (identical(pre, as.character(k))) "is-sel" else "", if (length(tk) && hit) "is-hit" else if (length(tk)) "is-dim" else ""), style = sprintf("--h:%d", hue[i]), onclick = click, ondblclick = dbl, `data-k` = k,
-          `data-ln2tip` = paste0('<div class="lt-slot">Slot ', ln2_slot_name(k), '</div>', tip_for(i), '<div class="lt-foot">Click to select, double-click for details</div>'), `aria-label` = paste0("Slot ", ln2_slot_name(k), ": ", s$Material[i]),
+        tags$button(type = "button", class = paste("ln2-slot", if (identical(pre, as.character(k))) "is-sel" else "", if (length(tk) && hit) "is-hit" else if (length(tk)) "is-dim" else ""), style = sprintf("--h:%d", hue[i]), ondblclick = dbl, `data-k` = k,
+          `data-ln2tip` = paste0('<div class="lt-slot">Slot ', ln2_slot_name(k), '</div>', tip_for(i), '<div class="lt-foot">Click or drag to select, double-click for details</div>'), `aria-label` = paste0("Slot ", ln2_slot_name(k), ": ", s$Material[i]),
           span(class = "ln2-slot-n", ln2_slot_name(k)), span(class = "ln2-slot-m", s$Material[i]), span(class = "ln2-slot-d", sub))
       })
-      div(class = paste("ln2-slotgrid", if (batch_on()) "ln2-batch"), cells, tags$script(HTML(sprintf("Shiny.setInputValue('%s',%s,{priority:'event'});", ns("slot_sel"), if (is.null(pre)) "[]" else sprintf("['%s']", pre)))))
+      div(class = "ln2-slotgrid", `data-sel-input` = ns("slot_sel"), `data-esc-input` = ns("sel_esc"), cells, tags$script(HTML(sprintf("Shiny.setInputValue('%s',%s,{priority:'event'});", ns("slot_sel"), if (is.null(pre)) "[]" else sprintf("['%s']", pre)))))
     })
     output$vfound <- renderDT({
       tk <- vq(); sl <- slots()
@@ -668,7 +692,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
         d$Rack[a] <- tr; d$Box[a] <- tb; d$Rack[b] <- rf; d$Box[b] <- bf; d })
       what <- paste0("Box ", bf, " (Rack ", rf, ") ", if (swapped) "swapped with" else "moved to", " Rack ", tr, ", Box ", tb)
       mv_id <- log_entry("move", list(id = "", name = what, linked = FALSE, key = ""), NA_real_, "", list(Position = ln2_pos_compose(tr, tb, "")))
-      tryCatch(ln2_undo_save(mv_id, tank, added = after_rows, removed = before_rows), error = function(e) NULL)
+      tryCatch(ln2_undo_save(mv_id, tank, added = after_rows, removed = before_rows), error = function(e) NULL); push_undo(mv_id)
       safe_append_audit_log(store, "LN2 box move", "LN2", record_id = paste0(tank, " ", rf, "-", bf), details = what)
       sync_items(touched)
       rack_f(tr); box_f(tb); pre_sel(NULL); removeModal(); tick(tick() + 1L)
@@ -711,8 +735,9 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       div(class = "ln2-two", textInput(ns("sl_fmed"), "Freezing medium", if (is.null(r)) "" else r[["Freeze Medium"]], placeholder = "e.g. 90% FBS + 10% DMSO", width = "100%"), textInput(ns("sl_batch"), "Freeze batch", if (is.null(r)) "" else r$Batch, placeholder = "e.g. B2026-03", width = "100%")),
       div(class = "ln2-two", selectInput(ns("sl_myco"), "Mycoplasma tested at freeze", c("", "Negative", "Positive", "Not tested"), selected = if (is.null(r)) "" else r[["Myco Tested"]], width = "100%"), selectInput(ns("sl_legacy"), "Legacy status", c("", "Legacy", "Verified"), selected = if (is.null(r)) "" else r[["Legacy Status"]], width = "100%"))),
       textInput(ns("sl_note"), "Note (optional)", if (is.null(r)) "" else r$Note, width = "100%"))
-    observeEvent(input$slot_click, {
-      rf <- rack_f(); bf <- box_f(); k <- as.character(input$slot_click); sl <- slots(); r <- sl[sl$Rack == rf & sl$Box == bf & sl$Slot == k, , drop = FALSE]
+    observeEvent(input$slot_click, open_slot(as.character(input$slot_click)))
+    open_slot <- function(k) {
+      rf <- rack_f(); bf <- box_f(); sl <- slots(); r <- sl[sl$Rack == rf & sl$Box == bf & sl$Slot == k, , drop = FALSE]
       sel_slot(list(rack = rf, box = bf, slot = k, filled = nrow(r) > 0L))
       if (!nrow(r)) {
         showModal(modalDialog(size = "m", easyClose = FALSE, title = paste0("Put a vial in ", ln2_slot_label(rf, bf, k)), who_ui(), slot_fields(NULL),
@@ -724,7 +749,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
           div(class = "ln2-three", selectizeInput(ns("sl_rack"), "Move to rack", rack_labels(), selected = rf, width = "100%"), selectizeInput(ns("sl_box"), "Box", box_choices(rf), selected = bf, width = "100%"), selectizeInput(ns("sl_slotno"), "Slot", setNames(as.character(1:81), ln2_slot_name(1:81)), selected = k, width = "100%")),
           footer = tagList(modalButton("Cancel"), actionButton(ns("sl_take"), "Take out", class = "btn ln2-out-btn"), actionButton(ns("sl_save"), "Save changes", class = "btn btn-primary"))))
       }
-    })
+    }
     slots_after_item <- function(r, b, k) { d <- ln2_slots_read(tank); v <- d[["Item ID"]][d$Rack == r & d$Box == b & d$Slot == k]; if (length(v)) v[1] else "" }
     sl_item <- function() { m <- trimws(input$sl_material %||% ""); if (!nzchar(m)) stop("Enter the material name.")
       if (m %in% ln2_cell_lines(store)[["Item ID"]]) return(resolve_item(m))   # picked from the Cell Line sheet: linked by Item ID
@@ -746,7 +771,13 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
     }
     sl_when <- function() if (length(input$sl_date) && !is.na(input$sl_date)) as.character(input$sl_date) else today()
     observeEvent(input$sl_put, tryCatch({
-      ss <- sel_slot(); req(!is.null(ss)); it <- sl_item(); person <- trimws(input$sl_person %||% ""); ks <- as.character(ss$slots %||% ss$slot); n <- length(ks)
+      ss <- sel_slot(); req(!is.null(ss)); it <- sl_item(); person <- trimws(input$sl_person %||% ""); ks <- as.character(ss$slots %||% ss$slot)
+      used_now <- { d0 <- ln2_slots_read(tank); d0$Slot[d0$Rack == ss$rack & d0$Box == ss$box] }; clash <- ks[ks %in% used_now]; skipped <- 0L; rep_ids <- character()
+      if (length(clash)) {   # v1.8.0 safety: occupied slots are skipped unless Overwrite is ticked (then they are cleared, logged and undoable)
+        if (isTRUE(input$sl_over)) rep_ids <- take_core(ss$rack, ss$box, clash, "Replaced by a new vial")$ids else { skipped <- length(clash); ks <- setdiff(ks, clash) }
+        if (!length(ks)) stop("Every selected slot already holds a sample. Tick Overwrite existing to replace them.")
+      }
+      n <- length(ks)
       rows <- NULL
       ln2_slots_edit(function(d) { if (any(d$Tank == tank & d$Rack == ss$rack & d$Box == ss$box & d$Slot %in% ks)) stop("One of those slots was just filled by someone else. Refresh.")
         rows <<- do.call(rbind, lapply(ks, function(k) data.frame(Tank = tank, Rack = ss$rack, Box = ss$box, Slot = k, Material = it$name, Passage = trimws(input$sl_passage %||% ""), Amount = trimws(input$sl_amount %||% ""), Source = trimws(input$sl_source %||% ""), Person = person, Date = sl_when(), `Item ID` = it$id, Note = trimws(input$sl_note %||% ""), Original = "", Updated = format(Sys.time(), "%Y-%m-%d %H:%M"), `Updated By` = actor_id(), `Freeze Medium` = trimws(input$sl_fmed %||% ""), `Cell Number` = trimws(input$sl_cells %||% ""), Batch = trimws(input$sl_batch %||% ""), `Myco Tested` = trimws(input$sl_myco %||% ""), `Legacy Status` = trimws(input$sl_legacy %||% ""), check.names = FALSE, stringsAsFactors = FALSE)))
@@ -759,23 +790,28 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       slot_ops(list(id = new_id, ids = new_id, added = rows, removed = NULL)); tryCatch(ln2_undo_save(new_id, tank, rows, NULL), error = function(e) NULL)
       if (it$linked) sync_items(it$id)
       safe_append_audit_log(store, "LN2 put in", "LN2", record_id = if (nzchar(it$id)) it$id else it$name, details = paste0(tank, " ", pos))
-      pre_sel(NULL); removeModal(); tick(tick() + 1L); toast(paste0("Logged: ", it$name, " x", n, " in ", pos), new_id)
+      pre_sel(NULL); removeModal(); tick(tick() + 1L); toast(paste0("Logged: ", it$name, " x", n, " in ", pos, if (skipped > 0L) paste0(". Filled ", n, " empty slot(s), skipped ", skipped, " occupied slot(s)") else if (length(rep_ids)) paste0(" (replaced ", length(clash), ")") else ""), c(rep_ids, new_id))
     }, error = function(e) showNotification(conditionMessage(e), type = "error")))
-    do_take <- function() tryCatch({   # v1.5.0: shared by the zero-confirm "Take out" button and the legacy confirm dialog
-      ss <- sel_slot(); req(!is.null(ss)); ks <- as.character(ss$slots %||% ss$slot); removed <- slots_take(paste(ss$rack, ss$box, ks, sep = "|"))
+    take_core <- function(rack, box, ks, note = "") {   # shared by Take out, Clear and Overwrite: removes the slots, adjusts stock, logs one entry per item. Returns ids + removed rows.
+      removed <- slots_take(paste(rack, box, ks, sep = "|"))
       grp <- ifelse(nzchar(removed[["Item ID"]]), removed[["Item ID"]], paste0("name:", removed$Material)); ids <- character(); lastname <- ""
       for (g in unique(grp)) {
         r <- removed[grp == g, , drop = FALSE]; n <- nrow(r)
         it <- if (nzchar(r[["Item ID"]][1])) resolve_item(r[["Item ID"]][1]) else list(linked = FALSE, id = "", name = r$Material[1], key = "")
         pos <- if (n == 1L) ln2_slot_label(r$Rack, r$Box, r$Slot) else paste0("Rack ", r$Rack[1], ", Box ", r$Box[1], ", Slots ", paste(ln2_slot_name(r$Slot), collapse = ", ")); stock <- NULL
         if (it$linked) stock <- ln2_adjust_stock(store, defs(), it$key, it$id, -n)
-        eid <- log_entry("out", it, -n, trimws(input$sl_note %||% ""), list(`Will Return` = "N", Position = pos, `Book Quantity` = if (is.null(stock)) "" else stock_fmt(stock$old), `Counted Quantity` = if (is.null(stock)) "" else stock_fmt(stock$new)))
+        eid <- log_entry("out", it, -n, note, list(`Will Return` = "N", Position = pos, `Book Quantity` = if (is.null(stock)) "" else stock_fmt(stock$old), `Counted Quantity` = if (is.null(stock)) "" else stock_fmt(stock$new)))
         tryCatch(ln2_undo_save(eid, tank, NULL, r), error = function(e) NULL); ids <- c(ids, eid)
         safe_append_audit_log(store, "LN2 take out", "LN2", record_id = if (nzchar(it$id)) it$id else it$name, details = paste0(tank, " ", pos)); lastname <- it$name
       }
       slot_ops(list(id = tail(ids, 1), ids = ids, added = NULL, removed = removed))
       sync_items(removed[["Item ID"]], verified = TRUE)
-      pre_sel(NULL); removeModal(); tick(tick() + 1L); toast(if (length(ids) == 1L && nrow(removed) == 1L) paste0("Logged: ", lastname, " taken out of ", ln2_slot_label(removed$Rack, removed$Box, removed$Slot)) else paste0("Logged: ", nrow(removed), " vials taken out"), ids)
+      list(ids = ids, removed = removed, lastname = lastname)
+    }
+    take_toast <- function(res) toast(if (length(res$ids) == 1L && nrow(res$removed) == 1L) paste0("Logged: ", res$lastname, " taken out of ", ln2_slot_label(res$removed$Rack, res$removed$Box, res$removed$Slot)) else paste0("Logged: ", nrow(res$removed), " vials taken out"), res$ids)
+    do_take <- function() tryCatch({   # v1.5.0: shared by the zero-confirm "Take out" button and the legacy confirm dialog
+      ss <- sel_slot(); req(!is.null(ss)); ks <- as.character(ss$slots %||% ss$slot); res <- take_core(ss$rack, ss$box, ks, trimws(input$sl_note %||% ""))
+      pre_sel(NULL); removeModal(); tick(tick() + 1L); take_toast(res)
     }, error = function(e) showNotification(conditionMessage(e), type = "error"))
     observeEvent(input$sl_take, do_take())
     observeEvent(input$sl_rack, { r <- input$sl_rack %||% ""; if (nzchar(r)) updateSelectizeInput(session, "sl_box", choices = box_choices(r), selected = if ((input$sl_box %||% "") %in% box_choices(r)) input$sl_box else box_choices(r)[1]) }, ignoreInit = TRUE)
@@ -824,18 +860,66 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
       safe_append_audit_log(store, if (slots) "LN2 undo" else "LN2 void", "LN2", record_id = usage_id, details = paste(tank, r[["Item Name"]][1], if (length(touched)) "(slots restored)" else ""))
       if (length(touched)) sync_items(touched[nzchar(touched)]); tick(tick() + 1L)
     }
-    observeEvent(input$undo_last, {
-      le <- last_entry(); if (is.null(le)) return()
-      tryCatch({ for (vid in (le$ids %||% le$id)) void_entry(vid); last_entry(NULL); removeNotification(ns("toast"))
-        so <- slot_ops()
-        if (!is.null(so) && identical(so$id, le$id)) {
-          if (!is.null(so$added)) ln2_slots_edit(function(d) d[!(paste(d$Tank, d$Rack, d$Box, d$Slot) %in% paste(so$added$Tank, so$added$Rack, so$added$Box, so$added$Slot)), , drop = FALSE])
-          if (!is.null(so$removed)) ln2_slots_edit(function(d) { k <- paste(so$removed$Tank, so$removed$Rack, so$removed$Box, so$removed$Slot); keep <- !(paste(d$Tank, d$Rack, d$Box, d$Slot) %in% k); rbind(d[keep, , drop = FALSE], so$removed) })
-          sync_items(c(so$added[["Item ID"]], so$removed[["Item ID"]]))
-          slot_ops(NULL); tick(tick() + 1L)
-        }
-        showNotification("Undone.", type = "message", duration = 3) }, error = function(e) showNotification(conditionMessage(e), type = "error"))
-    })
+    do_undo_last <- function() {   # v1.8.0: one Undo for the toast link and the toolbar button; walks back through the last 3 changes of this session
+      st <- undo_stack(); if (!length(st)) return(invisible(NULL))
+      tryCatch({ for (vid in rev(st[[1]])) void_entry(vid, slots = TRUE)
+        undo_stack(st[-1]); last_entry(NULL); removeNotification(ns("toast")); sel_slot(NULL); pre_sel(NULL); tick(tick() + 1L)
+        showNotification(paste0("Undone.", if (length(st) > 1L) paste0(" ", length(st) - 1L, " more step(s) can still be undone.") else ""), type = "message", duration = 3) }, error = function(e) showNotification(conditionMessage(e), type = "error"))
+    }
+    observeEvent(input$undo_last, do_undo_last())
+    observeEvent(input$tb_undo, do_undo_last(), ignoreInit = TRUE)
+    observeEvent(input$sel_esc, copy_src(NULL), ignoreInit = TRUE)
+    observeEvent(input$tb_print, do_label(), ignoreInit = TRUE)
+    # ---- Copy (v1.8.0): pick a source vial, then click / drag the targets. Occupied targets are skipped unless Overwrite is ticked. ----------
+    start_copy <- function(si) {
+      if (length(si$fk) != 1L) return(showNotification("Select one filled slot as the source first, then press Copy.", type = "warning"))
+      copy_src(list(rack = si$rf, box = si$bf, slot = si$fk[1])); sel_slot(NULL); session$sendCustomMessage("ln2_clear_sel", list(root = ns("")))
+      showNotification("Copy mode: click or drag over the target slots. Esc cancels.", type = "message", duration = 4)
+    }
+    observeEvent(input$tb_copy, { if (!is.null(copy_src())) copy_src(NULL) else start_copy(sel_info()) }, ignoreInit = TRUE)
+    observeEvent(input$act_copy_start, start_copy(sel_info()), ignoreInit = TRUE)
+    observeEvent(input$act_copy_cancel, copy_src(NULL), ignoreInit = TRUE)
+    do_copy <- function(src_k_rack, src_k_box, src_k, rack, box, ks, over) {
+      d <- ln2_slots_read(tank); src <- d[d$Rack == src_k_rack & d$Box == src_k_box & d$Slot == src_k, , drop = FALSE]
+      if (nrow(src) != 1L) stop("The source vial is no longer there. Pick the source again.")
+      src[["Material"]] <- trimws(src$Material); if (!nzchar(src$Material)) stop("The source has no name - fix it first.")
+      ks <- setdiff(ks, if (identical(c(src_k_rack, src_k_box), c(rack, box))) src_k else character())
+      used <- d$Slot[d$Rack == rack & d$Box == box]; clash <- ks[ks %in% used]; empt <- ks[!ks %in% used]
+      tgt <- if (over) ks else empt; skipped <- if (over) 0L else length(clash)
+      if (!length(tgt)) stop("Every selected slot already holds a sample - nothing was changed. Tick Overwrite existing to replace them.")
+      ids <- character(); if (over && length(clash)) ids <- take_core(rack, box, clash, "Replaced by copy")$ids
+      stamp <- format(Sys.time(), "%Y-%m-%d %H:%M")
+      rows <- do.call(rbind, lapply(tgt, function(k) { r <- src; r$Rack <- rack; r$Box <- box; r$Slot <- k; r$Original <- ""; r$Updated <- stamp; r[["Updated By"]] <- actor_id(); r }))
+      ln2_slots_edit(function(dd) { if (any(dd$Tank == tank & dd$Rack == rack & dd$Box == box & dd$Slot %in% tgt)) stop("One of those slots was just filled by someone else. Refresh."); rbind(dd, ln2_fill_cols(rows)) })
+      it <- if (nzchar(src[["Item ID"]])) resolve_item(src[["Item ID"]]) else list(linked = FALSE, id = "", name = src$Material, key = ""); n <- length(tgt)
+      pos <- if (n == 1L) ln2_slot_label(rack, box, tgt) else paste0("Rack ", rack, ", Box ", box, ", Slots ", paste(ln2_slot_name(tgt[order(as.integer(tgt))]), collapse = ", ")); stock <- NULL
+      if (it$linked) stock <- ln2_adjust_stock(store, defs(), it$key, it$id, n, tank = tank, position = ln2_pos_compose(rack, box, ""))
+      new_id <- log_entry("in", it, n, paste("Copied from", ln2_slot_label(src_k_rack, src_k_box, src_k)), list(`Will Return` = "N", Position = pos, `Book Quantity` = if (is.null(stock)) "" else stock_fmt(stock$old), `Counted Quantity` = if (is.null(stock)) "" else stock_fmt(stock$new)))
+      tryCatch(ln2_undo_save(new_id, tank, rows, NULL), error = function(e) NULL)
+      safe_append_audit_log(store, "LN2 copy", "LN2", record_id = if (nzchar(it$id)) it$id else it$name, details = paste0(tank, " ", pos))
+      if (it$linked) sync_items(it$id)
+      list(ids = c(ids, new_id), n = n, skipped = skipped, name = it$name)
+    }
+    run_copy <- function(si, ks) tryCatch({
+      cs <- copy_src(); req(!is.null(cs)); res <- do_copy(cs$rack, cs$box, cs$slot, si$rf, si$bf, ks, isTRUE(input$cp_over))
+      copy_src(NULL); pre_sel(NULL); sel_slot(NULL); tick(tick() + 1L)
+      toast(paste0("Copied ", res$name, " into ", res$n, " slot(s)", if (res$skipped > 0L) paste0(", skipped ", res$skipped, " occupied slot(s)") else ""), res$ids)
+    }, error = function(e) showNotification(conditionMessage(e), type = "error", duration = 8))
+    observeEvent(input$act_copy_do, { si <- sel_info(); run_copy(si, si$ks) }, ignoreInit = TRUE)
+    observeEvent(input$act_copy_sel, { si <- sel_info(); req(length(si$fk) == 1L, length(si$ek) > 0L); copy_src(list(rack = si$rf, box = si$bf, slot = si$fk[1])); run_copy(si, si$ek) }, ignoreInit = TRUE)
+    # ---- Clear: one vial goes straight away (Undo is in the toolbar); two or more ask first ----------------------------------------------------
+    pending_clear <- reactiveVal(NULL)
+    observeEvent(input$act_clear, {
+      si <- sel_info(); req(length(si$fk) > 0L); sl <- slots(); s0 <- sl[sl$Rack == si$rf & sl$Box == si$bf & sl$Slot %in% si$fk, , drop = FALSE]
+      if (nrow(s0) == 1L) return(tryCatch({ res <- take_core(si$rf, si$bf, si$fk, ""); pre_sel(NULL); sel_slot(NULL); tick(tick() + 1L); take_toast(res) }, error = function(e) showNotification(conditionMessage(e), type = "error")))
+      nm <- unique(s0$Material); shown <- paste(head(nm, 3), collapse = ", ")
+      pending_clear(list(rack = si$rf, box = si$bf, ks = si$fk))
+      showModal(modalDialog(size = "s", easyClose = TRUE, title = "Clear these slots?",
+        div(class = "ln2-note", paste0("About to clear ", nrow(s0), " vials from Rack ", si$rf, " / Box ", si$bf, " (incl. ", shown, if (length(nm) > 3L) paste0(" and ", length(nm) - 3L, " more"), ").")),
+        div(class = "ln2-hint", "They are logged as taken out and can be restored with Undo."),
+        footer = tagList(modalButton("Keep them"), actionButton(ns("clear_ok"), paste0("Clear ", nrow(s0), " vials"), class = "btn ln2-out-btn"))))
+    }, ignoreInit = TRUE)
+    observeEvent(input$clear_ok, tryCatch({ pc <- pending_clear(); req(!is.null(pc)); res <- take_core(pc$rack, pc$box, pc$ks, ""); pending_clear(NULL); removeModal(); pre_sel(NULL); sel_slot(NULL); tick(tick() + 1L); take_toast(res) }, error = function(e) showNotification(conditionMessage(e), type = "error")))
     observeEvent(input$log_dbl, {
       led <- ledger(); v <- led_view(); i <- as.integer(input$log_dbl$i); if (length(i) != 1L || is.na(i) || i < 1L || i > nrow(v)) return()
       r <- v[i, , drop = FALSE]; st <- ln2_status(led)[match(r[["Usage ID"]], led[["Usage ID"]])]
