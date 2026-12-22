@@ -90,7 +90,7 @@ requisition_request_form <- function(ns, prefix = "request", row = NULL, recipie
         style = "grid-column:1 / -1"),
       div(class = "req-unit-price",
         numericInput(id("unit_price"), "Unit price (USD)", value = requisition_form_unit_price(row), min = 0, step = .01),
-        div(class = "req-subtotal text-muted", `data-price` = id("unit_price"), `data-qty` = id("quantity"), `data-svc` = id("service_unit"), "Estimated subtotal: enter a unit price")),
+        div(class = "req-subtotal text-muted", `data-price` = id("unit_price"), `data-qty` = id("quantity"), `data-svc` = id("service_unit"), "Estimated total: enter a unit price")),
       textInput(id("spec"), "Package size / specifications", val("Package / Specification"), placeholder = "Example: 500 tips / box; 10 boxes / case"),
       conditionalPanel(general_condition,
         textInput(id("suggested_vendor"), "Suggested supplier (if known)", val("Supplier / Vendor"))),
@@ -1403,20 +1403,63 @@ requisition_capture_assets <- function() tagList(requisition_capture_snapshot_as
 
 requisition_request_form_full <- requisition_request_form
 requisition_request_form <- function(ns,prefix="request",row=NULL,recipient="",requester="",store=NULL) {
+  # v1.8.2: 12-column content-sized grid (several short fields per row) instead of fixed 50/50 columns.
   form <- requisition_request_form_full(ns,prefix,row,recipient,requester,store)
   main <- form[[2L]]
-  ids <- vapply(c("requester","item","category","quantity","unit","service_unit","kind","unit_price","link","catalog","suggested_vendor","vendor"),function(x)ns(paste0(prefix,"_",x)),character(1))
-  core <- vapply(main$children,task_node_has_id,logical(1),ids=ids)
-  essential <- main; essential$children <- main$children[core];essential$attribs$class<-"record-form-grid req-form-essential"
-  optional <- main;optional$children<-main$children[!core]
+  fid <- function(x) ns(paste0(prefix,"_",x))
+  is_tag <- function(n) inherits(n,"shiny.tag")
+  has <- function(n,x) task_node_has_id(n,fid(x))
+  top <- function(x) { for (n in main$children) if (has(n,x)) return(n); NULL }
+  pick <- function(node,x) {
+    if (!is_tag(node) || !has(node,x)) return(NULL)
+    cls <- paste(node$attribs$class,collapse=" ")
+    if (grepl("shiny-input-container",cls,fixed=TRUE)) return(node)
+    for (k in node$children) if (has(k,x)) { if (is_tag(k) && identical(k$attribs$id,fid(x))) return(node); r <- pick(k,x); if (!is.null(r)) return(r) }
+    node
+  }
+  field <- function(x) pick(top(x),x)
+  cell <- function(node,span,class="") div(class=trimws(paste("req-cell",class)),style=paste0("grid-column:span ",span),node)
+  service_cond <- sprintf("input['%s'] === 'Service Request' || (input['%s'] === 'Buyer to determine' && input['%s'] === 'Service')",fid("category"),fid("category"),fid("kind"))
+  goods_cond <- paste0("!(",service_cond,")")
+  general_cond <- sprintf("!(input['%s'] === 'Special Item Request' || input['%s'] === 'Service Request')",fid("category"),fid("category"))
+  price_box <- field("unit_price")
+  price_div <- top("unit_price")
+  price_in <- price_div$children[[1L]]; subtotal <- price_div$children[[2L]]
+  subtotal$children <- list("Estimated total: enter a unit price")
+  link_open <- tags$a(class="req-open-link is-disabled",`data-input`=fid("link"),href="#",target="_blank",rel="noopener noreferrer",`aria-disabled`="true",
+    title="Open the product link in a new tab (enabled when the box holds a valid http/https URL)","\u2197 Open")
+  quote_grid <- form[[3L]]$children[[2L]]
+  used <- c("requester","operator","request_date","item","item_category","category","kind","quantity","unit","service_unit","unit_price","link","catalog","suggested_vendor","spec","delivery","project","priority","physical_state")
+  used_ids <- vapply(used,fid,character(1))
+  rest <- Filter(function(n) !(is_tag(n) && (identical(n$name,"p") || task_node_has_id(n,used_ids))),main$children)
+  grid <- function(...) div(class="record-form-grid req-form-essential req-grid12",...)
+  essential <- grid(
+    cell(field("requester"),4),cell(field("category"),5),cell(top("kind"),3),
+    cell(field("item"),7),cell(div(class="req-link-wrap",field("link"),link_open),5),
+    conditionalPanel(goods_cond,cell(field("quantity"),2),cell(field("unit"),2),class="req-contents"),
+    conditionalPanel(service_cond,cell(field("service_unit"),4),class="req-contents"),
+    cell(price_in,3),cell(subtotal,5,"req-total-cell"),
+    cell(field("suggested_vendor") |> (\(n) conditionalPanel(general_cond,n,class="req-contents"))(),5),
+    cell(field("catalog"),4),cell(field("spec"),3),
+    cell(field("operator"),3),cell(field("request_date"),3),cell(field("delivery"),6),
+    cell(field("item_category"),3),cell(top("project"),4),cell(quote_grid$children[[1L]],5),
+    cell(top("priority"),3,"req-priority-cell"),
+    conditionalPanel(goods_cond,cell(field("physical_state"),3),class="req-contents"),
+    cell(quote_grid$children[[2L]],6))
   tagList(
     p(class="task-note","Enter the item name or paste a product link; that is enough to submit. Quantity and unit price are optional and help the buyer and budget checks."),
     if(prefix=="request")uiOutput(ns("request_duplicate_notice")),
     essential,
-    tags$details(class="req-form-section",open=NA,tags$summary("Supplier, priority and delivery"),optional),
-    requisition_subtotal_script(),
-    if(length(form)>2L)form[-(1:2)])
+    tags$details(class="req-form-section",open=NA,tags$summary("More: supplier details, delivery contact and notes"),
+      div(class="record-form-grid req-more-grid",rest,quote_grid$children[[3L]])),
+    requisition_subtotal_script(),requisition_link_script(),
+    if(length(form)>3L)form[-(1:3)])
 }
+requisition_link_script <- function() tags$script(HTML("(function(){if(window.gulabOpenLink)return;window.gulabOpenLink=1;
+function ok(v){return /^https?:\\/\\/[^\\s\\/$.?#][^\\s]*$/i.test(String(v||'').trim())}
+function upd(){document.querySelectorAll('.req-open-link').forEach(function(a){var i=document.getElementById(a.dataset.input),v=i?i.value.trim():'';if(ok(v)){a.href=v;a.classList.remove('is-disabled');a.setAttribute('aria-disabled','false')}else{a.removeAttribute('href');a.classList.add('is-disabled');a.setAttribute('aria-disabled','true')}})}
+document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('.req-open-link');if(a&&a.classList.contains('is-disabled'))e.preventDefault()},true);
+document.addEventListener('input',upd);document.addEventListener('change',upd);document.addEventListener('shiny:value',function(){setTimeout(upd,50)});setInterval(upd,600);})();"))
 # GuLab task views 1.9.0 installed
 
 requisition_duplicate_review_server <- function(input,output,session,store,df_all) {
