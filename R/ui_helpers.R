@@ -550,12 +550,16 @@ user_choice_values <- function(store) {
 inventory_restock_mask <- function(df) {
   if(!nrow(df))return(logical())
   mask<-rep(FALSE,nrow(df));stock<-find_col(df,c("^Stock Quantity$","^Packages in Stock$","^Remaining$","^Available Vials$"));minimum<-find_col(df,c("Minimum Stock","Min Stock"))
+  has_policy<-"Replenishment Mode"%in%names(df)
+  # v1.10.0: with a Replenishment Mode column only Critical items (or old rows with a blank mode and Minimum Stock > 0) can warn;
+  # Scheduled items go to the periodic restock list and On-Demand items never warn. Tables without the column keep the old rule.
+  mode<-if(has_policy)inv_policy_mode(df) else rep("Critical",nrow(df));critical<-mode=="Critical"
   if(!is.null(stock)) {
-    qty<-parse_number(df[[stock]]);mask<-mask|(!is.na(qty)&qty<=0)
-    if(!is.null(minimum)){limit<-parse_number(df[[minimum]]);mask<-mask|(!is.na(qty)&!is.na(limit)&qty<=limit)}
+    qty<-parse_number(df[[stock]]);mask<-mask|(!is.na(qty)&qty<=0&critical)
+    if(!is.null(minimum)){limit<-parse_number(df[[minimum]]);mask<-mask|(!is.na(qty)&!is.na(limit)&qty<=limit&critical&(!has_policy|limit>0))}
   }
   status<-find_col(df,c("^Status$","^Item Status$"))
-  if(!is.null(status)){text<-tolower(trimws(as.character(df[[status]])));mask<-mask|grepl("out[ -]of[ -]stock|low[ -]stock|needs? purchase|to order",text)}
+  if(!is.null(status)){text<-tolower(trimws(as.character(df[[status]])));mask<-mask|(grepl("out[ -]of[ -]stock|low[ -]stock|needs? purchase|to order",text)&mode!="On-Demand")}
   mask[is.na(mask)]<-FALSE;mask
 }
 dashboard_inventory_records <- function(sheets,definitions) {
@@ -634,6 +638,8 @@ field_choices_for_columns <- function(store, columns, include_location_codes = F
     else if (identical(col, "Status")) choices <- control_list_values(store, "Item Status")
     else if (grepl("Vendor|Supplier", col, ignore.case = TRUE)) choices <- c(control_list_values(store, "Preferred Lab Supplier"), control_list_values(store, "Enterprise Supplier/Vendor"))
     else if (inventory_is_unit_column(col)) choices <- inventory_unit_form_choices(control_list_values(store, "UOM"))
+    else if (identical(col, "Replenishment Mode")) choices <- inv_policy_modes
+    else if (identical(col, "Storage Temp")) choices <- inv_policy_temps
     else if (identical(col, "Physical State")) choices <- control_list_values(store, "Physical State")
     else if (identical(col, "Storage Condition")) choices <- control_list_values(store, "Storage Condition")
     else if (identical(col, "Oligo Type")) choices <- control_list_values(store, "Oligo Type")
@@ -935,7 +941,8 @@ inventory_all_records <- function(sheets, definitions, query = "", mode = "all",
   empty <- data.frame(Category = character(), `Item ID` = character(), Item = character(), Available = character(),
     `Location Code` = character(), `Location Detail` = character(), Identifier = character(),
     Location = character(), `Key Specs` = character(), `Last Updated` = character(), .can_take = logical(),
-    .asset_key = character(), .item_id = character(), check.names = FALSE, stringsAsFactors = FALSE)
+    .asset_key = character(), .item_id = character(), .on_order_html = character(), check.names = FALSE, stringsAsFactors = FALSE)
+  req <- sheets[["Requisitions"]]
   rows <- lapply(names(definitions), function(key) {
     def <- definitions[[key]]; df <- sheets[[def$sheet]]
     if (is.null(df) || !is.data.frame(df) || !nrow(df)) return(NULL)
@@ -956,7 +963,8 @@ inventory_all_records <- function(sheets, definitions, query = "", mode = "all",
       `Location Detail` = inventory_detail_text(df), Identifier = inventory_identifier_text(df),
       Location = p4_location_text(if (is.null(loc_col)) rep("", nrow(df)) else df[[loc_col]], inventory_detail_text(df)),
       `Key Specs` = p4_key_specs(df, key), `Last Updated` = p4_last_updated(df), .can_take = p4_can_take(df, def$sheet),
-      .asset_key = key, .item_id = ids, check.names = FALSE, stringsAsFactors = FALSE)
+      .asset_key = key, .item_id = ids, .on_order_html = { oo <- tryCatch(inv_on_order_info(req, df, def$sheet), error = function(e) NULL); if (is.null(oo)) rep("", nrow(df)) else inv_on_order_pill(oo$qty, oo$eta, oo$detail) },
+      check.names = FALSE, stringsAsFactors = FALSE)
   })
   out <- dplyr::bind_rows(rows)
   if (!nrow(out)) return(empty)

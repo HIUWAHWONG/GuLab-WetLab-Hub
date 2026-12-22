@@ -50,6 +50,7 @@ source_site("R/comp_grid.R")
 source_site("R/module_ln2.R")
 source_site("R/phase3.R")
 source_site("R/phase4.R")
+source_site("R/inventory_policy.R")   # v1.10.0
 source_site("R/module_protocols.R")
 source_site("R/module_dashboard.R")
 source_site("R/module_upgrade.R")
@@ -434,6 +435,7 @@ ui <- fluidPage(
         div(
           class = "topbar-actions",
           uiOutput("current_user", inline = TRUE),
+          uiOutput("fast_sync_dot", inline = TRUE),
           span(class = "save-indicator", uiOutput("save_status", inline = TRUE))
         )
       ),
@@ -790,6 +792,15 @@ server <- function(input, output, session) {
       }
     )
     span(class = "topbar-title", title)
+  })
+
+  # v1.10.0: a tiny grey dot; the background .xlsx export is invisible unless it is running.
+  output$fast_sync_dot <- renderUI({
+    if (!isTRUE(.gulab_fast$on)) return(NULL)
+    invalidateLater(3000, session)
+    n <- tryCatch(length(gulab_fast_pending()), error = function(e) 0L)
+    span(class = paste("fast-sync-dot", if (n > 0L) "is-syncing"), title = if (n > 0L) "Writing the latest changes to the .xlsx files in the background" else "All changes are saved in the .xlsx files",
+         span(class = "fast-sync-pip"), if (n > 0L) "Syncing .xlsx..." else "Synced to Excel")
   })
 
   output$save_status <- renderUI({
@@ -1156,7 +1167,21 @@ server <- function(input, output, session) {
   })
   observeEvent(input$p4_reorder, {
     if (!policy_allows(store, "purchase.view")) return(showNotification("You do not have access to Requisitions.", type = "warning"))
-    go_to_page("requisitions"); session$sendCustomMessage("gulab.p4.reorder", list(name = as.character(input$p4_reorder$name %||% "")))
+    name <- as.character(input$p4_reorder$name %||% ""); id <- as.character(input$p4_reorder$id %||% "")
+    # v1.10.0: gentle duplicate-order reminder when the item is already on order
+    lines <- tryCatch({ ensure_all_data_loaded(store); inv_on_order_lines(store$sheets[["Requisitions"]], store$sheets, active_asset_definitions(store, asset_definitions), id) }, error = function(e) NULL)
+    if (!is.null(lines) && nrow(lines)) {
+      reorder_pending(name)
+      return(showModal(modalDialog(title = "This item is already on order", size = "m", easyClose = TRUE,
+        p(class = "task-note", paste0(name, " already has an order on the way. Please check with your labmates before ordering it again.")),
+        tags$ul(lapply(seq_len(nrow(lines)), function(i) tags$li(tags$b(lines$id[i]), paste0(" \u00b7 ", lines$status[i], " \u00b7 ", format(lines$left[i], trim = TRUE), " left to receive", if (nzchar(lines$eta[i])) paste0(" \u00b7 ETA ", lines$eta[i]) else "")))),
+        footer = tagList(modalButton("Cancel"), actionButton("p4_reorder_go", "Order again anyway", class = "btn-primary")))))
+    }
+    go_to_page("requisitions"); session$sendCustomMessage("gulab.p4.reorder", list(name = name))
+  }, ignoreInit = TRUE)
+  reorder_pending <- reactiveVal("")
+  observeEvent(input$p4_reorder_go, {
+    removeModal(); go_to_page("requisitions"); session$sendCustomMessage("gulab.p4.reorder", list(name = reorder_pending()))
   }, ignoreInit = TRUE)
   observeEvent(input$p4_open_box, { o <- input$p4_open_box; store$layout_focus <- list(tank = as.character(o$tank), rack = as.character(o$rack), box = as.character(o$box), slot = as.character(o$slot %||% ""), t = as.numeric(Sys.time()), item_id = ""); go_to_page(paste0("ln2_", sub("^.*-", "", as.character(o$tank)))) }, ignoreInit = TRUE)
   # Single source of truth: every write marks the overview dirty; while the Dashboard is open it is recalculated at once (no manual Refresh).
@@ -1590,6 +1615,7 @@ tryCatch(gulab_apply_list_overrides(), error = function(e) NULL)
 later::later(function() tryCatch(gulab_boot_confirm(APP_ROOT), error = function(e) NULL), 60)   # the program survived its first minute: an automatic update is confirmed
 tryCatch(erp_queue_host_start(), error = function(e) NULL)
 tryCatch(erp_cmd_host_start(), error = function(e) NULL)   # host timer: one-time SET_CREDENTIALS commands from the web (R/erp_cred_command.R)   # host-side worker for queued "Sync via host" jobs (R/erp_queue.R)
+shiny::onStop(function() tryCatch(gulab_fast_flush(30), error = function(e) NULL))   # v1.10.0: nothing stays only in the fast copy when the service stops
 shinyApp(ui, server)
 # GuLab UI toolkit 1.8.1 installed
 # GuLab task views 1.9.0 installed

@@ -1,5 +1,16 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.10.0 (2026-12-22)
+Inventory policy and restock loop.
+- **Replenishment policy columns** (idempotent, backed up to `backups/phase3_columns/` first): `Replenishment Mode` (Critical / Scheduled / On-Demand), `Target Max Stock`, `Pack Multiplier`, `Storage Temp` on every INV_* table with a stock quantity (not INV_PC / INV_Equipment). First-time defaults: Minimum Stock > 0 -> Critical; Consumables without a minimum -> Scheduled; otherwise On-Demand. Target = max(2 x Minimum, stock, 1); Pack Multiplier = 1; Storage Temp guessed from the location code. Mode and Temp are double-click dropdowns and appear in the detail drawer and forms.
+- **Warnings**: Low Stock now fires only for Critical items (or old rows with a blank mode and Minimum Stock > 0) at or below the minimum. Scheduled items go to the periodic restock list only; On-Demand never warns. Expiry warnings are unchanged. Tables without the new column keep the old rule.
+- **Batch Classify & Policy** (Inventory > More): filter by category, mode, temperature and keyword, tick rows, set Mode / Minimum / Target / Pack Multiplier / Temp in one save (Audit Log). A second tab merges duplicate Catalog # rows (quantities added to the first row; the table is copied to `backups/inv_merge/` and removed rows are archived as CSV first).
+- **On Order**: a soft blue `On Order: +N (ETA ...)` pill next to the stock in All categories and in every category view, from open requisitions with the same linked Stock Item ID or the same Catalog # (Requested through Partially Received). `Re-order` first shows the open order(s) and asks before opening the request form.
+- **Periodic Restock**: `Periodic Restock (N)` chip on the Requisitions overview row for Scheduled items where stock + on order < Target Max Stock. Suggested order qty = (Target - Current - On Order) / Pack Multiplier, editable, one funding project, creates `Requested` orders pre-linked to the inventory item.
+- **Receiving**: the Add to inventory dialog finds the item by the linked Stock Item ID, then by Catalog #; quantity x Pack Multiplier (shown as `1 BX x 10 = +10`); optional new Lot # and Expiration Date (an earlier expiry replaces the old one); Latest Inventory Date set to today. The batch dialog also applies the Pack Multiplier.
+- **Fast store (completes v1.7.6)**: every workbook was already tracked; now also flushed to .xlsx on service stop and before the split-data ZIP export; the background exporter waits 2 s so quick edits are written once; a small grey `Synced to Excel` / `Syncing .xlsx...` dot in the top bar.
+- Tests: `Rscript tools/V1100_TEST.R <test data dir>` (42 checks).
+
 ## v1.9.2 (2026-12-22)
 - Requisitions: the yellow "received orders not in inventory" banner is now a compact green `N to stock →` pill on the overview row (same action: Link & add to inventory). New `Needs Info` stage chip. Removed the unused `output$metrics` block.
 - Already in place and unchanged: two-layer toolbar, vertical status checklist, mandatory Canceled / Needs Info reasons, Sync with ERP pairing dialog, original request snapshots.
