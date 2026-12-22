@@ -232,6 +232,7 @@ requisitions_module_server <- function(id, store) {
         if (!adm) chip("mine", "My requests", NULL, same("My requests")),
         if (adm) chip("active", "Active", sum(st %in% c(p4_groups$requested, p4_groups$progress)), same(c(p4_groups$requested, p4_groups$progress))),
         chip("requested", "Requested", sum(st %in% p4_groups$requested), same(p4_groups$requested)),
+        chip("needs_info", "Needs Info", sum(st %in% "Needs Info"), same("Needs Info")),
         chip("progress", "In progress", sum(st %in% p4_groups$progress), same(p4_groups$progress)),
         chip("req_pool", "Requests pool", sum(st %in% c("Requested", "Needs Info", "Merged")), identical(stage, "req_pool")),
         chip("erp_orders", "ERP orders", sum(nzchar(trimws(erp_ids))), identical(stage, "erp_orders")),
@@ -241,7 +242,7 @@ requisitions_module_server <- function(id, store) {
     observeEvent(input$queue, { if (length(setdiff(as.character(input$queue %||% character()), c("", "All requests")))) p4_stage(NULL) }, ignoreNULL = FALSE, ignoreInit = TRUE)
     observeEvent(input$p4_chip, {
       stg <- as.character(input$p4_chip); p4_stage(if (stg %in% c("req_pool", "erp_orders")) stg else NULL)
-      v <- switch(as.character(input$p4_chip), mine = "My requests", requested = p4_groups$requested, progress = p4_groups$progress, active = c(p4_groups$requested, p4_groups$progress), character())
+      v <- switch(as.character(input$p4_chip), mine = "My requests", requested = p4_groups$requested, needs_info = "Needs Info", progress = p4_groups$progress, active = c(p4_groups$requested, p4_groups$progress), character())
       updateSelectizeInput(session, "queue", choices = requisition_queue_choices(), selected = v, server = FALSE)
     }, ignoreInit = TRUE)
     # Default view: members start on "My requests", admins on Active (Requested + In progress). A Dashboard shortcut wins.
@@ -263,22 +264,15 @@ requisitions_module_server <- function(id, store) {
           span(class = "req-budget-fill"),
           span(class = "req-budget-txt", paste0(act[["Project ID"]][i], ": ", currency_text(act[["Used / committed"]][i]), " / ", currency_text(act[["Cycle Limit"]][i]), " (", as.integer(round(100 * pct)), "%)"))) }))
     })
-    output$metrics <- renderUI({
-      status <- as.character(df_all()$Status)
-      tagList(metric_card("Requested / pending",sum(status %in% c("Requested","Needs Info","Open","Pending")),"Requested in the Hub or awaiting ERP action","amber"),
-        metric_card("In progress",sum(status %in% c("Approved","PO(s) Created","PO(s) Dispatched","Partially Dispatched","Partially Received","PO(s) Partially Completed")),"Approved, dispatched or partially fulfilled","blue"),
-        requisition_project_usage_card(store,df_all(),ns))
-    })
     # Received orders that are not in inventory yet: a light banner above the table (admins with inventory rights only).
     output$stock_banner <- renderUI({
       status_refresh()
       if (!requisition_is_admin(store) || !policy_allows(store, "inventory.edit")) return(NULL)
       p <- requisition_stock_pending(df_all()); if (!nrow(p)) return(NULL)
       unlinked <- sum(!vapply(seq_len(nrow(p)), function(i) requisition_stock_linked(p[i, , drop = FALSE]), logical(1)))
-      div(class = "req-stock-banner", style = "display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:8px 0;padding:8px 14px;border:1px solid #f0d7a3;border-radius:10px;background:#fff8e6;font-size:13px",
-        span(strong(nrow(p)), if (nrow(p) == 1L) " received order is" else " received orders are", " not in inventory yet",
-             if (unlinked) paste0(" (", unlinked, " not linked to an inventory item).") else "."),
-        actionButton(ns("stock_banner_open"), "Link & add to inventory", class = "btn-primary-soft btn-sm"))
+      tags$button(type = "button", id = ns("stock_banner_open"), class = "btn action-button req-tostock-pill",
+        title = paste0(nrow(p), if (nrow(p) == 1L) " received order is" else " received orders are", " not in inventory yet", if (unlinked) paste0(" (", unlinked, " not linked to an inventory item)") else "", ". Click to link and add."),
+        span(class = "req-tostock-n", nrow(p)), " to stock \u2192")
     })
     output$column_chooser <- renderUI({
       columns<-names(requisition_display(df_all(),store));mandatory<-c("Record ID","Item Description")

@@ -1,5 +1,9 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.9.2 (2026-12-22)
+- Requisitions: the yellow "received orders not in inventory" banner is now a compact green `N to stock →` pill on the overview row (same action: Link & add to inventory). New `Needs Info` stage chip. Removed the unused `output$metrics` block.
+- Already in place and unchanged: two-layer toolbar, vertical status checklist, mandatory Canceled / Needs Info reasons, Sync with ERP pairing dialog, original request snapshots.
+
 ## v1.9.1 (2026-12-22)
 - Requisitions: the ERP Order column is now "ERP & PO Tracking": purple `Awaiting ERP · Nd` pill, or bold ERP id + green PO pill with a small `x/y received · ETA` line. Request Date and Supplier replace the separate ERP Requisition / PO Number columns by default (still available under Columns). Double-click editing of the ERP requisition now works on the merged column.
 - Dashboard "Requisitions still waiting": Item | Requester | Status | ERP / PO | Waiting | Total; items older than 7 days get a soft amber dot; hover shows the full item name.
