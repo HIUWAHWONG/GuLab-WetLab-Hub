@@ -1,5 +1,10 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.8.1 (2026-12-22)
+Softer buttons and a more compact New lab request form. CSS only; no schema or data changes.
+- Primary buttons (`Submit request`, `New request`, Save, etc.) are now light blue (`#EEF4FF`, text `#1E40AF`, border `#BFDBFE`, slightly darker on hover) instead of solid black. Secondary buttons are light grey-white with a thin border, 6px radius, 32px height.
+- New lab request dialog: 860px wide, tighter row/label spacing, 34px inputs, slimmer intro bar.
+
 ## v1.8.0 (2026-12-21)
 LN2 Box map: simpler top bar, no Batch mode, direct click / drag selection, and safety nets against slips. No schema or data changes.
 - **No more Batch button.** Click a slot to select it; drag a rectangle (or Ctrl/Cmd-click to add, Shift-click for a range) to select several. Esc or a click on empty space clears the selection. A selection bar under the top bar shows `N selected (K empty / M filled)` and only the actions that make sense: one filled slot = Details / Edit, **Copy to...**, Take out, Print; one empty slot = Put in; several = Fill K empty, Copy to empties, Clear, Print. The bar has a fixed height so the grid never jumps while dragging.

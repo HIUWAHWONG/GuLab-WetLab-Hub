@@ -3240,3 +3240,32 @@ html body .ln2-over { display: inline-flex; align-items: center; margin: 0; font
 html body .ln2-over .checkbox, html body .ln2-over .form-group { margin: 0; }
 html body .ln2-warnbox { margin: 6px 0; padding: 8px 10px; border: 1px solid #f5c37a; border-radius: 8px; background: #fffaf0; font-size: 13px; color: #92400e; }
 html body .ln2-warnbox .checkbox { margin: 6px 0 0; }
+
+/* v1.8.1 soft light buttons (no solid black) + compact request form */
+html body .btn, html body .btn-default, html body .btn-light, html body .btn-secondary-soft, html body .ln2-fbtn, html body .ln2-tbtn { border-radius: 6px; min-height: 32px; }
+html body .btn:not(.btn-primary):not(.btn-primary-soft):not(.btn-danger):not(.btn-link):not(.dash-qa) { background-color: #F8FAFC; border: 1px solid #E2E8F0; color: #334155; box-shadow: none; background-image: none; }
+html body .btn:not(.btn-primary):not(.btn-primary-soft):not(.btn-danger):not(.btn-link):not(.dash-qa):hover { background-color: #F1F5F9; border-color: #CBD5E1; color: #1E293B; }
+html body .btn-primary, html body .btn-default.btn-primary, html body .btn-primary-soft, html body .btn.btn-primary-soft,
+html body .erp-sync-actions .btn-primary, html body #shiny-modal:has(.erp-sync-panel) .modal-footer .btn-primary,
+html body .req-p4-actions .btn-primary, html body .p4-findbar .btn-primary, html body .sysx-card .btn-primary, html body .upg-hero .upg-btn.btn-primary,
+html body .ln2-fbtn.is-primary, html body .dash-qa.is-primary {
+  background: #EEF4FF !important; background-image: none !important; border: 1px solid #BFDBFE !important; color: #1E40AF !important; box-shadow: none !important; border-radius: 6px; min-height: 32px; font-weight: 600; }
+html body .btn-primary:hover, html body .btn-primary:focus, html body .btn-primary:active, html body .btn-primary-soft:hover, html body .btn.btn-primary-soft:hover,
+html body .erp-sync-actions .btn-primary:hover, html body .req-p4-actions .btn-primary:hover, html body .sysx-card .btn-primary:hover, html body .upg-hero .upg-btn.btn-primary:hover,
+html body .ln2-fbtn.is-primary:hover, html body .dash-qa.is-primary:hover { background: #DBEAFE !important; border-color: #93C5FD !important; color: #1D4ED8 !important; filter: none !important; }
+html body .dash-qa.is-primary * { color: #1E40AF !important; }
+html body .ln2-owner-pill.is-on { background: #EEF4FF; color: #1E40AF; border-color: #BFDBFE; }
+html body .modal-footer .btn { height: 32px; padding: 0 14px; }
+
+/* New lab request modal: wider, tighter */
+html body #shiny-modal .modal-dialog:has(.req-form-essential) { width: min(860px, 96vw); max-width: 860px; }
+html body #shiny-modal .modal-dialog:has(.req-form-essential) .modal-body { padding: 10px 16px 6px; }
+html body #shiny-modal .modal-dialog:has(.req-form-essential) .modal-header { padding: 10px 16px; }
+html body #shiny-modal .modal-dialog:has(.req-form-essential) .modal-footer { padding: 8px 16px; }
+html body #shiny-modal .modal-dialog:has(.req-form-essential) > .modal-content .task-note:first-child,
+html body #shiny-modal .modal-dialog:has(.req-form-essential) .modal-body .task-note { margin: 0 0 8px; padding: 6px 10px; font-size: 12px; line-height: 1.35; background: #F8FAFC; border-radius: 6px; }
+html body #shiny-modal .modal-dialog:has(.req-form-essential) .form-group, html body #shiny-modal .modal-dialog:has(.req-form-essential) .shiny-input-container { margin-bottom: 10px; }
+html body #shiny-modal .modal-dialog:has(.req-form-essential) label.control-label, html body #shiny-modal .modal-dialog:has(.req-form-essential) .control-label { margin-bottom: 4px; font-size: 12.5px; }
+html body #shiny-modal .modal-dialog:has(.req-form-essential) .form-control:not(textarea), html body #shiny-modal .modal-dialog:has(.req-form-essential) .selectize-input { min-height: 34px; height: 34px; padding-top: 5px; padding-bottom: 5px; }
+html body #shiny-modal .modal-dialog:has(.req-form-essential) .record-form-grid { gap: 0 14px; }
+html body #shiny-modal .modal-dialog:has(.req-form-essential) .req-form-section { margin-top: 4px; }
