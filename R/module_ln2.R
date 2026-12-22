@@ -475,7 +475,7 @@ ln2_server <- function(id, store, definitions, tank, label, active = function() 
           fb(if (n) paste0("Paste into ", if (isTRUE(input$cp_over)) n else ne, " slot", if ((if (isTRUE(input$cp_over)) n else ne) == 1L) "" else "s") else "Paste", "act_copy_do", "is-primary", if (nf > 0L && !isTRUE(input$cp_over)) paste0("Only the ", ne, " empty slot(s) are filled; ", nf, " occupied slot(s) are skipped") else NULL, ok = n > 0L && (isTRUE(input$cp_over) || ne > 0L)),
           fb("Cancel", "act_copy_cancel", "")))
       }
-      if (n == 0L) return(div(class = "ln2-floatbar is-idle", span(class = "ln2-selcount is-idle", "Click a slot, or drag over several. Ctrl / Shift adds to the selection; Esc clears it.")))
+      if (n == 0L) return(div(class = "ln2-floatbar is-idle", span(class = "ln2-selcount is-idle", "Click a slot to edit, or drag across slots to fill/copy. Ctrl / Shift adds to the selection; Esc clears it.")))
       btns <- if (n == 1L && nf == 1L) list(fb("Details / Edit", "act_edit", "", "Open this vial"), fb("Copy to...", "act_copy_start", "", "Copy this vial's details into other slots"), fb("Take out", "act_take", "is-out", "Take this vial out (Undo is one click away)"), fb("Print", "act_label", "", "Dymo label"))
         else if (n == 1L) list(fb("Put in", "act_put", "is-in", "Put a vial into this slot"))
         else list(if (ne > 0L) fb(paste0("Fill ", ne, " empty"), "act_put", "is-in", if (nf > 0L) paste0(nf, " occupied slot(s) are skipped unless you tick Overwrite in the form") else "Put the same vial into every selected empty slot"),

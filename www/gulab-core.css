@@ -1935,10 +1935,7 @@ h1,.page-header h1,.page-title{letter-spacing:.1px;color:#18225e}
 .btn-primary:hover{box-shadow:0 4px 14px rgba(59,91,219,.42)}
 .btn-default,.btn-outline-secondary,.btn-light{border:1px solid var(--line)!important;background:#fff!important;color:#2a3a8c!important}
 .btn-default:hover,.btn-light:hover{background:#f1f5ff!important;border-color:#c9d6f7!important}
-.btn-danger{border-radius:10px!important}
 /* inputs */
-.form-control,.selectize-input,select.form-control{border-radius:10px!important;border-color:var(--line)!important;background:#fff}
-.form-control:focus,.selectize-input.focus{border-color:#7a93f0!important;box-shadow:0 0 0 3px rgba(59,91,219,.16)!important}
 /* tabs */
 .nav-tabs{border-bottom:1px solid var(--line)}
 .nav-tabs .nav-link{border-radius:10px 10px 0 0;color:#3b5bdb}
@@ -2009,7 +2006,6 @@ h1,.page-header h1,.page-title{color:#111827;letter-spacing:0;font-weight:650}
 .btn-default:hover,.btn-light:hover,.btn-secondary-soft:hover{background:#f9fafb!important;border-color:#d1d5db!important}
 .btn-danger-soft{background:#fff!important;border:1px solid #fecaca!important;color:#b91c1c!important}
 .form-control,.selectize-input,.form-select{border:1px solid var(--line)!important;border-radius:6px!important;box-shadow:none!important;background:#fff!important}
-.form-control:focus,.selectize-input.focus{border-color:#111827!important;box-shadow:0 0 0 1px #111827!important}
 table.dataTable{border-collapse:collapse!important}
 table.dataTable thead th{border-bottom:1px solid var(--line)!important;color:#374151;font-weight:600;background:#fff!important}
 table.dataTable tbody tr{background:#fff!important}
@@ -3266,7 +3262,8 @@ html body #shiny-modal .modal-dialog:has(.req-form-essential) > .modal-content .
 html body #shiny-modal .modal-dialog:has(.req-form-essential) .modal-body .task-note { margin: 0 0 8px; padding: 6px 10px; font-size: 12px; line-height: 1.35; background: #F8FAFC; border-radius: 6px; }
 html body #shiny-modal .modal-dialog:has(.req-form-essential) .form-group, html body #shiny-modal .modal-dialog:has(.req-form-essential) .shiny-input-container { margin-bottom: 10px; }
 html body #shiny-modal .modal-dialog:has(.req-form-essential) label.control-label, html body #shiny-modal .modal-dialog:has(.req-form-essential) .control-label { margin-bottom: 4px; font-size: 12.5px; }
-html body #shiny-modal .modal-dialog:has(.req-form-essential) .form-control:not(textarea), html body #shiny-modal .modal-dialog:has(.req-form-essential) .selectize-input { min-height: 34px; height: 34px; padding-top: 5px; padding-bottom: 5px; }
+html body #shiny-modal .modal-dialog:has(.req-form-essential) .form-control:not(textarea):not(.selectized) { min-height: 34px; height: 34px; padding-top: 5px; padding-bottom: 5px; }
+html body #shiny-modal .modal-dialog:has(.req-form-essential) .selectize-input { min-height: 34px; height: auto; padding-top: 5px; padding-bottom: 5px; }
 html body #shiny-modal .modal-dialog:has(.req-form-essential) .record-form-grid { gap: 0 14px; }
 html body #shiny-modal .modal-dialog:has(.req-form-essential) .req-form-section { margin-top: 4px; }
 
@@ -3280,7 +3277,7 @@ html body #shiny-modal .modal-dialog:has(.req-form-essential) .req-grid12 .shiny
 .req-grid12 .req-contents { display: contents; }
 .req-grid12 .req-link-wrap { display: flex; gap: 6px; align-items: flex-start; }
 .req-grid12 .req-link-wrap > .req-open-link { margin-top: 22px; }
-.req-grid12 .req-link-wrap > .shiny-input-container, .req-grid12 .req-link-wrap > .form-group { flex: 1 1 auto; min-width: 0; }
+.req-grid12 .req-link-wrap > .shiny-input-container, .req-grid12 .req-link-wrap > .form-group { flex: 1 1 0%; width: auto !important; min-width: 0; }
 .req-open-link { flex: 0 0 auto; height: 34px; line-height: 32px; padding: 0 10px; border: 1px solid #cfe0f5; border-radius: 6px; background: #eaf3ff; color: #1d5fa8; font-size: 12.5px; text-decoration: none; white-space: nowrap; }
 .req-open-link:hover { background: #dcebfd; text-decoration: none; color: #164d8a; }
 .req-open-link.is-disabled { background: #f5f6f8; border-color: #e3e7ee; color: #a3acba; cursor: not-allowed; pointer-events: auto; }
@@ -3291,3 +3288,41 @@ html body #shiny-modal .modal-dialog:has(.req-form-essential) .req-grid12 .shiny
 .req-grid12 .req-priority-cell { position: relative; }
 @media (max-width: 760px) { html body #shiny-modal .req-grid12 > .req-cell, html body #shiny-modal .req-contents > .req-cell { grid-column: span 6 !important; } }
 @media (max-width: 520px) { html body #shiny-modal .req-grid12 > .req-cell, html body #shiny-modal .req-contents > .req-cell, html body #shiny-modal .req-more-grid > * { grid-column: 1 / -1 !important; } }
+
+
+/* ===== v1.8.3 unified design system (final layer: one rule set for controls, buttons, modals, badges, hints) ===== */
+:root { --ds-line: #E2E8F0; --ds-radius: 6px; --ds-ctl: 34px; }
+/* controls: 34px (auto for multi-select / long text), 6px radius, #E2E8F0 border, one focus ring */
+html body .form-control:not(textarea):not(.selectized), html body .form-select { height: var(--ds-ctl); min-height: var(--ds-ctl); }
+html body .selectize-input, html body .selectize-input.full { height: auto; min-height: var(--ds-ctl); }
+html body textarea.form-control { min-height: var(--ds-ctl); height: auto; }
+html body .form-control, html body .form-select, html body .selectize-input { border: 1px solid var(--ds-line) !important; border-radius: var(--ds-radius) !important; box-shadow: none; }
+html body .form-control:focus, html body .form-select:focus, html body .selectize-input.focus { border-color: #93C5FD !important; box-shadow: 0 0 0 2px rgba(147,197,253,.35) !important; }
+/* danger buttons */
+html body .btn-danger, html body .btn-danger-soft, html body .btn.btn-danger-soft, html body .btn-outline-danger, html body .btn-danger:hover, html body .btn-danger-soft:hover {
+  background: #FEF2F2 !important; background-image: none !important; border: 1px solid #FECACA !important; color: #B91C1C !important; box-shadow: none !important; border-radius: var(--ds-radius); min-height: 32px; font-weight: 600; }
+html body .btn-danger:hover, html body .btn-danger-soft:hover, html body .btn-outline-danger:hover { background: #FEE2E2 !important; border-color: #FCA5A5 !important; }
+/* modals: 860 standard, 1240 wide, 460 confirm; title bar and actions aligned */
+html body #shiny-modal .modal-dialog { width: min(860px, 96vw); max-width: 860px; }
+html body #shiny-modal .modal-dialog.modal-xl, html body #shiny-modal .modal-dialog:not(:has(.req-form-essential)):has(.dataTables_wrapper, .erp-sync-panel, .req-batch-stock) { width: min(1240px, 96vw); max-width: 1240px; }
+html body #shiny-modal .modal-dialog.modal-sm { width: min(460px, 96vw); max-width: 460px; }
+html body .selectize-input { box-sizing: border-box; padding: 5px 8px; }
+html body .req-chip.is-on { background: #EEF4FF; border-color: #BFDBFE; color: #1E40AF; }
+html body #shiny-modal .modal-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; }
+html body #shiny-modal .modal-title { font-size: 16px; font-weight: 600; margin: 0; }
+html body #shiny-modal .modal-header .btn { height: 32px; }
+/* status badges: Requested violet, In progress blue, Received green, Needs Info / pending amber */
+html body .task-status[data-tone=request], html body .req-inline-status[data-tone=request] { background: #EDE9FE; color: #5B21B6; box-shadow: inset 0 0 0 1px #C4B5FD; }
+html body .task-status[data-tone=progress], html body .req-inline-status[data-tone=progress] { background: #DBEAFE; color: #1E40AF; }
+html body .task-status[data-tone=complete], html body .req-inline-status[data-tone=complete] { background: #DCFCE7; color: #166534; }
+html body .task-status[data-tone=pending], html body .req-inline-status[data-tone=pending] { background: #FEF3C7; color: #92400E; }
+/* request -> ERP order stage line */
+html body .req-stage-line { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; font-size: 12px; color: #475569; }
+html body .req-stage-line .st { padding: 1px 8px; border-radius: 999px; background: #F1F5F9; border: 1px solid #E2E8F0; white-space: nowrap; }
+html body .req-stage-line .st.is-on { background: #EEF4FF; border-color: #BFDBFE; color: #1E40AF; font-weight: 600; }
+html body .req-stage-line .st.is-wait { background: #FFFBEB; border-color: #FDE68A; color: #92400E; }
+html body .req-stage-line .sep { color: #94A3B8; }
+/* one-line contextual hint at the top of each workspace */
+html body .page-hint { margin: 0 0 8px; padding: 0; font-size: 12.5px; line-height: 1.3; color: #64748B; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html body .page-hint b { color: #334155; font-weight: 600; }
+html body .req-erp-note { margin: 6px 0 8px; font-size: 12.5px; color: #92400E; }

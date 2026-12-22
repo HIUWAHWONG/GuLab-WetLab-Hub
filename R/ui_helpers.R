@@ -432,8 +432,8 @@ normalize_inline_inventory_value <- function(store, column, value, old_value = "
             return("")
         parsed <- parse_flexible_date(value)
         if (is.na(parsed[1])) 
-            stop("Enter a valid date, for example 09/24/2026.")
-        return(format(parsed[1], "%m/%d/%Y"))
+            stop("Enter a valid date, for example 2026-09-24.")
+        return(format(parsed[1], "%Y-%m-%d"))
     }
     if (is_numeric_column(column)) {
         if (!nzchar(value)) 
@@ -454,7 +454,7 @@ format_display_dates <- function(df) {
     parsed <- parse_flexible_date(original)
     formatted <- original
     valid <- !is.na(parsed)
-    formatted[valid] <- format(parsed[valid], "%m/%d/%Y")
+    formatted[valid] <- format(parsed[valid], "%Y-%m-%d")
     formatted[is.na(original) | !nzchar(trimws(original))] <- ""
     df[[nm]] <- formatted
   }
@@ -641,7 +641,7 @@ row_form_ui <- function(ns, df_template, values = NULL, locked_columns = charact
       if(is.na(value))value<-""
       if (grepl("date|expiration|expiry", col, ignore.case = TRUE) && nzchar(value)) {
         parsed <- parse_flexible_date(value)
-        if (!is.na(parsed[1])) value <- format(parsed[1], "%m/%d/%Y")
+        if (!is.na(parsed[1])) value <- format(parsed[1], "%Y-%m-%d")
       }
       div(
         class = if (locked_last) "locked-form-field locked-form-last" else "locked-form-field",
@@ -656,7 +656,7 @@ row_form_ui <- function(ns, df_template, values = NULL, locked_columns = charact
       if(is.na(value))value<-""
       if (grepl("date|expiration|expiry", col, ignore.case = TRUE) && nzchar(value)) {
         parsed <- parse_flexible_date(value)
-        if (!is.na(parsed[1])) value <- format(parsed[1], "%m/%d/%Y")
+        if (!is.na(parsed[1])) value <- format(parsed[1], "%Y-%m-%d")
       }
       choices <- select_choices[[col]]
       if(inventory_is_unit_column(col)) choices <- inventory_unit_form_choices(choices,value)
@@ -685,7 +685,7 @@ row_form_ui <- function(ns, df_template, values = NULL, locked_columns = charact
         inventory_date_input(
           ns(paste0("field_", i)), label,
           value = if (!is.na(parsed[1])) parsed[1] else NULL,
-          format = "mm/dd/yyyy"
+          format = "yyyy-mm-dd"
         )
       } else if (is_numeric_column(col)) {
         numeric_value <- suppressWarnings(as.numeric(gsub("[^0-9.-]", "", value)))
@@ -719,7 +719,7 @@ collect_row_form <- function(input, df_template, locked_columns = character()) {
   columns <- setdiff(setdiff(names(df_template), ".row_id"), locked_columns)
   vals <- lapply(seq_along(columns), function(i) {
     value <- input[[paste0("field_", i)]] %||% ""
-    if (inherits(value, "Date")) return(if (!is.na(value)) format(value, "%m/%d/%Y") else "")
+    if (inherits(value, "Date")) return(if (!is.na(value)) format(value, "%Y-%m-%d") else "")
     as.character(value %||% "")
   })
   names(vals) <- columns
@@ -1011,4 +1011,18 @@ inventory_category_initialize_data <- function(data_root, backup_root, definitio
     }
   }, error = function(e) NULL)
   invisible(TRUE)
+}
+
+
+# v1.8.3: single-line contextual hint shown above each core workspace (NULL for pages without one).
+gulab_page_hint <- function(page) {
+  txt <- if (identical(page, "dashboard")) list("Dashboard", "what needs attention today. Click a tile to open that list.")
+    else if (identical(page, "inventory") || startsWith(page, "asset_")) list("Inventory", "search or pick a category, then click a row to see details, take out or edit.")
+    else if (identical(page, "equipment_directory")) list("Equipment", "find an instrument, then click it to see its status, maintenance and calibration dates.")
+    else if (identical(page, "requisitions")) list("Requisitions", "click New lab request; the item name or a product link is enough. Track it from Requested to ERP order to Received.")
+    else if (page %in% c("ln2_1", "ln2_2")) list("Liquid nitrogen tank", "click a slot to edit it, or drag across slots to fill / copy.")
+    else if (identical(page, "settings") || identical(page, "system")) list("Settings", "pick a section on the left; changes save when you press Save.")
+    else NULL
+  if (is.null(txt)) return(NULL)
+  div(class = "page-hint", tags$b(txt[[1]]), " \u2014 ", txt[[2]])
 }

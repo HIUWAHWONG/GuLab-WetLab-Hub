@@ -171,7 +171,7 @@ requisition_detail_fields <- function(row, fields, store = NULL) {
 }
 
 # v1.7.1: one human-readable line per request saying whether it has an ERP order yet.
-# "Not ordered" = no ERP number, PO or link; otherwise "ERP <BU/ID> | <status> | received/ordered | PO".
+# "Awaiting ERP order" = no ERP number, PO or link; otherwise "ERP <BU/ID> | <status> | received/ordered | PO".
 requisition_erp_link_text <- function(df) {
   n <- nrow(df); if (!n) return(character(0))
   col <- function(nm) { x <- if (nm %in% names(df)) as.character(df[[nm]]) else rep("", n); x[is.na(x)] <- ""; trimws(x) }
@@ -179,7 +179,7 @@ requisition_erp_link_text <- function(df) {
   lk <- col("Linked Orders"); qty <- col("Quantity"); rec <- col("Quantity Received")
   vapply(seq_len(n), function(i) {
     if (st[i] %in% c("Canceled", "Denied") && !nzchar(erp[i])) return("Canceled")
-    if (!nzchar(erp[i]) && !nzchar(po[i]) && !nzchar(lk[i])) return("Not ordered")
+    if (!nzchar(erp[i]) && !nzchar(po[i]) && !nzchar(lk[i])) return("Awaiting ERP order")
     head <- if (nzchar(erp[i])) paste0("ERP ", if (nzchar(bu[i])) paste0(bu[i], "/") else "", erp[i]) else if (nzchar(lk[i])) paste0("In ERP order ", lk[i]) else "PO issued"
     prog <- if (nzchar(qty[i])) paste0((if (nzchar(rec[i])) rec[i] else "0"), "/", qty[i], " received") else ""
     paste(c(head, if (nzchar(st[i])) st[i], prog, if (nzchar(po[i])) paste0("PO ", po[i])), collapse = " | ")
@@ -188,7 +188,7 @@ requisition_erp_link_text <- function(df) {
 
 requisition_erp_cell_callback <- function(display) {
   k <- match("ERP Order", names(display)); if (is.na(k)) return("")
-  paste0("function erpCells(){table.rows({page:'current'}).every(function(){var c=$(table.cell(this.index(),", k - 1L, ").node()),v=String(this.data()[", k - 1L, "]||'');c.removeClass('req-erp-none req-erp-linked');if(v==='Not ordered')c.addClass('req-erp-none');else if(v&&v!=='Canceled'){c.addClass('req-erp-linked');var p=v.split(' | ');if(p.length>1&&!c.find('.req-erp-sub').length){c.empty().append($('<span></span>').text(p[0])).append($('<span class=\"req-erp-sub\"></span>').text(p.slice(1).join(' | ')));}}});}table.off('draw.erpCell').on('draw.erpCell',erpCells);erpCells();")
+  paste0("function erpCells(){table.rows({page:'current'}).every(function(){var c=$(table.cell(this.index(),", k - 1L, ").node()),v=String(this.data()[", k - 1L, "]||'');c.removeClass('req-erp-none req-erp-linked');if(v==='Awaiting ERP order')c.addClass('req-erp-none');else if(v&&v!=='Canceled'){c.addClass('req-erp-linked');var p=v.split(' | ');if(p.length>1&&!c.find('.req-erp-sub').length){c.empty().append($('<span></span>').text(p[0])).append($('<span class=\"req-erp-sub\"></span>').text(p.slice(1).join(' | ')));}}});}table.off('draw.erpCell').on('draw.erpCell',erpCells);erpCells();")
 }
 
 requisition_display <- function(df, store = NULL) {
@@ -565,9 +565,28 @@ requisition_merge_badge_callback <- function(df, display, store = NULL, jump_inp
     ic - 1L, ",", idx("Status"), ",", idx("ERP Requisition"), ",", idx("Item Description"), ",", jsonlite::toJSON(jump_input, auto_unbox = TRUE), ");}")
 }
 
+# v1.8.3: "1. Lab Requested -> 2. ERP Ordered [id / PO] -> 3. Received" for one request (data frame of 1 row).
+requisition_stage_line <- function(row) {
+  g <- function(nm) { x <- if (nm %in% names(row)) as.character(row[[nm]][1]) else ""; if (is.na(x)) "" else trimws(x) }
+  erp <- g("ERP Requisition ID"); po <- g("Purchase Order(s)"); st <- g("Status"); lk <- g("Linked Orders")
+  ordered <- nzchar(erp) || nzchar(po) || nzchar(lk)
+  got <- st %in% c("Received", "PO(s) Completed", "Completed")
+  ref <- paste(c(if (nzchar(erp)) erp else if (nzchar(lk)) lk, if (nzchar(po)) paste0("PO ", po)), collapse = " / ")
+  div(class = "req-stage-line",
+    span(class = "st is-on", "1. Lab Requested"), span(class = "sep", "\u2192"),
+    if (ordered) span(class = "st is-on", paste0("2. ERP Ordered", if (nzchar(ref)) paste0(" [", ref, "]") else ""))
+    else span(class = "st is-wait", "2. Awaiting ERP order"),
+    span(class = "sep", "\u2192"), span(class = paste("st", if (got) "is-on"), "3. Received"))
+}
+
 # Always-visible relationship card for the drawer. Jump links send the target's .row_id to input$drawer_jump_id.
 requisition_relation_card <- function(df, row, ns, store = NULL) {
   i <- match(row$.row_id[1], df$.row_id); if (is.na(i)) return(NULL)
+  card <- requisition_relation_card_body(df, row, ns, store, i)
+  if (is.null(card)) return(div(class = "req-rel-card", requisition_stage_line(df[i, , drop = FALSE])))
+  tagList(div(style = "margin:0 0 6px", requisition_stage_line(df[i, , drop = FALSE])), card)
+}
+requisition_relation_card_body <- function(df, row, ns, store = NULL, i) {
   rel <- requisition_relations(df)
   g <- function(nm, idx) requisition_merge_text(df, idx, nm)
   jump <- function(idx, label, cls) tags$button(type = "button", class = cls,
@@ -593,7 +612,7 @@ requisition_relation_card <- function(df, row, ns, store = NULL) {
   if (!length(inc)) {
     txt <- requisition_erp_link_text(df[i, , drop = FALSE])
     if (identical(txt, "Canceled")) return(NULL)
-    linked <- !identical(txt, "Not ordered")
+    linked <- !identical(txt, "Awaiting ERP order")
     erp <- g("ERP Requisition ID", i); po <- g("Purchase Order(s)", i); q <- g("Quantity", i); qr <- g("Quantity Received", i)
     return(div(class = paste("req-rel-card is-request", if (linked) "is-linked"),
       div(class = "req-rel-title", if (linked) "Request linked to an ERP order" else "Request - not ordered in ERP yet"),

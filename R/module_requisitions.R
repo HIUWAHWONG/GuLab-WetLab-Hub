@@ -11,8 +11,8 @@ gulab_load_erp_statuses()
 
 requisition_channels <- c("Buyer to determine", "COH Item Master", "Preferred Hosted Catalog",
   "Web Catalog / Punchout", "Special Request")
-requisition_channel_choices <- stats::setNames(requisition_channels, c("Not sure - buyer to decide",
-  "COH Item Master", "Preferred Hosted Catalog", "Web Suppliers (punchout)", "Special Request (non-catalog)"))
+requisition_channel_choices <- stats::setNames(requisition_channels, c("Not sure (Buyer decides)",
+  "Catalog: COH Item Master", "Catalog: Preferred hosted (GHX)", "Website purchase (Fisher, Amazon, ...)", "Non-catalog / Special quote"))
 requisition_channel_help <- c(
   "Buyer to determine" = "Not sure where to buy? Describe the item or add a product link; the buyer will choose the channel.",
   "COH Item Master" = "An item already listed in COH's internal item catalog, including stocked supplies. Add the COH Item Master ID if known; it is different from this app's Record ID.",
@@ -50,6 +50,7 @@ requisition_option_defaults <- list(
 
 
 requisition_request_form <- function(ns, prefix = "request", row = NULL, recipient = "", requester = "", store = NULL) {
+  # v1.8.3: built directly as a clean 12-column grid (no DOM surgery on an older layout).
   id <- function(key) ns(paste0(prefix, "_", key))
   val <- function(name, default = "") if (is.null(row)) default else requisition_value(row, name)
   kind <- val("Item Type", "Goods"); type <- val("Request Type", "Standard")
@@ -57,75 +58,76 @@ requisition_request_form <- function(ns, prefix = "request", row = NULL, recipie
   category <- requisition_request_category(row)
   category_choices <- requisition_dropdown_choices(c("Buyer to determine", requisition_option_values(store, "Request Category")), category, blank = FALSE)
   names(category_choices)[unname(category_choices) == "Buyer to determine"] <- "Not sure / catalog purchase"
-  service_condition <- sprintf("input['%s'] === 'Service Request' || (input['%s'] === 'Buyer to determine' && input['%s'] === 'Service')", id("category"), id("category"), id("kind"))
-  goods_condition <- paste0("!(", service_condition, ")")
-  special_condition <- sprintf("input['%s'] === 'Special Item Request' || input['%s'] === 'Service Request'", id("category"), id("category"))
-  general_condition <- paste0("!(", special_condition, ")")
+  service_cond <- sprintf("input['%s'] === 'Service Request' || (input['%s'] === 'Buyer to determine' && input['%s'] === 'Service')", id("category"), id("category"), id("kind"))
+  goods_cond <- paste0("!(", service_cond, ")")
+  special_cond <- sprintf("input['%s'] === 'Special Item Request' || input['%s'] === 'Service Request'", id("category"), id("category"))
+  general_cond <- paste0("!(", special_cond, ")")
+  cell <- function(..., span = 6, class = "") div(class = trimws(paste("req-cell", class)), style = paste0("grid-column:span ", span), ...)
+  grid <- function(..., class = "req-form-essential req-grid12") div(class = paste("record-form-grid", class), ...)
+  contents <- function(cond, ...) conditionalPanel(cond, class = "req-contents", ...)
+  link_open <- tags$a(class = "req-open-link is-disabled", `data-input` = id("link"), href = "#", target = "_blank", rel = "noopener noreferrer", `aria-disabled` = "true",
+    title = "Open the product link in a new tab (enabled when the box holds a valid http/https URL)", "\u2197 Open")
+  essential <- grid(
+    cell(requisition_person_input(id("requester"), "Requester / end user", val("Requester", requester), store), span = 4),
+    cell(selectInput(id("category"), "Request type", category_choices, selected = category), span = 5),
+    cell(conditionalPanel(sprintf("input['%s'] === 'Buyer to determine'", id("category")),
+      selectInput(id("kind"), "Item type", requisition_choices(c("Goods", "Service"), kind, !is.null(row)), selected = kind)), span = 3),
+    cell(textInput(id("item"), "Item / service description", val("Item Description")), span = 7),
+    cell(div(class = "req-link-wrap", textInput(id("link"), "Product link", val("Item Link")), link_open), span = 5),
+    contents(goods_cond,
+      cell(numericInput(id("quantity"), "Quantity", value = requisition_num(val("Quantity", "1")), min = 0.001), span = 2),
+      cell(requisition_option_input(id("unit"), "Unit (e.g. EA, BX)", "UOM", val("Unit of Measure (UOM)", "EA"), store), span = 2)),
+    contents(service_cond,
+      cell(selectInput(id("service_unit"), "Unit", choices = c("EA" = "EA"), selected = "EA"), span = 4)),
+    cell(numericInput(id("unit_price"), "Unit price (USD)", value = requisition_form_unit_price(row), min = 0, step = .01), span = 3),
+    cell(div(class = "req-subtotal text-muted", `data-price` = id("unit_price"), `data-qty` = id("quantity"), `data-svc` = id("service_unit"), "Estimated total: enter a unit price"), span = 5, class = "req-total-cell"),
+    contents(general_cond, cell(textInput(id("suggested_vendor"), "Suggested supplier (if known)", val("Supplier / Vendor")), span = 5)),
+    cell(textInput(id("catalog"), "Supplier catalog / part number (if known)", val("Supplier Item #")), span = 4),
+    cell(textInput(id("spec"), "Package size / specifications", val("Package / Specification"), placeholder = "Example: 500 tips / box"), span = 3),
+    cell(requisition_person_input(id("operator"), "Order operator", val("Requisition Originator", site_cfg("default_operator", "")), store, optional = TRUE), span = 3),
+    cell(requisition_date_input(id("request_date"), "Request date", val("Request Date", as.character(Sys.Date()))), span = 3),
+    cell(textInput(id("delivery"), "Lab / room / delivery location", if (is.null(row)) requisition_default_delivery() else val("Delivery Location")), span = 6),
+    cell(selectInput(id("item_category"), "Category", c(requisition_categories), selected = { c0 <- val("Category"); if (nzchar(c0)) c0 else if (is.null(row)) "Reagents" else requisition_guess_category(val("Item Description")) }), span = 3),
+    cell(funding_project_input(id("project"), requisition_project_default(row), store, label = "Funding project (Optional)"), span = 4),
+    cell(fileInput(id("quote"), "Quote PDF (Optional)", accept = c(".pdf", "application/pdf"), buttonLabel = "Choose PDF", placeholder = "No file selected", width = "100%"),
+      requisition_quote_current_note(val("Quote / Document Link")), span = 5),
+    cell(selectInput(id("priority"), "Priority (Optional)", requisition_choices(requisition_priorities, val("Priority", "Medium")), selected = val("Priority", "Medium")),
+      p(class = "text-muted", "Lab-internal only."), span = 3, class = "req-priority-cell"),
+    contents(goods_cond, cell(requisition_option_input(id("physical_state"), "Physical state (Optional)", "Physical State", val("Physical State"), store), span = 3)),
+    cell(textAreaInput(id("purpose"), "Purpose / justification / special instructions", val("Header Comments"), rows = 2), span = 6))
+  more <- div(class = "record-form-grid req-more-grid",
+    conditionalPanel(sprintf("input['%s'] === 'Buyer to determine'", id("category")),
+      selectInput(id("channel"), "Purchase category (choose Not sure if unknown)",
+        requisition_choices(requisition_channel_choices, channel, !is.null(row)), selected = channel, width = "100%"),
+      lapply(names(requisition_channel_help), function(category) conditionalPanel(
+        sprintf("input['%s'] === '%s'", id("channel"), category),
+        p(class = "text-muted", style = "margin:4px 0 8px", requisition_channel_help[[category]]))),
+      conditionalPanel(sprintf("!input['%s']", id("channel")),
+        p(class = "text-muted", "This legacy record has no purchase category. Select a category or Not sure when you can identify it."))),
+    conditionalPanel(special_cond,
+      requisition_option_input(id("vendor"), "Supplier / Vendor", "Supplier / Vendor", val("Supplier / Vendor"), store),
+      textInput(id("supplier_location"), "Supplier location (if known)", val("Supplier Location")),
+      requisition_option_input(id("category_name"), "UNSPSC / Category name", "UNSPSC Category", val("UNSPSC Category"), store),
+      requisition_option_input(id("supplier"), "Supplier", "Supplier", val("Supplier"), store),
+      class = "record-form-grid", style = "grid-column:1 / -1"),
+    textInput(id("recipient"), "Deliver to / contact name", val("Deliver To", recipient)),
+    requisition_shipto_input(id("ship"), "Ship to", val("Ship To"), store, requester),
+    textAreaInput(id("notes"), "Other notes", val("Notes"), rows = 2))
   tagList(
-    p(class = "text-muted", "One request = one item or service. Only the item name (or a pasted product link) is needed; everything else is optional and the buyer can complete it."),
-    div(class = "record-form-grid",
-      requisition_person_input(id("requester"), "Requester / end user", val("Requester", requester), store),
-      requisition_person_input(id("operator"), "Order operator", val("Requisition Originator", site_cfg("default_operator","")), store,optional=TRUE),
-      requisition_date_input(id("request_date"), "Request date", val("Request Date", as.character(Sys.Date()))),
-      textInput(id("item"), "Item / service description", val("Item Description")),
-      selectInput(id("item_category"), "Category", c(requisition_categories), selected = { c0 <- val("Category"); if (nzchar(c0)) c0 else if (is.null(row)) "Reagents" else requisition_guess_category(val("Item Description")) }),
-      selectInput(id("category"), "Request type", category_choices, selected = category),
-      conditionalPanel(sprintf("input['%s'] === 'Buyer to determine'", id("category")),
-        selectInput(id("kind"), "Item type", requisition_choices(c("Goods", "Service"), kind, !is.null(row)), selected = kind)),
-      conditionalPanel(sprintf("input['%s'] === 'Buyer to determine'", id("category")),
-        selectInput(id("channel"), "Purchase category (choose Not sure if unknown)",
-          requisition_choices(requisition_channel_choices, channel, !is.null(row)), selected = channel, width = "100%"),
-        lapply(names(requisition_channel_help), function(category) conditionalPanel(
-          sprintf("input['%s'] === '%s'", id("channel"), category),
-          p(class = "text-muted", style = "margin:4px 0 8px", requisition_channel_help[[category]]))),
-        conditionalPanel(sprintf("!input['%s']", id("channel")),
-          p(class = "text-muted", "This legacy record has no purchase category. Select a category or Not sure when you can identify it."))),
-      conditionalPanel(goods_condition,
-        numericInput(id("quantity"), "Quantity to buy", value = requisition_num(val("Quantity", "1")), min = 0.001),
-        requisition_option_input(id("unit"), "Order unit / UOM", "UOM", val("Unit of Measure (UOM)", "EA"), store),
-        class = "record-form-grid", style = "grid-column:1 / -1"),
-      conditionalPanel(service_condition,
-        selectInput(id("service_unit"), "Order unit / UOM", choices = c("EA" = "EA"), selected = "EA"),
-        p(class = "text-muted", "Services are tracked as 1 EA. Describe scope and duration in the specifications; enter the entire service cost as the Unit price if known."),
-        style = "grid-column:1 / -1"),
-      div(class = "req-unit-price",
-        numericInput(id("unit_price"), "Unit price (USD)", value = requisition_form_unit_price(row), min = 0, step = .01),
-        div(class = "req-subtotal text-muted", `data-price` = id("unit_price"), `data-qty` = id("quantity"), `data-svc` = id("service_unit"), "Estimated total: enter a unit price")),
-      textInput(id("spec"), "Package size / specifications", val("Package / Specification"), placeholder = "Example: 500 tips / box; 10 boxes / case"),
-      conditionalPanel(general_condition,
-        textInput(id("suggested_vendor"), "Suggested supplier (if known)", val("Supplier / Vendor"))),
-      conditionalPanel(special_condition,
-        requisition_option_input(id("vendor"), "Supplier / Vendor", "Supplier / Vendor", val("Supplier / Vendor"), store),
-        textInput(id("supplier_location"), "Supplier location (if known)", val("Supplier Location")),
-        requisition_option_input(id("category_name"), "UNSPSC / Category name", "UNSPSC Category", val("UNSPSC Category"), store),
-        requisition_option_input(id("supplier"), "Supplier", "Supplier", val("Supplier"), store),
-        class = "record-form-grid", style = "grid-column:1 / -1"),
-      textInput(id("catalog"), "Supplier catalog / part number (if known)", val("Supplier Item #")),
-      textInput(id("link"), "Product link", val("Item Link")),
-      div(selectInput(id("priority"), "Priority (Optional)", requisition_choices(requisition_priorities,val("Priority","Medium")), selected = val("Priority", "Medium")),
-        p(class = "text-muted", style = "font-size:12px;margin-top:-8px", "For internal lab reference only; does not affect actual ERP purchasing/processing speed.")),
-      textInput(id("recipient"), "Deliver to / contact name", val("Deliver To", recipient)),
-      requisition_shipto_input(id("ship"), "Ship to", val("Ship To"), store, requester),
-      textInput(id("delivery"), "Lab / room / delivery location", if (is.null(row)) requisition_default_delivery() else val("Delivery Location")),
-      funding_project_input(id("project"), requisition_project_default(row), store, label = "Funding project (Optional)"),
-      p(class = "text-muted", "Non-purchasing staff can leave this blank; the Buyer will fill it in. Used for project cost tracking (the Project in ChartFields3, not the 5-digit Fund)."),
-      conditionalPanel(goods_condition,
-        requisition_option_input(id("physical_state"), "Physical state (Optional)", "Physical State", val("Physical State"), store),
-        class = "record-form-grid", style = "grid-column:1 / -1")),
-    tags$details(tags$summary("Quotes and notes (optional)"),
-      div(class = "record-form-grid",
-        div(fileInput(id("quote"), "Quote PDF (Optional)", accept = c(".pdf", "application/pdf"), buttonLabel = "Choose PDF", placeholder = "No file selected", width = "100%"),
-          requisition_quote_current_note(val("Quote / Document Link"))),
-        textAreaInput(id("purpose"), "Purpose / justification / special instructions", val("Header Comments"), rows = 2),
-        textAreaInput(id("notes"), "Other notes", val("Notes"), rows = 2))),
-    tags$details(tags$summary("ERP request options (optional; the buyer can complete these)"),
-      div(class = "record-form-grid",
+    p(class = "task-note", "Enter the item name or paste a product link; that is enough to submit. Quantity and unit price are optional and help the buyer and budget checks."),
+    if (prefix == "request") uiOutput(ns("request_duplicate_notice")),
+    essential,
+    tags$details(class = "req-form-section", open = NA, tags$summary("More: supplier details, delivery contact and notes"), more),
+    tags$details(class = "req-form-section req-erp-section", tags$summary("ERP fields (optional)"),
+      p(class = "req-erp-note", "For Buyer / Admin use only \u2014 lab members can ignore this section."),
+      div(class = "record-form-grid req-more-grid",
         selectInput(id("type"), "ERP requisition type", requisition_choices(requisition_types, type, !is.null(row)), selected = type),
         textInput(id("master"), "COH Item Master ID", val("Item Master ID")),
         textInput(id("manufacturer"), "Manufacturer", val("Manufacturer")),
         textInput(id("manufacturer_item"), "Manufacturer part number", val("Manufacturer Item #")),
         textInput(id("name"), "Request group / requisition name (optional)", val("Requisition Name / Internal P_ID"))),
-      p(class = "text-muted", "Standard covers most purchases. Amount Only is for services with invoices over time. Bill Only is for supplier-provided items already consumed and requires appropriate ERP access.")))
+      p(class = "text-muted", "Standard covers most purchases. Amount Only is for services with invoices over time. Bill Only is for supplier-provided items already consumed and requires appropriate ERP access.")),
+    requisition_subtotal_script(), requisition_link_script())
 }
 
 
@@ -216,20 +218,6 @@ requisitions_module_server <- function(id, store) {
       if (identical(stage, "req_pool")) keep <- keep & status %in% c("Requested", "Needs Info", "Merged")
       if (identical(stage, "erp_orders")) keep <- keep & nzchar(trimws(as.character(df[["ERP Requisition ID"]]) %|na|% ""))
       requisition_order_newest(df[keep, , drop = FALSE])
-    })
-    output$metrics <- renderUI({
-      status <- as.character(df_all()$Status)
-      tagList(metric_card("Requested / pending",sum(status %in% c("Requested","Needs Info","Open","Pending")),"Requested in the Hub or awaiting ERP action","amber"),
-        metric_card("In progress",sum(status %in% c("Approved","PO(s) Created","PO(s) Dispatched","Partially Dispatched","Partially Received","PO(s) Partially Completed")),"Approved, dispatched or partially fulfilled","blue"),
-        requisition_project_usage_card(store,df_all(),ns))
-    })
-    # Received orders that are not in inventory yet: a light banner above the table (admins with inventory rights only).
-    output$stock_banner <- renderUI({
-      status_refresh()
-      if (!requisition_is_admin(store) || !policy_allows(store, "inventory.edit")) return(NULL)
-      p <- requisition_stock_pending(df_all()); if (!nrow(p)) return(NULL)
-      unlinked <- sum(!vapply(seq_len(nrow(p)), function(i) requisition_stock_linked(p[i, , drop = FALSE]), logical(1)))
-      actionButton(ns("stock_banner_open"), paste0(nrow(p), " to stock \u2192"), class = "req-stock-badge", title = paste0(nrow(p), if (nrow(p) == 1L) " received order is" else " received orders are", " not in inventory yet", if (unlinked) paste0(" (", unlinked, " not linked to an inventory item). Click to link and add to inventory.") else ". Click to add to inventory."))
     })
     # Layer 1: status chips that filter the table; the highlighted chip follows the Status filter.
     p4_groups <- list(requested = c("Requested", "Needs Info", "Open", "Pending"),
@@ -1401,60 +1389,6 @@ requisition_capture_assets <- function() tagList(requisition_capture_snapshot_as
   tags$script(HTML("(function(){if(window.gulabCapturePaste)return;window.gulabCapturePaste=true;document.addEventListener('paste',function(e){var zone=e.target.closest('.capture-drop');if(!zone)return;var items=e.clipboardData&&e.clipboardData.items;if(!items)return;for(var i=0;i<items.length;i++){if(items[i].type.indexOf('image/')===0){var f=items[i].getAsFile(),input=document.getElementById(zone.getAttribute('data-file-input'));if(!input||!f)return;try{var dt=new DataTransfer();dt.items.add(new File([f],'clipboard.'+(f.type==='image/jpeg'?'jpg':'png'),{type:f.type}));input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));e.preventDefault();}catch(err){zone.setAttribute('title','Choose the screenshot file, or paste extracted text below.');}break;}}});})();")))
 # GuLab UI toolkit 1.8.1 installed
 
-requisition_request_form_full <- requisition_request_form
-requisition_request_form <- function(ns,prefix="request",row=NULL,recipient="",requester="",store=NULL) {
-  # v1.8.2: 12-column content-sized grid (several short fields per row) instead of fixed 50/50 columns.
-  form <- requisition_request_form_full(ns,prefix,row,recipient,requester,store)
-  main <- form[[2L]]
-  fid <- function(x) ns(paste0(prefix,"_",x))
-  is_tag <- function(n) inherits(n,"shiny.tag")
-  has <- function(n,x) task_node_has_id(n,fid(x))
-  top <- function(x) { for (n in main$children) if (has(n,x)) return(n); NULL }
-  pick <- function(node,x) {
-    if (!is_tag(node) || !has(node,x)) return(NULL)
-    cls <- paste(node$attribs$class,collapse=" ")
-    if (grepl("shiny-input-container",cls,fixed=TRUE)) return(node)
-    for (k in node$children) if (has(k,x)) { if (is_tag(k) && identical(k$attribs$id,fid(x))) return(node); r <- pick(k,x); if (!is.null(r)) return(r) }
-    node
-  }
-  field <- function(x) pick(top(x),x)
-  cell <- function(node,span,class="") div(class=trimws(paste("req-cell",class)),style=paste0("grid-column:span ",span),node)
-  service_cond <- sprintf("input['%s'] === 'Service Request' || (input['%s'] === 'Buyer to determine' && input['%s'] === 'Service')",fid("category"),fid("category"),fid("kind"))
-  goods_cond <- paste0("!(",service_cond,")")
-  general_cond <- sprintf("!(input['%s'] === 'Special Item Request' || input['%s'] === 'Service Request')",fid("category"),fid("category"))
-  price_box <- field("unit_price")
-  price_div <- top("unit_price")
-  price_in <- price_div$children[[1L]]; subtotal <- price_div$children[[2L]]
-  subtotal$children <- list("Estimated total: enter a unit price")
-  link_open <- tags$a(class="req-open-link is-disabled",`data-input`=fid("link"),href="#",target="_blank",rel="noopener noreferrer",`aria-disabled`="true",
-    title="Open the product link in a new tab (enabled when the box holds a valid http/https URL)","\u2197 Open")
-  quote_grid <- form[[3L]]$children[[2L]]
-  used <- c("requester","operator","request_date","item","item_category","category","kind","quantity","unit","service_unit","unit_price","link","catalog","suggested_vendor","spec","delivery","project","priority","physical_state")
-  used_ids <- vapply(used,fid,character(1))
-  rest <- Filter(function(n) !(is_tag(n) && (identical(n$name,"p") || task_node_has_id(n,used_ids))),main$children)
-  grid <- function(...) div(class="record-form-grid req-form-essential req-grid12",...)
-  essential <- grid(
-    cell(field("requester"),4),cell(field("category"),5),cell(top("kind"),3),
-    cell(field("item"),7),cell(div(class="req-link-wrap",field("link"),link_open),5),
-    conditionalPanel(goods_cond,cell(field("quantity"),2),cell(field("unit"),2),class="req-contents"),
-    conditionalPanel(service_cond,cell(field("service_unit"),4),class="req-contents"),
-    cell(price_in,3),cell(subtotal,5,"req-total-cell"),
-    cell(field("suggested_vendor") |> (\(n) conditionalPanel(general_cond,n,class="req-contents"))(),5),
-    cell(field("catalog"),4),cell(field("spec"),3),
-    cell(field("operator"),3),cell(field("request_date"),3),cell(field("delivery"),6),
-    cell(field("item_category"),3),cell(top("project"),4),cell(quote_grid$children[[1L]],5),
-    cell(top("priority"),3,"req-priority-cell"),
-    conditionalPanel(goods_cond,cell(field("physical_state"),3),class="req-contents"),
-    cell(quote_grid$children[[2L]],6))
-  tagList(
-    p(class="task-note","Enter the item name or paste a product link; that is enough to submit. Quantity and unit price are optional and help the buyer and budget checks."),
-    if(prefix=="request")uiOutput(ns("request_duplicate_notice")),
-    essential,
-    tags$details(class="req-form-section",open=NA,tags$summary("More: supplier details, delivery contact and notes"),
-      div(class="record-form-grid req-more-grid",rest,quote_grid$children[[3L]])),
-    requisition_subtotal_script(),requisition_link_script(),
-    if(length(form)>3L)form[-(1:3)])
-}
 requisition_link_script <- function() tags$script(HTML("(function(){if(window.gulabOpenLink)return;window.gulabOpenLink=1;
 function ok(v){return /^https?:\\/\\/[^\\s\\/$.?#][^\\s]*$/i.test(String(v||'').trim())}
 function upd(){document.querySelectorAll('.req-open-link').forEach(function(a){var i=document.getElementById(a.dataset.input),v=i?i.value.trim():'';if(ok(v)){a.href=v;a.classList.remove('is-disabled');a.setAttribute('aria-disabled','false')}else{a.removeAttribute('href');a.classList.add('is-disabled');a.setAttribute('aria-disabled','true')}})}
