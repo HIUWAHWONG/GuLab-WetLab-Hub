@@ -236,7 +236,59 @@ requisitions_module_server <- function(id, store) {
         chip("progress", "In progress", sum(st %in% p4_groups$progress), same(p4_groups$progress)),
         chip("req_pool", "Requests pool", sum(st %in% c("Requested", "Needs Info", "Merged")), identical(stage, "req_pool")),
         chip("erp_orders", "ERP orders", sum(nzchar(trimws(erp_ids))), identical(stage, "erp_orders")),
-        chip("all", if (adm) "All" else "All requests", NULL, is.null(stage) && !length(sel)))
+        chip("all", if (adm) "All" else "All requests", NULL, is.null(stage) && !length(sel)),
+        if (periodic_n() > 0L) tags$button(type = "button", class = "req-chip req-periodic-chip", title = "Scheduled items below their target stock. Click to order them together.",
+          onclick = sprintf("Shiny.setInputValue('%s',Date.now(),{priority:'event'})", ns("p4_periodic")), paste0("\U0001F6D2 Periodic Restock (", periodic_n(), ")")))
+    })
+    # v1.10.0: Scheduled items where stock + on order < Target Max Stock
+    periodic_cands <- reactive({
+      df_all(); if (!policy_allows(store, "inventory.edit")) return(NULL)
+      tryCatch({ ensure_all_data_loaded(store); inv_periodic_candidates(store$sheets, active_asset_definitions(store, asset_definitions)) }, error = function(e) NULL)
+    })
+    periodic_n <- reactive({ p <- periodic_cands(); if (is.null(p)) 0L else nrow(p) })
+    periodic_rows <- reactiveVal(NULL)
+    observeEvent(input$p4_periodic, {
+      p <- periodic_cands(); if (is.null(p) || !nrow(p)) return(showNotification("Nothing is waiting for a periodic restock.", type = "message"))
+      periodic_rows(p); funding_get_projects(store, fresh = TRUE)
+      rows <- lapply(seq_len(nrow(p)), function(i) tags$tr(
+        tags$td(checkboxInput(ns(paste0("per_chk_", i)), NULL, value = TRUE, width = "24px")),
+        tags$td(tags$strong(p$Item[i]), tags$div(class = "task-note", paste(c(p$Category[i], if (nzchar(p$Vendor[i])) p$Vendor[i], if (nzchar(p$Catalog[i])) paste0("Cat# ", p$Catalog[i])), collapse = " | "))),
+        tags$td(p$Current[i]), tags$td(p$`On Order`[i]), tags$td(p$Target[i]),
+        tags$td(numericInput(ns(paste0("per_qty_", i)), NULL, value = p$`Order Qty`[i], min = 0, step = 1, width = "90px"), if (p$Pack[i] != "1") tags$div(class = "task-note", paste0("1 order unit = ", p$Pack[i], " in stock")))))
+      showModal(modalDialog(title = "Periodic Restock", size = "l", easyClose = TRUE,
+        p(class = "task-note", "Scheduled items whose stock plus open orders is below the target. Quantities are suggested from Target - Current - On Order; adjust them freely."),
+        selectInput(ns("per_project"), "Funding project", funding_project_choices(store), width = "320px"),
+        div(style = "max-height:50vh;overflow:auto", tags$table(class = "table table-sm", tags$thead(tags$tr(tags$th(""), tags$th("Item"), tags$th("In stock"), tags$th("On order"), tags$th("Target"), tags$th("Order qty"))), tags$tbody(rows))),
+        footer = tagList(modalButton("Cancel"), actionButton(ns("per_create"), "Create requests", class = "btn-primary"))))
+    })
+    observeEvent(input$per_create, {
+      tryCatch({
+        if (!policy_allows(store, "purchase.view") || !policy_allows(store, "inventory.edit")) stop("Creating restock requests needs Manage Inventory permission.")
+        p <- periodic_rows(); req(!is.null(p))
+        sel <- which(vapply(seq_len(nrow(p)), function(i) isTRUE(input[[paste0("per_chk_", i)]]) && isTRUE(suppressWarnings(as.numeric(input[[paste0("per_qty_", i)]])) > 0), logical(1)))
+        if (!length(sel)) stop("Tick at least one item with a quantity above zero.")
+        assert_module_current(store, "Requisitions")
+        df <- df_all(); actor <- requisition_actor(store); warn <- character(); made <- character(); me <- requisition_text(store$access_profile()$display_name)
+        for (i in sel) {
+          qty <- as.numeric(input[[paste0("per_qty_", i)]])
+          fields <- requisition_collect_request(list(request_item = p$Item[i], request_quantity = as.character(qty), request_unit = p$Unit[i], request_catalog = p$Catalog[i], request_suggested_vendor = p$Vendor[i],
+            request_project = input$per_project %||% "", request_requester = actor, request_recipient = me, request_notes = paste0("Periodic restock (", p$`Item ID`[i], ")")))
+          row <- as.data.frame(as.list(setNames(rep("", ncol(df)), names(df))), stringsAsFactors = FALSE, check.names = FALSE)
+          row <- requisition_set_fields(row, fields)
+          row[["Record ID"]] <- next_stable_id(store, "Requisitions")
+          row[["Request Date"]] <- as.character(Sys.Date()); row[["Created By"]] <- actor; row[["Status"]] <- "Requested"; row[["Request Operator"]] <- requisition_operator_manual
+          row[["Stock Table"]] <- p$Sheet[i]; row[["Stock Item ID"]] <- p$`Item ID`[i]
+          row <- requisition_snapshot_fill(row)
+          row[[".row_id"]] <- if (nrow(df)) max(df$.row_id, na.rm = TRUE) + 1L else 1L
+          warn <- c(warn, funding_validate_request_change(store, row))
+          row <- requisition_add_history(row, actor, "Request created by Periodic Restock")
+          df <- dplyr::bind_rows(df, row); made <- c(made, row[["Record ID"]])
+        }
+        funding_save_requisitions(store, df)
+        safe_append_audit_log(store, "Periodic Restock", "Requisitions", paste(made, collapse = ", "), details = paste(length(made), "request(s) created"))
+        removeModal(); saved_notice(paste0(length(made), " restock request(s) submitted."))
+        if (length(warn)) showNotification(paste(unique(warn), collapse = " "), type = "warning", duration = 10)
+      }, error = function(e) showNotification(conditionMessage(e), type = "error", duration = 10))
     })
     # Stage chips clear the status filter; any later status-filter change clears the stage.
     observeEvent(input$queue, { if (length(setdiff(as.character(input$queue %||% character()), c("", "All requests")))) p4_stage(NULL) }, ignoreNULL = FALSE, ignoreInit = TRUE)

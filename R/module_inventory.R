@@ -93,7 +93,7 @@ inventory_module_server <- function(id, store, definitions) {
             loc <- paste0('<span class="p4-loc" title="', esc(d$Location), '">', esc(d$Location), '</span>', ifelse(has_tank, paste0(' <button type="button" class="btn btn-sm inv-go-tank p4-view" data-tank="', tank_no, '" title="Show the slots in the tank">\U0001F4CD View</button>'), ""))
             take <- ifelse(d$.can_take, paste0('<button type="button" class="btn btn-sm p4-act p4-take" data-key="', esc(d$.asset_key), '" data-id="', esc(d$.item_id), '" title="Take out one (-1)">-1</button><button type="button" class="btn btn-sm p4-act p4-add" data-key="', esc(d$.asset_key), '" data-id="', esc(d$.item_id), '" title="Add one (+1)">+1</button>'), "")
             act <- paste0('<span class="p4-actwrap">', take, '<button type="button" class="btn btn-sm p4-act p4-reorder" data-name="', esc(d$Item), '" data-id="', esc(d$.item_id), '" title="Request this item again">Re-order</button></span>')
-            out <- data.frame(Item = item, Available = esc(d$Available), Location = loc, `Key Specs` = paste0('<span class="p4-clip" title="', esc(d$`Key Specs`), '">', esc(d$`Key Specs`), '</span>'), `Last Updated` = esc(d$`Last Updated`), Actions = act, `Item ID` = paste0('<span class="p4-id">', esc(d$.item_id), '</span>'), .asset_key = d$.asset_key, .item_id = d$.item_id, check.names = FALSE, stringsAsFactors = FALSE)
+            out <- data.frame(Item = item, Available = paste0(esc(d$Available), d$.on_order_html), Location = loc, `Key Specs` = paste0('<span class="p4-clip" title="', esc(d$`Key Specs`), '">', esc(d$`Key Specs`), '</span>'), `Last Updated` = esc(d$`Last Updated`), Actions = act, `Item ID` = paste0('<span class="p4-id">', esc(d$.item_id), '</span>'), .asset_key = d$.asset_key, .item_id = d$.item_id, check.names = FALSE, stringsAsFactors = FALSE)
             n <- ncol(out)
             opts <- compact_dt_options(pageLength = 15, scrollX = TRUE, columns = names(out))
             opts$columnDefs <- c(opts$columnDefs, list(list(visible = FALSE, targets = c(n - 2L, n - 1L)), list(orderable = FALSE, searchable = FALSE, targets = 5L), list(width = "26%", targets = 0L), list(width = "104px", targets = 1L), list(width = "28%", targets = 2L, className = "p4-col-loc"), list(width = "18%", targets = 3L), list(width = "96px", targets = 4L), list(width = "132px", targets = 5L), list(width = "150px", targets = 6L)))
@@ -105,7 +105,7 @@ inventory_module_server <- function(id, store, definitions) {
                   table.on('dblclick', 'tbody tr', function(){ var r = table.row(this).data(); if (r) Shiny.setInputValue('%s', {key: r[r.length-2], id: r[r.length-1]}, {priority: 'event'}); });", ns("all_open"))))
         }, server = FALSE)
         output$all_export <- downloadHandler(filename = function() paste0("inventory_all_", format(Sys.Date(), "%Y%m%d"), ".csv"),
-            content = function(file) { d <- all_data(); utils::write.csv(d[, setdiff(names(d), c(".asset_key", ".item_id")), drop = FALSE], file, row.names = FALSE, na = "") })
+            content = function(file) { d <- all_data(); utils::write.csv(d[, setdiff(names(d), c(".asset_key", ".item_id", ".on_order_html")), drop = FALSE], file, row.names = FALSE, na = "") })
         observeEvent(input$all_reset, { updateTextInput(session, "all_search", value = "") }, ignoreInit = TRUE)
         pending_open <- reactiveVal(NULL)
         observeEvent(input$all_open, {
@@ -131,9 +131,100 @@ inventory_module_server <- function(id, store, definitions) {
         })
         output$more_ui <- renderUI({
             req(store$page_ready("inventory"))
-            if (!identical(input$category %||% "__all__", "__all__")) return(NULL)
+            all_view <- identical(input$category %||% "__all__", "__all__")
+            items <- c(
+                if (all_view) list(tags$li(downloadLink(ns("all_export"), "Export CSV", class = "dropdown-item")), tags$li(actionLink(ns("all_reset"), "Reset search", class = "dropdown-item"))),
+                if (policy_allows(store, "inventory.edit")) list(tags$li(actionLink(ns("policy_open"), "Batch Classify & Policy", class = "dropdown-item"))))
+            if (!length(items)) return(NULL)
             div(class = "dropdown p4-more-dd", tags$button(type = "button", class = "btn btn-light dropdown-toggle p4-more-btn", `data-bs-toggle` = "dropdown", `aria-expanded` = "false", "More"),
-                tags$ul(class = "dropdown-menu dropdown-menu-end", tags$li(downloadLink(ns("all_export"), "Export CSV", class = "dropdown-item")), tags$li(actionLink(ns("all_reset"), "Reset search", class = "dropdown-item"))))
+                do.call(tags$ul, c(list(class = "dropdown-menu dropdown-menu-end"), items)))
+        })
+
+        # ---- v1.10.0 Batch Classify & Policy workbench -------------------------------------------------------------------
+        policy_rev <- reactiveVal(0L)
+        policy_defs <- function() active_asset_definitions(store, definitions)
+        policy_data <- reactive({ policy_rev(); ensure_all_data_loaded(store); inv_policy_records(store$sheets, policy_defs()) })
+        policy_q <- debounce(reactive(input$pol_q %||% ""), 300)
+        policy_view <- reactive(inv_policy_filter(policy_data(), input$pol_cat %||% "", input$pol_mode %||% "", input$pol_temp %||% "", policy_q()))
+        dup_data <- reactive({ policy_rev(); ensure_all_data_loaded(store); inv_duplicate_groups(store$sheets, policy_defs()) })
+        observeEvent(input$policy_open, {
+            if (!policy_allows(store, "inventory.edit")) return(showNotification("Batch Classify & Policy needs Manage Inventory permission.", type = "error"))
+            ensure_all_data_loaded(store)
+            cats <- vapply(policy_defs(), `[[`, character(1), "title")
+            showModal(modalDialog(title = "Batch Classify & Policy", size = "xl", easyClose = TRUE,
+                tabsetPanel(id = ns("pol_tabs"),
+                    tabPanel("Classify & Policy",
+                        div(class = "inv-policy-bar",
+                            div(selectInput(ns("pol_cat"), "Category", c("All" = "", stats::setNames(unname(cats), unname(cats))), width = "100%")),
+                            div(selectInput(ns("pol_mode"), "Replenishment", c("All" = "", inv_policy_modes, "Not set" = "Unset"), width = "100%")),
+                            div(selectInput(ns("pol_temp"), "Temperature", c("All" = "", inv_policy_temps), width = "100%")),
+                            div(textInput(ns("pol_q"), "Keyword", placeholder = "name, ID, catalog #", width = "100%")),
+                            div(actionButton(ns("pol_select_all"), "Select all shown", class = "btn-light"))),
+                        uiOutput(ns("pol_summary")), DT::DTOutput(ns("pol_table")),
+                        div(class = "inv-policy-apply",
+                            p(class = "task-note", "Leave a field empty to keep it as it is. Critical = real-time low-stock alert, Scheduled = periodic bulk order list, On-Demand = not monitored."),
+                            div(class = "inv-policy-bar",
+                                div(selectInput(ns("pol_set_mode"), "Replenishment Mode", c("No change" = "", inv_policy_modes), width = "100%")),
+                                div(textInput(ns("pol_set_min"), "Minimum Stock", width = "100%")),
+                                div(textInput(ns("pol_set_target"), "Target Max Stock", width = "100%")),
+                                div(textInput(ns("pol_set_pack"), "Pack Multiplier", width = "100%")),
+                                div(selectInput(ns("pol_set_temp"), "Storage Temp", c("No change" = "", inv_policy_temps), width = "100%")),
+                                div(actionButton(ns("pol_apply"), "Apply to selected", class = "btn-primary"))))),
+                    tabPanel("Merge Duplicates by Catalog #",
+                        p(class = "task-note", "Rows in the same table with the same Catalog # are listed here. Merging adds the quantities to the first record and archives the other rows (the table is backed up first)."),
+                        DT::DTOutput(ns("dup_table")), div(style = "margin-top:8px", actionButton(ns("dup_merge"), "Merge selected groups", class = "btn-primary")))),
+                footer = modalButton("Close")))
+        })
+        output$pol_summary <- renderUI({ v <- policy_view(); sel <- length(input$pol_table_rows_selected %||% integer()); span(class = "p4-count", paste0(format(nrow(v), big.mark = ","), " item", if (nrow(v) == 1L) "" else "s", if (sel) paste0(" \u00b7 ", sel, " selected") else "")) })
+        output$pol_table <- DT::renderDT({
+            v <- policy_view(); show <- v[, c("Item", "Category", "Mode", "Stock", "Minimum", "Target", "Pack", "Temp", "Item ID"), drop = FALSE]
+            DT::datatable(show, rownames = FALSE, selection = "multiple", class = "stripe hover", options = list(pageLength = 10, scrollX = TRUE, dom = "tip", autoWidth = FALSE))
+        }, server = TRUE)
+        pol_proxy <- DT::dataTableProxy("pol_table")
+        observeEvent(input$pol_select_all, DT::selectRows(pol_proxy, seq_len(nrow(policy_view()))))
+        observeEvent(input$pol_apply, {
+            tryCatch({
+                if (!policy_allows(store, "inventory.edit")) stop("You do not have permission to change inventory.")
+                v <- policy_view(); sel <- input$pol_table_rows_selected %||% integer(); if (!length(sel)) stop("Select at least one item.")
+                rows <- v[sel, , drop = FALSE]
+                changes <- list(`Replenishment Mode` = input$pol_set_mode %||% "", `Minimum Stock` = input$pol_set_min %||% "", `Target Max Stock` = input$pol_set_target %||% "",
+                                `Pack Multiplier` = input$pol_set_pack %||% "", `Storage Temp` = input$pol_set_temp %||% "")
+                changes <- lapply(changes, function(x) trimws(as.character(x)))
+                done <- 0L
+                for (sh in unique(rows$.sheet)) {
+                    assert_module_current(store, sh)
+                    df <- get_sheet(store, sh); miss <- setdiff(inv_policy_cols, names(df))
+                    if (length(miss)) df <- inv_policy_fill(p3_ensure_cols(df, miss), sh, miss)
+                    ids <- rows[["Item ID"]][rows$.sheet == sh]
+                    df <- inv_policy_apply(df, ids, changes)          # one validation + one save for the whole batch
+                    set_sheet(store, sh, df); done <- done + length(ids)
+                    safe_append_audit_log(store, "Batch policy", sh, paste(utils::head(ids, 20), collapse = ", "), details = paste0(length(ids), " item(s): ", paste(names(changes)[nzchar(unlist(changes))], unlist(changes)[nzchar(unlist(changes))], sep = " = ", collapse = "; ")))
+                }
+                policy_rev(policy_rev() + 1L); gulab_toast(session, paste0("Policy updated \u00b7 ", done, " item(s)"))
+            }, error = function(e) showNotification(conditionMessage(e), type = "error", duration = 8))
+        })
+        output$dup_table <- DT::renderDT({
+            d <- dup_data()
+            DT::datatable(d[, c("Category", "Catalog #", "Items", "Rows", "Total Qty")], rownames = FALSE, selection = "multiple", class = "stripe hover",
+                          options = list(pageLength = 10, scrollX = TRUE, dom = "tip", language = list(emptyTable = "No duplicate catalog numbers found.")))
+        }, server = TRUE)
+        observeEvent(input$dup_merge, {
+            tryCatch({
+                if (!policy_allows(store, "inventory.edit")) stop("You do not have permission to change inventory.")
+                d <- dup_data(); sel <- input$dup_table_rows_selected %||% integer(); if (!length(sel)) stop("Select at least one duplicate group.")
+                g <- d[sel, , drop = FALSE]; stamp <- format(Sys.time(), "%Y%m%d_%H%M%S"); merged <- 0L
+                for (sh in unique(g$.sheet)) {
+                    assert_module_current(store, sh)
+                    gulab_fast_flush(); dest <- file.path(store$backup_root, "inv_merge", paste0(stamp, "_", sh)); dir.create(dest, recursive = TRUE, showWarnings = FALSE)
+                    src <- module_disk_path(store, sh); if (file.exists(src)) file.copy(src, file.path(dest, basename(src)))
+                    df <- get_sheet(store, sh); res <- inv_merge_duplicates(df, g$.key[g$.sheet == sh])
+                    if (!res$groups) next
+                    utils::write.csv(res$removed[, setdiff(names(res$removed), ".row_id"), drop = FALSE], file.path(dest, "archived_rows.csv"), row.names = FALSE, na = "")
+                    set_sheet(store, sh, res$df); merged <- merged + res$groups
+                    safe_append_audit_log(store, "Merge duplicates", sh, paste(res$removed[["Item ID"]], collapse = ", "), details = paste0(res$groups, " group(s) merged; ", nrow(res$removed), " duplicate row(s) archived in ", dest))
+                }
+                policy_rev(policy_rev() + 1L); gulab_toast(session, paste0("Merged ", merged, " group(s)"))
+            }, error = function(e) showNotification(conditionMessage(e), type = "error", duration = 8))
         })
         output$toolbar_ui <- renderUI({
             req(store$page_ready("inventory"))

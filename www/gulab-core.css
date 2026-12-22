@@ -3408,3 +3408,14 @@ html body td.is-late::before { content: ""; display: inline-block; width: 6px; h
 html body .req-tostock-pill { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px 0 6px; border-radius: 999px; background: #ECFDF5; border: 1px solid #A7F3D0; color: #047857; font-size: 12.5px; font-weight: 600; box-shadow: none; }
 html body .req-tostock-pill:hover { background: #D1FAE5; }
 .req-tostock-n { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; border-radius: 999px; background: #10B981; color: #fff; font-size: 11.5px; font-variant-numeric: tabular-nums; padding: 0 5px; }
+
+/* v1.10.0 inventory policy + restock loop */
+.fast-sync-dot { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: #9aa0a6; margin-right: 12px; white-space: nowrap; }
+.fast-sync-dot .fast-sync-pip { width: 6px; height: 6px; border-radius: 50%; background: #c4c9cf; display: inline-block; }
+.fast-sync-dot.is-syncing .fast-sync-pip { background: #8ab4f8; }
+.inv-onorder { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: #e8f0fe; color: #1a56c4; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.req-periodic-chip { border-radius: 999px; background: #e8f0fe; color: #1a56c4; border: 1px solid #d2e3fc; font-size: 12px; padding: 3px 12px; }
+.inv-policy-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-bottom: 8px; }
+.inv-policy-bar > div { min-width: 140px; flex: 1 1 140px; }
+.inv-policy-apply { background: #f8f9fa; border: 1px solid #e5e7eb; border-radius: 8px; padding: 10px 12px; margin-top: 10px; }
+.inv-convert-note { font-size: 12px; color: #1a56c4; background: #e8f0fe; border-radius: 6px; padding: 6px 10px; margin: 6px 0; }

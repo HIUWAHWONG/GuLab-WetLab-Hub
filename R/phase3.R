@@ -27,7 +27,7 @@ p3_ensure_cols <- function(df, cols) {
 p3_columns_for <- function(sheet, df) {
   if (identical(sheet, "INV_Equipment")) return(p3_equipment_columns)
   if (identical(sheet, "INV_PC")) return(p3_pc_columns)
-  if (grepl("^INV_", sheet) && !is.null(inventory_stock_column(df))) return(p3_verify_columns)
+  if (grepl("^INV_", sheet) && !is.null(inventory_stock_column(df))) return(c(p3_verify_columns, inv_policy_cols))   # v1.10.0: + replenishment policy
   character()
 }
 # Adds the Phase 3 columns to every INV_* workbook that lacks them. A timestamped copy of each changed workbook goes to <backups>/phase3_columns/ first.
@@ -44,7 +44,10 @@ phase3_initialize_data <- function(data_root, backup_root) {
     stamp <- paste0(format(Sys.time(), "%Y%m%d_%H%M%S"), "_", sample.int(999999, 1))
     dir.create(file.path(backup_root, "phase3_columns", stamp), recursive = TRUE, showWarnings = FALSE)
     file.copy(path, file.path(backup_root, "phase3_columns", stamp, basename(path)), overwrite = TRUE)
-    write_module_file(p3_ensure_cols(df, add), path, sheet); changed <- c(changed, sheet)
+    out <- p3_ensure_cols(df, add)
+    new_policy <- intersect(add, inv_policy_cols)
+    if (length(new_policy)) out <- inv_policy_fill(out, sheet, new_policy)   # first-time smart defaults, only for the columns just added
+    write_module_file(out, path, sheet); changed <- c(changed, sheet)
   }
   if (length(changed)) message("Phase 3: added columns to ", paste(changed, collapse = ", "), ".")
   invisible(changed)
@@ -348,8 +351,8 @@ freezer_layout_server <- function(id, store, active = function() TRUE) {
 }
 
 # ---- 4b. Inventory list decoration: Verified badge, one-click -1, View in Layout ----------------------------------------------
-html_cols_phase3 <- c("Verified", "Take out", "Layout", "Next PM / Calibration Due")
-inventory_decorate_display <- function(display, sheet, today = Sys.Date()) {
+html_cols_phase3 <- c("Verified", "Take out", "On Order", "Layout", "Next PM / Calibration Due")
+inventory_decorate_display <- function(display, sheet, today = Sys.Date(), on_order = NULL) {
   if (!"Item ID" %in% names(display) || !nrow(display)) return(display)
   stock_col <- inventory_stock_column(display); is_cell <- sheet %in% cell_line_sheets
   extra <- list()
@@ -361,6 +364,7 @@ inventory_decorate_display <- function(display, sheet, today = Sys.Date()) {
     q <- stock_num(display[[stock_col]])
     extra[["Take out"]] <- ifelse(is.na(q) | q < 1, "", '<button type="button" class="btn btn-sm inv-minus" title="Take one out (-1). Undo within 5 seconds.">-1</button>')
   }
+  if (!is.null(on_order) && length(on_order) == nrow(display) && any(nzchar(on_order)) && !is.null(stock_col)) extra[["On Order"]] <- on_order   # v1.10.0
   if (is_cell) {
     loc <- paste(if ("Location Code" %in% names(display)) display[["Location Code"]] else "", if ("Location Detail" %in% names(display)) display[["Location Detail"]] else "")
     extra[["Layout"]] <- ifelse(grepl("TANK", loc, ignore.case = TRUE), '<button type="button" class="btn btn-sm inv-layout" title="Show these vials in the tank layout">\U0001F4CD View in Layout</button>', "")
@@ -375,7 +379,7 @@ inventory_decorate_display <- function(display, sheet, today = Sys.Date()) {
     left <- names(df)[seq_len(pos)]; right <- setdiff(names(df), left); out <- cbind(df[left], stats::setNames(data.frame(vec, stringsAsFactors = FALSE), name), df[right]); out
   }
   loc_col <- inventory_primary_location_column(display)
-  for (k in intersect(c("Verified", "Take out", "Layout"), names(extra))) display <- place(display, k, extra[[k]], after = if (identical(k, "Layout")) loc_col else stock_col)
+  for (k in intersect(c("Verified", "Take out", "On Order", "Layout"), names(extra))) display <- place(display, k, extra[[k]], after = if (identical(k, "Layout")) loc_col else stock_col)
   display
 }
 inventory_decorate_js <- function(ns, idx_id) sprintf("table.on('click','button.inv-minus',function(e){e.stopPropagation();var r=table.row($(this).closest('tr')).data();Shiny.setInputValue('%s',{id:r[%d],t:Date.now()},{priority:'event'});});table.on('click','button.inv-layout',function(e){e.stopPropagation();var r=table.row($(this).closest('tr')).data();Shiny.setInputValue('%s',{id:r[%d],t:Date.now()},{priority:'event'});});", ns("quick_take"), idx_id, ns("view_layout"), idx_id)

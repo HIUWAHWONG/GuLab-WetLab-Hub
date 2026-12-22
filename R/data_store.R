@@ -451,6 +451,7 @@ save_split_data <- function(store, output_root) {
 }
 
 export_split_zip <- function(store, zip_path) {
+  gulab_fast_flush()   # v1.10.0: every pending save is in the .xlsx before the export
   temp_root <- tempfile("GuLab_Inventory_Data_")
   dir.create(temp_root, recursive = TRUE)
   on.exit(unlink(temp_root, recursive = TRUE, force = TRUE), add = TRUE)

@@ -138,7 +138,7 @@ requisition_stock_linked <- function(row) nzchar(requisition_value(row, "Stock T
 
 # Adds the purchased quantity of one requisition to an inventory item (existing, or a new item) and records it in the ledger,
 # the requisition history and the audit log. Safe to call twice: the quantity already in the ledger for this requisition is never added again.
-requisition_stock_in <- function(store, record_id, sheet, item_id = "", mode = "existing", new_name = "", mult = 1, qty = NULL, actor = "") {
+requisition_stock_in <- function(store, record_id, sheet, item_id = "", mode = "existing", new_name = "", mult = NULL, qty = NULL, actor = "", lot = "", expiry = "") {
   df <- ensure_requisition_columns(get_sheet(store, "Requisitions"))
   idx <- which(as.character(df[["Record ID"]]) == record_id)
   if (length(idx) != 1L) stop("Requisition ", record_id, " was not found.")
@@ -147,8 +147,10 @@ requisition_stock_in <- function(store, record_id, sheet, item_id = "", mode = "
   ordered <- stock_num(requisition_value(row, "Quantity")); if (is.na(ordered)) ordered <- 0
   done <- stock_source_stocked(get_sheet(store, "Usage"), record_id)
   rq <- if (is.null(qty)) max(ordered - done, 0) else qty
-  if (is.na(mult) || mult <= 0) stop("Inventory units per order unit must be above zero.")
   inv <- get_sheet(store, sheet); stock_col <- find_col(inv, c("^Stock Quantity$"))
+  # v1.10.0: unless the caller says otherwise, received quantity x the item's Pack Multiplier = inventory units added
+  if (is.null(mult)) mult <- if (identical(mode, "existing")) inv_pack_multiplier(inv, trimws(item_id)) else 1
+  if (is.na(mult) || mult <= 0) stop("Inventory units per order unit must be above zero.")
   if (is.null(stock_col)) stop("This category has no Stock Quantity column.")
   res <- NULL; added <- 0
   if (rq > 0) {
@@ -171,7 +173,7 @@ requisition_stock_in <- function(store, record_id, sheet, item_id = "", mode = "
       fields[["Notes"]] <- paste("Created from requisition", record_id)
     }
     res <- stock_receive_into(inv, stock_col, added, mode, item_row, new_id, fields)
-    out <- res$df
+    out <- inv_apply_receipt_batch(res$df, res$item_id, lot, expiry)   # new Lot # / earlier Expiration Date, Latest Inventory Date = today
     today <- format(Sys.Date(), "%Y-%m-%d"); at <- which(as.character(out[["Item ID"]]) == res$item_id)
     for (dc in intersect(c("Last Updated", gulab_inv_date_col), names(out))) out[[dc]][at] <- today
     set_sheet(store, sheet, out)
@@ -295,7 +297,7 @@ requisition_stock_apply_batch <- function(store, plan, actor = "") {
       if (p$action == "skip") { requisition_stock_skip(store, p$id, actor); data.frame(id = p$id, ok = TRUE, message = "Not for inventory", stringsAsFactors = FALSE) }
       else {
         res <- requisition_stock_in(store, p$id, p$sheet, if (p$action == "link") p$item else "", if (p$action == "link") "existing" else "new",
-                                    new_name = p$name, mult = 1, qty = p$qty, actor = actor)
+                                    new_name = p$name, mult = if (p$action == "link") NULL else 1, qty = p$qty, actor = actor)
         data.frame(id = p$id, ok = TRUE, message = paste0(p$action, " ", res$item_id), stringsAsFactors = FALSE)
       }
     }, error = function(e) data.frame(id = p$id, ok = FALSE, message = conditionMessage(e), stringsAsFactors = FALSE))
@@ -306,6 +308,7 @@ requisition_stock_apply_batch <- function(store, plan, actor = "") {
 requisition_stock_server <- function(input, output, session, store, selected, definitions, on_saved = function() NULL, df_all = NULL) {
   ns <- session$ns
   stock_target <- reactiveVal(NULL)
+  stock_match <- reactiveVal(NULL)
   defs <- function() {
     a <- tryCatch(active_asset_definitions(store, definitions), error = function(e) definitions)
     stock_stockable_definitions(a)
@@ -328,7 +331,11 @@ requisition_stock_server <- function(input, output, session, store, selected, de
       else "Everything received on this requisition is already in inventory.", type = "warning", duration = 8))
     d <- defs(); if (!length(d)) return(showNotification("No stockable inventory category is enabled.", type = "error"))
     linked <- requisition_stock_linked(row) && requisition_value(row, "Stock Table") %in% vapply(d, `[[`, "", "sheet")
-    guess <- if (linked) names(d)[match(requisition_value(row, "Stock Table"), vapply(d, `[[`, "", "sheet"))] else
+    invs <- stats::setNames(lapply(vapply(d, `[[`, "", "sheet"), function(sh) tryCatch(get_sheet(store, sh), error = function(e) NULL)), vapply(d, `[[`, "", "sheet"))
+    m <- inv_match_for_order(invs, requisition_value(row, "Stock Table"), requisition_value(row, "Stock Item ID"), requisition_value(row, "Supplier Item #"))   # linked item first, then same Catalog #
+    stock_match(m)
+    sheet_titles <- vapply(d, `[[`, "", "sheet")
+    guess <- if (!is.null(m) && m$sheet %in% sheet_titles) names(d)[match(m$sheet, sheet_titles)] else if (linked) names(d)[match(requisition_value(row, "Stock Table"), sheet_titles)] else
       stock_guess_category(d, paste(requisition_value(row, "Item Type"), requisition_value(row, "Request Category"), requisition_value(row, "Item Description")))
     showModal(modalDialog(
       title = "Add received items to inventory", size = "m", easyClose = FALSE,
@@ -345,6 +352,10 @@ requisition_stock_server <- function(input, output, session, store, selected, de
         column(6, numericInput(ns("stock_qty"), "Requisition quantity to add", value = left, min = 0, step = 1)),
         column(6, numericInput(ns("stock_mult"), "Inventory units per requisition unit", value = 1, min = 0, step = 1))),
       uiOutput(ns("stock_preview")),
+      fluidRow(
+        column(6, textInput(ns("stock_lot"), "New batch Lot # (optional)", value = "")),
+        column(6, dateInput(ns("stock_exp"), "Expiration Date (optional)", value = NA, format = "yyyy-mm-dd"))),
+      if (!is.null(m)) div(class = "inv-convert-note", paste0("Matched to existing item ", m$id, if (identical(m$by, "catalog")) " by Catalog #" else " (linked on this order)", ".")),
       footer = tagList(modalButton("Cancel"), actionButton(ns("stock_skip"), "Not for inventory", class = "btn-light",
                                                           title = "Mark this order as not stocked on purpose (services, consumed on delivery ...)"),
                        actionButton(ns("stock_confirm"), "Add to inventory", class = "btn-primary"))))
@@ -436,12 +447,19 @@ requisition_stock_server <- function(input, output, session, store, selected, de
     nm <- find_col(inv, c("^Item Name$", "^Name$"))
     ids <- as.character(inv[["Item ID"]]); lab <- paste0(ids, if (!is.null(nm)) paste0(" - ", inv[[nm]]) else "")
     row <- current_row(); sel <- if (!is.null(row) && identical(requisition_value(row, "Stock Table"), d[[k]]$sheet)) requisition_value(row, "Stock Item ID") else NULL
+    m <- stock_match(); if ((is.null(sel) || !nzchar(sel)) && !is.null(m) && identical(m$sheet, d[[k]]$sheet)) sel <- m$id
     updateSelectizeInput(session, "stock_item", choices = setNames(ids, lab), selected = sel, server = TRUE)
   }, ignoreInit = FALSE)
+  # picking an item fills its Pack Multiplier (editable)
+  observeEvent(list(input$stock_item, input$stock_category), {
+    d <- defs(); k <- input$stock_category; it <- trimws(input$stock_item %||% ""); req(!is.null(k), k %in% names(d), nzchar(it))
+    updateNumericInput(session, "stock_mult", value = inv_pack_multiplier(tryCatch(get_sheet(store, d[[k]]$sheet), error = function(e) NULL), it))
+  }, ignoreInit = TRUE)
   output$stock_preview <- renderUI({
-    q <- suppressWarnings(as.numeric(input$stock_qty)) * suppressWarnings(as.numeric(input$stock_mult))
+    qty <- suppressWarnings(as.numeric(input$stock_qty)); mult <- suppressWarnings(as.numeric(input$stock_mult)); q <- qty * mult
     if (is.na(q) || q <= 0) return(div(class = "count-warning", "Enter a quantity above zero."))
-    div(class = "count-ready", paste("Stock will increase by", stock_fmt(q), "inventory unit(s)."))
+    row <- current_row(); unit <- if (is.null(row)) "" else requisition_value(row, "Unit of Measure (UOM)")
+    div(class = "count-ready", paste0("Stock will increase by ", stock_fmt(q), " inventory unit(s)  (", inv_conversion_text(qty, unit, mult, q), ")."))
   })
   observeEvent(input$stock_skip, {
     row <- current_row(); req(!is.null(row)); if (!can_stock()) return()
@@ -467,7 +485,8 @@ requisition_stock_server <- function(input, output, session, store, selected, de
       if (rq > avail + 1e-9) stop("That is more than the quantity still waiting to be added (", avail, ").")
       mode <- input$stock_mode %||% "existing"
       res <- requisition_stock_in(store, requisition_value(row, "Record ID"), def$sheet, trimws(input$stock_item %||% ""), mode,
-                                  trimws(input$stock_name %||% ""), mult, qty = rq, actor = stock_user(store))
+                                  trimws(input$stock_name %||% ""), mult, qty = rq, actor = stock_user(store),
+                                  lot = trimws(input$stock_lot %||% ""), expiry = if (is.null(input$stock_exp) || is.na(input$stock_exp)) "" else format(input$stock_exp, "%Y-%m-%d"))
       removeModal(); on_saved()
       showNotification(paste0("Added ", stock_fmt(res$added), " to ", res$item_id, " (now ", stock_fmt(res$new), ")."), type = "message")
     }, error = function(e) showNotification(conditionMessage(e), type = "error", duration = 8))
