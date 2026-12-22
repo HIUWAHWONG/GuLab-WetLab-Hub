@@ -461,8 +461,44 @@ format_display_dates <- function(df) {
   df
 }
 
-empty_state <- function(title = "No records", message = "No matching records are available.") {
-  div(class = "empty-state", h4(title), p(message))
+empty_state <- function(title = "No records", message = "No matching records are available.", icon = "\u25CC", action = NULL) {
+  div(class = "empty-state", span(class = "empty-state-icon", `aria-hidden` = "true", icon), h4(title), p(message), action)
+}
+
+# v1.9.0 gentle guidance: one slim line (soft blue left rule), never a banner. tone = "tip" | "warm" | "note".
+ui_gentle_hint <- function(text, icon = "\u2726", tone = "tip", ...) {
+  div(class = paste("gentle-hint", paste0("is-", tone)), role = "note", span(class = "gentle-hint-i", `aria-hidden` = "true", icon), span(class = "gentle-hint-t", text), ...)
+}
+
+# Friendly empty state with one primary action (used where a list, box or fridge has nothing yet).
+ui_empty_card <- function(message, action_id = NULL, action_label = NULL, icon = "\u25CC") {
+  div(class = "empty-card", span(class = "empty-state-icon", `aria-hidden` = "true", icon), p(message),
+      if (!is.null(action_id)) tags$button(type = "button", id = action_id, class = "btn action-button btn-primary", action_label))
+}
+
+# Bottom-right toast that fades by itself after ~2.5 s (never blocks the screen). Handled by www/gulab-polish.js.
+gulab_toast <- function(session, text, tone = "ok") {
+  tryCatch(session$sendCustomMessage("gulab.toast", list(text = as.character(text), tone = tone)), error = function(e) NULL)
+  invisible(NULL)
+}
+
+# Lab Pulse (last 7 days): new requests, LN2 vials used, received orders still to stock. Pure; returns list(new, ln2, stock).
+dash_lab_pulse_counts <- function(requests, ledger, today = Sys.Date(), days = 7L) {
+  within <- function(x) { d <- suppressWarnings(as.Date(substr(as.character(x), 1, 10))); !is.na(d) & d >= today - days & d <= today }
+  new_n <- if (is.data.frame(requests) && nrow(requests) && "Request Date" %in% names(requests)) sum(within(requests[["Request Date"]])) else 0L
+  ln2_n <- if (is.data.frame(ledger) && nrow(ledger) && all(c("Usage Date", "Position") %in% names(ledger)))
+    sum(within(ledger[["Usage Date"]]) & nzchar(trimws(as.character(ledger[["Position"]])))) else 0L
+  stock_n <- if (is.data.frame(requests) && nrow(requests)) nrow(requisition_stock_pending(requests)) else 0L
+  list(new = as.integer(new_n), ln2 = as.integer(ln2_n), stock = as.integer(stock_n))
+}
+
+# Segmented budget bar: Spent (blue) + Committed (amber) on a light track. Inputs are plain numbers.
+dash_budget_segments <- function(limit, spent, committed) {
+  lim <- suppressWarnings(as.numeric(limit)); sp <- suppressWarnings(as.numeric(spent)); co <- suppressWarnings(as.numeric(committed))
+  sp[is.na(sp)] <- 0; co[is.na(co)] <- 0
+  if (!is.finite(lim) || lim <= 0) return(list(spent = 0, committed = 0, remaining_pct = NA_real_))
+  s <- min(100, 100 * sp / lim); c2 <- min(100 - s, 100 * co / lim)
+  list(spent = s, committed = c2, remaining_pct = max(0, 100 - s - c2))
 }
 
 record_detail_ui <- function(df, title = "Record details", link_columns = character(), link_renderer = NULL) {

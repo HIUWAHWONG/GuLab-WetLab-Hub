@@ -299,6 +299,7 @@ ui <- fluidPage(
     tags$script(src="settings-align.js?v=1"),
     tags$script(src="ui-polish.js?v=2"),
     tags$script(src="live-sync.js?v=1"),
+    tags$script(src = "gulab-polish.js?v=1", defer = NA),
     tags$script(src = "phase3.js?v=1", defer = NA),
     tags$link(rel = "stylesheet", href = paste0("gulab-core.css?v=", tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0"))),
     tags$script(src = paste0("gulab-core.js?v=", tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0")), defer = NA),
@@ -1092,16 +1093,33 @@ server <- function(input, output, session) {
   })
   output$task_budget_bars <- renderUI({
     data<-task_budget();data<-data[data$Status=="Active",,drop=FALSE]
-    if(!nrow(data))return(p(class="task-note","No active funding projects."))
-    tagList(lapply(seq_len(nrow(data)),function(i){row<-data[i,,drop=FALSE]; pct<-suppressWarnings(as.numeric(row$Utilization)); if(is.na(pct))pct<-0
-      lim<-suppressWarnings(as.numeric(row[["Cycle Limit"]]));used<-suppressWarnings(as.numeric(row[["Used / committed"]]))
-      rem<-if(is.finite(lim)&&is.finite(used))currency_text(max(0,lim-used))else"n/a"
-      div(class="p4-budget-row is-split",title=paste("Fulfilled",currency_text(row$Fulfilled),"| Pending",currency_text(row$Pending),"|",row[["Counted Lines"]],"lines"),
+    if(!nrow(data))return(ui_empty_card("No active funding projects yet.", icon = "\u25CE"))
+    tagList(lapply(seq_len(nrow(data)),function(i){row<-data[i,,drop=FALSE]
+      lim<-suppressWarnings(as.numeric(row[["Cycle Limit"]]));sp<-suppressWarnings(as.numeric(row$Fulfilled));co<-suppressWarnings(as.numeric(row$Pending))
+      seg<-dash_budget_segments(lim,sp,co); rem<-if(is.finite(lim))max(0,lim-sum(c(sp,co),na.rm=TRUE))else NA_real_
+      left<-if(is.na(seg$remaining_pct))"n/a" else paste0(as.integer(round(seg$remaining_pct)),"% left")
+      div(class="p4-budget-row is-split",title=paste("Spent",currency_text(sp),"| Committed",currency_text(co),"|",row[["Counted Lines"]],"lines"),
         strong(row[["Project ID"]]),
-        div(class="p4-bar",div(class=paste("p4-bar-fill",if(pct>=1)"is-over" else if(pct>=.8)"is-high"),style=sprintf("width:%d%%",as.integer(min(100,round(100*pct)))))),
-        span(class="p4-budget-n",paste0(as.integer(round(100*pct)),"%")),
-        span(class="p4-budget-sub",paste0("Spent ",currency_text(row[["Used / committed"]])," of ",currency_text(row[["Cycle Limit"]])," \u00b7 Remaining ",rem)))}),
+        div(class="bud-bar",div(class="bud-spent",style=sprintf("width:%.1f%%",seg$spent)),div(class="bud-committed",style=sprintf("width:%.1f%%",seg$committed))),
+        span(class=paste("bud-pill",if(!is.na(seg$remaining_pct)&&seg$remaining_pct<=20)"is-low"),left),
+        span(class="p4-budget-sub",paste0("Spent ",currency_text(sp)," \u00b7 Committed ",currency_text(co)," \u00b7 Available ",if(is.finite(rem))currency_text(rem)else"n/a")))}),
+      div(class="bud-legend",span(class="k-spent","Spent"),span(class="k-comm","Committed"),span(class="k-free","Available")),
       div(class="p4-card-foot",actionButton("task_all_budgets","All projects \u2192",class="dash-card-link")))
+  })
+  output$p4_lab_pulse_card <- renderUI({
+    req(p4_is_admin(store)); dashboard_data()
+    req_df <- if (policy_allows(store, "purchase.view")) task_requests() else data.frame()
+    led <- tryCatch(stock_ledger_normalize(get_sheet(store, "Usage")), error = function(e) data.frame())
+    k <- dash_lab_pulse_counts(req_df, led)
+    pulse <- function(n, label) {
+      tags$div(class = paste("pulse-tile", if (n == 0L) "is-zero"), span(class = "pulse-n", n), span(class = "pulse-l", label)) }
+    acts <- tryCatch({ a <- read_audit_log(store, 4L); a[seq_len(min(4L, nrow(a))), , drop = FALSE] }, error = function(e) NULL)
+    feed <- if (is.data.frame(acts) && nrow(acts)) lapply(seq_len(nrow(acts)), function(i)
+      div(class = "pulse-feed-row", span(class = "pulse-who", acts$User[i]), span(class = "pulse-what", acts$Action[i]), span(class = "pulse-when", acts$Time[i]))) else
+      ui_gentle_hint("Quiet week so far \u2014 new requests, tank take-outs and stock changes will show up here.", icon = "\u263C")
+    div(class = "p4-card pulse-card", div(class = "p4-card-h", "Lab Pulse", span(class = "pulse-sub", "last 7 days")),
+      div(class = "pulse-tiles", pulse(k$new, "New requests"), pulse(k$ln2, "LN2 used"), pulse(k$stock, "To stock")),
+      div(class = "pulse-feed-h", "Recent activity"), div(class = "pulse-feed", feed))
   })
   output$task_funnel <- renderUI({
     req(policy_allows(store, "purchase.view"));df<-task_requests();status<-task_values(df,c("^Status$"))
