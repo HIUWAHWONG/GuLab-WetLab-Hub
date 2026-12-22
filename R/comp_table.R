@@ -188,7 +188,14 @@ requisition_erp_link_text <- function(df) {
 
 requisition_erp_cell_callback <- function(display) {
   k <- match("ERP Order", names(display)); if (is.na(k)) return("")
-  paste0("function erpCells(){table.rows({page:'current'}).every(function(){var c=$(table.cell(this.index(),", k - 1L, ").node()),v=String(this.data()[", k - 1L, "]||'');c.removeClass('req-erp-none req-erp-linked');if(v==='Awaiting ERP order')c.addClass('req-erp-none');else if(v&&v!=='Canceled'){c.addClass('req-erp-linked');var p=v.split(' | ');if(p.length>1&&!c.find('.req-erp-sub').length){c.empty().append($('<span></span>').text(p[0])).append($('<span class=\"req-erp-sub\"></span>').text(p.slice(1).join(' | ')));}}});}table.off('draw.erpCell').on('draw.erpCell',erpCells);erpCells();")
+  rd <- match("Request Date", names(display)); ed <- match("Expected Delivery", names(display))
+  rd <- if (is.na(rd)) -1L else rd - 1L; ed <- if (is.na(ed)) -1L else ed - 1L
+  # v1.9.1 "ERP & PO Tracking": purple "Awaiting ERP - Nd" pill, or bold ERP id + mint PO pill + small progress / ETA line. The cell text stays the searchable source.
+  paste0("var erpK=", k - 1L, ",erpRd=", rd, ",erpEd=", ed, ";function erpCells(){table.rows({page:'current'}).every(function(){var d=this.data(),c=$(table.cell(this.index(),erpK).node()),v=String(d[erpK]||'');c.removeClass('req-erp-none req-erp-linked');if(c.data('glDone')===v)return;",
+    "if(v==='Awaiting ERP order'){c.addClass('req-erp-none');var rv=erpRd>=0?String(d[erpRd]||'').substr(0,10):'',t=Date.parse(rv),n=isNaN(t)?null:Math.max(0,Math.floor((Date.now()-t)/864e5));c.empty().append($('<span class=\"erp-pill is-wait\"></span>').text('Awaiting ERP'+(n===null?'':' \\u00b7 '+n+'d')));c.data('glDone',v);return;}",
+    "if(v&&v!=='Canceled'){c.addClass('req-erp-linked');var p=v.split(' | '),po='',prog='',st='';p.slice(1).forEach(function(x){if(/^PO /.test(x))po=x;else if(/received$/.test(x))prog=x;else st=x;});var eta=erpEd>=0?String(d[erpEd]||'').substr(0,10):'';var sub=[prog,eta?'ETA '+eta:''].filter(Boolean).join(' \\u00b7 ');",
+    "var top=$('<div class=\"erp-main\"></div>').append($('<b></b>').text(p[0]));if(po)top.append($('<span class=\"erp-pill is-po\"></span>').text(po));c.empty().append(top);if(sub)c.append($('<div class=\"req-erp-sub\"></div>').text(sub));c.data('glDone',v);}});}",
+    "table.off('draw.erpCell').on('draw.erpCell',erpCells);erpCells();")
 }
 
 requisition_display <- function(df, store = NULL) {
@@ -226,7 +233,7 @@ requisition_display <- function(df, store = NULL) {
   display
 }
 
-requisition_default_columns <- function(columns) intersect(columns,c("Item Description","Project","Total Price","Status","ERP Order","Priority","ERP Requisition","PO Number","Quantity","Requester"))
+requisition_default_columns <- function(columns) intersect(columns,c("Item Description","Project","Total Price","Status","ERP Order","Priority","Request Date","Supplier / Vendor","Quantity","Requester"))
 
 requisition_column_rules <- function(display,selected=NULL) {
   columns<-names(display);visible<-if(is.null(selected))requisition_default_columns(columns)else unique(c("Item Description",as.character(selected)))
@@ -300,7 +307,10 @@ requisition_review_form <- function(ns, row, store, fid = "review_files") {
 
 requisition_dashboard_display <- function(df,store=NULL) {
   display <- requisition_display(ensure_requisition_columns(df),store)
-  fields <- c("Item Description","Status","Total Price","Expected Delivery")  # v1.7.0 compact: Expected Delivery must fit the 60% column
+  # v1.9.1 six tracking columns: Item | Requester | Status | ERP / PO | Waiting (days since request) | Total
+  rd <- if ("Request Date" %in% names(display)) suppressWarnings(as.Date(substr(as.character(display[["Request Date"]]), 1, 10))) else rep(as.Date(NA), nrow(display))
+  display[["Waiting"]] <- ifelse(is.na(rd), "", paste0(pmax(0L, as.integer(Sys.Date() - rd)), "d"))
+  fields <- c("Item Description","Requester","Status","ERP Order","Waiting","Total Price")
   display[,intersect(fields,names(display)),drop=FALSE]
 }
 
@@ -379,7 +389,7 @@ requisition_inline_admin_callback <- function(requests,display,store,ns) {
       "function ownMark(){table.rows().every(function(){var d=this.data(),i=this.index();if(d&&ownEdit[String(d[0])])ownCols.forEach(function(c){var n=table.cell(i,c).node();if(n)$(n).attr('title','Double-click this row to edit your request (until it is Approved)').addClass('req-own-editable').css('border-bottom','1px dashed #9db0e8');});});}",
       "table.off('.ownEdit');table.on('dblclick.ownEdit','tbody tr',function(){var d=table.row(this).data();if(d&&ownEdit[String(d[0])])setTimeout(function(){var b=document.getElementById(ownBtn);if(b)b.click();},500);});table.on('draw.ownEdit',ownMark);ownMark();"))
   }
-  columns<-setNames(match(c("Total Price","ERP Requisition"),names(display))-1L,c("total","erp"))
+  columns<-setNames(match(c("Total Price","ERP Order"),names(display))-1L,c("total","erp"))
   tokens<-setNames(lapply(seq_len(nrow(requests)),function(i)requisition_row_token(requests[i,,drop=FALSE])),as.character(requests[["Record ID"]]))
   values<-setNames(lapply(seq_len(nrow(requests)),function(i){row<-requests[i,,drop=FALSE];known<-nzchar(requisition_value(row,"Total Price"))||nzchar(requisition_value(row,"Price Per UOM"));list(total=if(known)as.character(requisition_amounts(row)[1L])else"",erp=requisition_capture_reference(requisition_value(row,"ERP Requisition ID"),requisition_value(row,"ERP Business Unit"))$display)}),as.character(requests[["Record ID"]]))
   paste0("var adminColumns=",jsonlite::toJSON(as.list(columns),auto_unbox=TRUE),",adminTokens=",jsonlite::toJSON(tokens,auto_unbox=TRUE),",adminValues=",jsonlite::toJSON(values,auto_unbox=TRUE),";",

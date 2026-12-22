@@ -1062,3 +1062,12 @@ gulab_page_hint <- function(page) {
   if (is.null(txt)) return(NULL)
   div(class = "page-hint", tags$b(txt[[1]]), " \u2014 ", txt[[2]])
 }
+
+# Dashboard table helper JS: full item name on hover; "Waiting" turns into a soft amber pill after 7 days.
+dash_waiting_js <- function(display) {
+  w <- match("Waiting", names(display)); i <- match("Item Description", names(display))
+  paste0("function glDash(){table.rows({page:'current'}).every(function(){var d=this.data();",
+    if (!is.na(i)) paste0("var a=$(table.cell(this.index(),", i - 1L, ").node());a.attr('title',$('<div>').html(String(d[", i - 1L, "]||'')).text());") else "",
+    if (!is.na(w)) paste0("var c=$(table.cell(this.index(),", w - 1L, ").node()),n=parseInt(String(d[", w - 1L, "]||''),10);c.toggleClass('is-late',!isNaN(n)&&n>7);") else "",
+    "});}table.off('draw.glDash').on('draw.glDash',glDash);glDash();")
+}

@@ -91,7 +91,7 @@ inventory_module_server <- function(id, store, definitions) {
             tank_no <- ifelse(inventory_location_code_matches(d[["Location Code"]], "LN2-TANK-1"), "1", "2")
             item <- paste0('<div class="p4-item"><b>', esc(d$Item), '</b><span class="p4-cat">', esc(d$Category), '</span></div>')
             loc <- paste0('<span class="p4-loc" title="', esc(d$Location), '">', esc(d$Location), '</span>', ifelse(has_tank, paste0(' <button type="button" class="btn btn-sm inv-go-tank p4-view" data-tank="', tank_no, '" title="Show the slots in the tank">\U0001F4CD View</button>'), ""))
-            take <- ifelse(d$.can_take, paste0('<button type="button" class="btn btn-sm p4-act p4-take" data-key="', esc(d$.asset_key), '" data-id="', esc(d$.item_id), '" title="Take out one (-1)">-1</button>'), "")
+            take <- ifelse(d$.can_take, paste0('<button type="button" class="btn btn-sm p4-act p4-take" data-key="', esc(d$.asset_key), '" data-id="', esc(d$.item_id), '" title="Take out one (-1)">-1</button><button type="button" class="btn btn-sm p4-act p4-add" data-key="', esc(d$.asset_key), '" data-id="', esc(d$.item_id), '" title="Add one (+1)">+1</button>'), "")
             act <- paste0('<span class="p4-actwrap">', take, '<button type="button" class="btn btn-sm p4-act p4-reorder" data-name="', esc(d$Item), '" data-id="', esc(d$.item_id), '" title="Request this item again">Re-order</button></span>')
             out <- data.frame(Item = item, Available = esc(d$Available), Location = loc, `Key Specs` = paste0('<span class="p4-clip" title="', esc(d$`Key Specs`), '">', esc(d$`Key Specs`), '</span>'), `Last Updated` = esc(d$`Last Updated`), Actions = act, `Item ID` = paste0('<span class="p4-id">', esc(d$.item_id), '</span>'), .asset_key = d$.asset_key, .item_id = d$.item_id, check.names = FALSE, stringsAsFactors = FALSE)
             n <- ncol(out)
@@ -100,6 +100,7 @@ inventory_module_server <- function(id, store, definitions) {
             DT::datatable(out, rownames = FALSE, selection = "none", escape = FALSE, options = opts, class = "stripe hover",
                 callback = htmlwidgets::JS(sprintf("table.on('click', 'button.inv-go-tank', function(e){ e.stopPropagation(); var r = table.row($(this).closest('tr')).data(); Shiny.setInputValue('go_tank', {tank: $(this).data('tank'), q: r[r.length-1], t: Date.now()}, {priority: 'event'}); });
                   table.on('click', 'button.p4-take', function(e){ e.stopPropagation(); Shiny.setInputValue('inventory-asset_' + $(this).data('key') + '-quick_take', {id: String($(this).data('id')), t: Date.now()}, {priority: 'event'}); });
+                  table.on('click', 'button.p4-add', function(e){ e.stopPropagation(); Shiny.setInputValue('inventory-asset_' + $(this).data('key') + '-quick_add', {id: String($(this).data('id')), t: Date.now()}, {priority: 'event'}); });
                   table.on('click', 'button.p4-reorder', function(e){ e.stopPropagation(); Shiny.setInputValue('p4_reorder', {name: String($(this).data('name')), id: String($(this).data('id')), t: Date.now()}, {priority: 'event'}); });
                   table.on('dblclick', 'tbody tr', function(){ var r = table.row(this).data(); if (r) Shiny.setInputValue('%s', {key: r[r.length-2], id: r[r.length-1]}, {priority: 'event'}); });", ns("all_open"))))
         }, server = FALSE)
