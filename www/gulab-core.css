@@ -3269,3 +3269,25 @@ html body #shiny-modal .modal-dialog:has(.req-form-essential) label.control-labe
 html body #shiny-modal .modal-dialog:has(.req-form-essential) .form-control:not(textarea), html body #shiny-modal .modal-dialog:has(.req-form-essential) .selectize-input { min-height: 34px; height: 34px; padding-top: 5px; padding-bottom: 5px; }
 html body #shiny-modal .modal-dialog:has(.req-form-essential) .record-form-grid { gap: 0 14px; }
 html body #shiny-modal .modal-dialog:has(.req-form-essential) .req-form-section { margin-top: 4px; }
+
+/* v1.8.2 New lab request: 12-column content-sized grid */
+html body #shiny-modal .modal-dialog:has(.req-form-essential) .req-grid12,
+html body #shiny-modal .modal-dialog:has(.req-form-essential) .req-more-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 10px 12px; align-items: start; }
+html body #shiny-modal .modal-dialog:has(.req-form-essential) .req-more-grid > * { grid-column: span 6; }
+html body #shiny-modal .modal-dialog:has(.req-form-essential) .req-grid12 .form-group,
+html body #shiny-modal .modal-dialog:has(.req-form-essential) .req-grid12 .shiny-input-container { margin-bottom: 0; width: 100% !important; min-width: 0; }
+.req-grid12 .req-cell { min-width: 0; }
+.req-grid12 .req-contents { display: contents; }
+.req-grid12 .req-link-wrap { display: flex; gap: 6px; align-items: flex-start; }
+.req-grid12 .req-link-wrap > .req-open-link { margin-top: 22px; }
+.req-grid12 .req-link-wrap > .shiny-input-container, .req-grid12 .req-link-wrap > .form-group { flex: 1 1 auto; min-width: 0; }
+.req-open-link { flex: 0 0 auto; height: 34px; line-height: 32px; padding: 0 10px; border: 1px solid #cfe0f5; border-radius: 6px; background: #eaf3ff; color: #1d5fa8; font-size: 12.5px; text-decoration: none; white-space: nowrap; }
+.req-open-link:hover { background: #dcebfd; text-decoration: none; color: #164d8a; }
+.req-open-link.is-disabled { background: #f5f6f8; border-color: #e3e7ee; color: #a3acba; cursor: not-allowed; pointer-events: auto; }
+.req-grid12 .req-total-cell { display: flex; align-items: center; min-height: 34px; margin-top: 22px; color: #1f2a3a; font-size: 13.5px; font-weight: 600; }
+.req-grid12 .req-total-cell .req-subtotal { margin: 0; color: inherit; }
+.req-grid12 .req-priority-cell .text-muted { display: none; }
+.req-grid12 .req-priority-cell:hover .text-muted { display: block; position: absolute; z-index: 5; background: #fff; border: 1px solid #e3e7ee; border-radius: 6px; padding: 6px 8px; max-width: 260px; }
+.req-grid12 .req-priority-cell { position: relative; }
+@media (max-width: 760px) { html body #shiny-modal .req-grid12 > .req-cell, html body #shiny-modal .req-contents > .req-cell { grid-column: span 6 !important; } }
+@media (max-width: 520px) { html body #shiny-modal .req-grid12 > .req-cell, html body #shiny-modal .req-contents > .req-cell, html body #shiny-modal .req-more-grid > * { grid-column: 1 / -1 !important; } }

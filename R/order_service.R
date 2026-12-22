@@ -1633,8 +1633,8 @@ requisition_subtotal_script <- function() tags$script(HTML("(function(){if(windo
 function num(el){if(!el)return NaN;var v=parseFloat(String(el.value).replace(/,/g,''));return v}
 function vis(el){return !!(el&&el.offsetParent!==null)}
 function upd(){document.querySelectorAll('.req-subtotal').forEach(function(h){var p=document.getElementById(h.dataset.price),q=document.getElementById(h.dataset.qty),u=num(p);
-if(!isFinite(u)){h.textContent='Estimated subtotal: enter a unit price';return}
-var n=vis(q)?num(q):1;if(!isFinite(n)||n<=0)n=1;h.textContent='Estimated subtotal: $'+(u*n).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})+'  ('+u+' \u00d7 '+n+')'})}
+if(!isFinite(u)){h.textContent='Estimated total: enter a unit price';return}
+var n=vis(q)?num(q):1;if(!isFinite(n)||n<=0)n=1;h.textContent='Estimated total: $'+(u*n).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})+'  ('+u+' \u00d7 '+n+')'})}
 document.addEventListener('input',upd);document.addEventListener('change',upd);document.addEventListener('shiny:value',function(){setTimeout(upd,50)});setInterval(upd,700);})();"))
 
 # ---- Quote PDF storage: DATA_ROOT/quotes/<Record ID>_<YYYYMMDD>_<item>.pdf ; the record keeps the path relative to DATA_ROOT ----

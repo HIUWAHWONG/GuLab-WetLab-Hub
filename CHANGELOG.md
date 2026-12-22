@@ -1,5 +1,10 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.8.2 (2026-12-22)
+New lab request form rebuilt on a 12-column grid sized to field content (several short fields per row). No schema or data changes.
+- Row 1 Requester / Request type / Item type (4:5:3); row 2 Item description / Product link (7:5) with a light `Open` button that opens the link in a new tab (greyed out until the box holds a valid http/https URL); row 3 Quantity, Unit, Unit price and a live `Estimated total` on the same line (2:2:3:5); row 4 Suggested supplier / Catalog # / Package size (5:4:3); row 5 Operator / Request date / Delivery location (3:3:6); row 6 Category / Funding project / Quote PDF (3:4:5); row 7 Priority, Physical state, Purpose.
+- Row gap 10px, column gap 12px; narrow windows fall back to 2 columns, then 1. Delivery contact, Ship to, other notes and the rarely used supplier fields moved into `More`.
+
 ## v1.8.1 (2026-12-22)
 Softer buttons and a more compact New lab request form. CSS only; no schema or data changes.
 - Primary buttons (`Submit request`, `New request`, Save, etc.) are now light blue (`#EEF4FF`, text `#1E40AF`, border `#BFDBFE`, slightly darker on hover) instead of solid black. Secondary buttons are light grey-white with a thin border, 6px radius, 32px height.
