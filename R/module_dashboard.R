@@ -24,7 +24,7 @@ dash_board_layout <- function(store, admin, budget_ui = NULL, action_ui = NULL) 
         if (policy_allows(store, "purchase.view")) div(class = "p4-card dash-list-card", uiOutput("dashboard_requisitions_panel")))))
   }
   div(class = "dash-board p4-dash dash-2col",
-    div(class = "dash-board-left", action_ui),
+    div(class = "dash-board-left", action_ui, uiOutput("p4_lab_pulse_card")),
     div(class = "dash-board-right", budget_ui,
       if (policy_allows(store, "purchase.view") || policy_allows(store, "inventory.view")) div(class = "p4-card dash-list-card", uiOutput("dashboard_requisitions_panel"))))
 }

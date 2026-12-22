@@ -1,5 +1,13 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.9.0 (2026-12-22)
+Calm design layer. No schema, data or workflow changes.
+- New `ui_gentle_hint()` (one slim line with a soft blue rule) replaces plain notes in the New request form; ERP fields note reads "Optional ERP & accounting fields".
+- Friendlier empty states (`empty_state()` with icon, `ui_empty_card()` with one action).
+- Bottom-right toast (`gulab_toast()`, `window.gulabToast`): every copy-to-clipboard shows "Copied to clipboard"; Shiny notifications now use the same light pill style instead of black blocks.
+- Dashboard: 380px action column; new Lab Pulse card (new requests, LN2 used, to stock in 7 days, plus 4 latest activity rows); project budgets use a Spent / Committed / Available segmented bar with a remaining-% pill; zero counts fade to light grey.
+- CSS: canvas/card tokens, tabular numbers, selectize height fix, light buttons.
+
 ## v1.8.3 (2026-12-22)
 - New lab request form rebuilt as a clean 12-column grid (no more patching the old layout): one Quantity and one Unit box, the Requester dropdown no longer covers the item field (selectize height is auto), and the Product link "Open" button stays inside the dialog.
 - Removed duplicate `metrics` / `stock_banner` code in the requisitions module.

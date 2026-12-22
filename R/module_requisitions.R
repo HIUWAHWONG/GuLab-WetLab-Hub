@@ -114,12 +114,12 @@ requisition_request_form <- function(ns, prefix = "request", row = NULL, recipie
     requisition_shipto_input(id("ship"), "Ship to", val("Ship To"), store, requester),
     textAreaInput(id("notes"), "Other notes", val("Notes"), rows = 2))
   tagList(
-    p(class = "task-note", "Enter the item name or paste a product link; that is enough to submit. Quantity and unit price are optional and help the buyer and budget checks."),
+    ui_gentle_hint("Tip: an item name or a product link is enough to submit. Internal priority helps lab triage, while actual shipping speed depends on ERP approval."),
     if (prefix == "request") uiOutput(ns("request_duplicate_notice")),
     essential,
     tags$details(class = "req-form-section", open = NA, tags$summary("More: supplier details, delivery contact and notes"), more),
     tags$details(class = "req-form-section req-erp-section", tags$summary("ERP fields (optional)"),
-      p(class = "req-erp-note", "For Buyer / Admin use only \u2014 lab members can ignore this section."),
+      ui_gentle_hint("Optional ERP & accounting fields \u2014 usually filled by the lab buyer during checkout.", tone = "note"),
       div(class = "record-form-grid req-more-grid",
         selectInput(id("type"), "ERP requisition type", requisition_choices(requisition_types, type, !is.null(row)), selected = type),
         textInput(id("master"), "COH Item Master ID", val("Item Master ID")),
