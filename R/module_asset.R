@@ -208,11 +208,22 @@ asset_module_server <- function(id, store, definition, active = function() TRUE)
                 quick_last(list(id = id, usage = res$usage_id, sheet = definition$sheet, t = Sys.time()))
                 safe_append_audit_log(store, "Quick take out", definition$sheet, id, field = "Stock Quantity", old_value = stock_fmt(res$old), new_value = stock_fmt(res$new), details = "Quick -1")
                 table_refresh(table_refresh() + 1L)
-                showNotification(tagList(paste0("Took 1 out. ", stock_fmt(res$new), " left. \u2713 Verified. "), actionLink(ns("quick_undo"), "Undo", style = "font-weight:700")), id = ns("quick_toast"), duration = 5, type = "message")
+                gulab_toast(session, "Stock updated \u00b7 Today"); showNotification(tagList(paste0("Took 1 out. ", stock_fmt(res$new), " left. \u2713 Verified. "), actionLink(ns("quick_undo"), "Undo", style = "font-weight:700")), id = ns("quick_toast"), duration = 5, type = "message")
             }, error = function(e) showNotification(conditionMessage(e), type = "error", duration = 7))
         })
         observeEvent(input$view_layout_d, { rec <- selected_record(); req(!is.null(rec), nrow(rec) == 1L); drawer_open(FALSE); f <- tryCatch(ln2_first_slot_of(as.character(rec[["Item ID"]][1])), error = function(e) NULL)
             if (is.null(f)) return(showNotification("No vials of this item are on a tank layout yet.", type = "warning")); store$layout_focus <- c(f, list(t = as.numeric(Sys.time()), item_id = as.character(rec[["Item ID"]][1]))) })
+        observeEvent(input$quick_add, {
+            tryCatch({
+                if (!policy_allows(store, "inventory.edit")) stop("You do not have permission to change stock.")
+                id <- as.character(input$quick_add$id %||% ""); if (!nzchar(id)) stop("Item not found.")
+                if (definition$sheet %in% cell_line_sheets) stop("Cell lines and PDXs are counted from the tank layout. Use View in Layout and Put in.")
+                res <- inventory_quick_add(store, definition$sheet, id, stock_user(store))
+                safe_append_audit_log(store, "Quick add", definition$sheet, id, field = "Stock Quantity", old_value = stock_fmt(res$old), new_value = stock_fmt(res$new), details = "Quick +1")
+                table_refresh(table_refresh() + 1L)
+                gulab_toast(session, paste0("Stock updated \u00b7 ", stock_fmt(res$new), " \u00b7 Today"))
+            }, error = function(e) showNotification(conditionMessage(e), type = "error", duration = 7))
+        })
         observeEvent(input$quick_undo, {
             tryCatch({
                 q <- quick_last(); if (is.null(q) || as.numeric(difftime(Sys.time(), q$t, units = "secs")) > 8) stop("Too late to undo.")

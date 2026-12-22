@@ -1205,8 +1205,8 @@ server <- function(input, output, session) {
   output$dashboard_requisitions <- renderDT({
     d <- dash_view_data(); df <- if (d$kind == "requisitions") requisition_dashboard_display(d$df, store) else d$df
     h <- if (policy_allows(store, "funding.view")) "max(200px, calc(100vh - 660px))" else "max(240px, calc(100vh - 300px))"
-    datatable(df, rownames = FALSE, class = "stripe hover", callback = htmlwidgets::JS(task_status_callback(df)),
-              options = list(paging = FALSE, scrollX = FALSE, autoWidth = FALSE, scrollY = h, scrollCollapse = FALSE, dom = "ti", columnDefs = local({ w <- c(PO = "110px", Status = "125px", `Expected Delivery` = "135px", `Request Date` = "100px", `Order Date` = "100px", `Received Date` = "110px", `Total Price` = "90px")
+    datatable(df, rownames = FALSE, class = "stripe hover", callback = htmlwidgets::JS(paste0(task_status_callback(df), if (d$kind == "requisitions") paste0(requisition_erp_cell_callback(df), dash_waiting_js(df)) else "")),
+              options = list(paging = FALSE, scrollX = FALSE, autoWidth = FALSE, scrollY = h, scrollCollapse = FALSE, dom = "ti", columnDefs = local({ w <- c(PO = "110px", Status = "125px", `ERP Order` = "190px", Waiting = "86px", `Expected Delivery` = "135px", `Request Date` = "100px", `Order Date` = "100px", `Received Date` = "110px", `Total Price` = "90px")
                 w <- w[names(w) %in% names(df)]; lapply(seq_along(w), function(k) list(targets = which(names(df) == names(w)[k]) - 1L, width = w[[k]], className = "req-nowrap")) }))) # po_col_width / v1.7.0 fixed widths so dates and status are never clipped
   })
   output$dashboard_categories <- renderDT({

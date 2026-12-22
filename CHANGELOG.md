@@ -1,5 +1,11 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.9.1 (2026-12-22)
+- Requisitions: the ERP Order column is now "ERP & PO Tracking": purple `Awaiting ERP · Nd` pill, or bold ERP id + green PO pill with a small `x/y received · ETA` line. Request Date and Supplier replace the separate ERP Requisition / PO Number columns by default (still available under Columns). Double-click editing of the ERP requisition now works on the merged column.
+- Dashboard "Requisitions still waiting": Item | Requester | Status | ERP / PO | Waiting | Total; items older than 7 days get a soft amber dot; hover shows the full item name.
+- Inventory: new `+1` quick button next to `-1` (writes a Usage row, refreshes Last Updated, shows a "Stock updated" toast).
+- LN2 safeguards (skip occupied slots, Overwrite existing, clear confirmation, Undo) were already in v1.8.x and are unchanged.
+
 ## v1.9.0 (2026-12-22)
 Calm design layer. No schema, data or workflow changes.
 - New `ui_gentle_hint()` (one slim line with a soft blue rule) replaces plain notes in the New request form; ERP fields note reads "Optional ERP & accounting fields".

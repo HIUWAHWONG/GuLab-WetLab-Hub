@@ -77,6 +77,22 @@ inventory_quick_take <- function(store, sheet, item_id, user, qty = 1, today = f
   usage_id <- tail(stock_ledger_normalize(get_sheet(store, "Usage"))[["Usage ID"]], 1)
   list(old = old, new = new, usage_id = usage_id)
 }
+# One-click "+1" (v1.9.1): add qty to stock, stamp Last Verified / Last Updated, write a Usage row (negative usage = stock added). Returns list(old, new, usage_id).
+inventory_quick_add <- function(store, sheet, item_id, user, qty = 1, today = format(Sys.Date(), "%Y-%m-%d")) {
+  df <- get_sheet(store, sheet); idc <- find_col(df, c("^Item ID$")); sc <- inventory_stock_column(df)
+  if (is.null(idc) || is.null(sc)) stop("This item has no stock quantity.")
+  i <- which(trimws(as.character(df[[idc]])) == trimws(item_id)); if (length(i) != 1L) stop("Item not found. Refresh and try again.")
+  old <- stock_num(df[[sc]][i]); if (is.na(old)) old <- 0
+  new <- old + qty; df <- p3_ensure_cols(df, p3_verify_columns)
+  df[[sc]][i] <- stock_fmt(new); df[["Last Verified Date"]][i] <- today; df[["Legacy Status"]][i] <- ""
+  for (dc in intersect(c("Last Updated", gulab_inv_date_col), names(df))) df[[dc]][i] <- today
+  set_sheet(store, sheet, df)
+  nm <- find_col(df, c("^Item Name$", "^Name$"))
+  stock_ledger_append(store, list(list(`Item ID` = item_id, `Item Name` = if (!is.null(nm)) as.character(df[[nm]][i]) else "", User = user, Quantity = stock_fmt(qty), Purpose = "Quick add (+1)",
+    `Entry Type` = "Quick Add", Category = sheet, `Book Quantity` = stock_fmt(old), `Counted Quantity` = stock_fmt(new), `Entry Time` = format(Sys.time(), "%H:%M"))))
+  usage_id <- tail(stock_ledger_normalize(get_sheet(store, "Usage"))[["Usage ID"]], 1)
+  list(old = old, new = new, usage_id = usage_id)
+}
 # Undo of a quick take: put the quantity back and mark the Usage row voided.
 inventory_quick_undo <- function(store, sheet, item_id, usage_id, user) {
   df <- get_sheet(store, sheet); idc <- find_col(df, c("^Item ID$")); sc <- inventory_stock_column(df)

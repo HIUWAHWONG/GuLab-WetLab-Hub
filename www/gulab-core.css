@@ -3393,3 +3393,13 @@ html body .p4-budget-row.is-split { grid-template-columns: minmax(90px, 140px) m
 .bud-legend { display: flex; gap: 14px; font-size: 11.5px; color: #64748B; margin-top: 6px; }
 .bud-legend span::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; background: #F1F5F9; border: 1px solid #E2E8F0; }
 .bud-legend .k-spent::before { background: #2563EB; border-color: #2563EB; } .bud-legend .k-comm::before { background: #F59E0B; border-color: #F59E0B; }
+
+/* ===== v1.9.1 ERP & PO Tracking cell, +1 button ===== */
+.erp-main { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+.erp-pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; line-height: 18px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.erp-pill.is-wait { background: #EDE9FE; color: #5B21B6; }
+.erp-pill.is-po { background: #DCFCE7; color: #166534; }
+td.req-erp-linked .req-erp-sub { display: block; margin-top: 2px; font-size: 11.5px; color: #64748B; }
+html body .p4-actwrap .p4-add { margin-right: 4px; }
+html body td.is-late { color: #92400E; font-weight: 600; font-variant-numeric: tabular-nums; }
+html body td.is-late::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #F59E0B; margin-right: 6px; }
