@@ -1,5 +1,13 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.11.0 (2026-12-23)
+Xook Lab mounted inside Wet Hub (read-only; nothing in the Xook folder is changed).
+- `/xook/` serves `C:\INV\Xook\index.html` and `/xook/<path>` serves `C:\INV\Xook\<path>` on Wet Hub's own port, so remote users reach it too. Folder is configurable with `GULAB_XOOK_DIR`; if it does not exist the mount and the card are off.
+- Low-priority fallback after all Wet Hub routes and assets: Xook's root-relative links (`/js/...`, `/css/...`, `/seo/...`, `/guides.html`, `/fcs-viewer-calculator.html`) resolve to files in the Xook folder. Wet Hub's `/` is untouched. Dot-folders (`.git`) and `..` paths are blocked.
+- `/sw.js` and `/xook/sw.js` return a no-op worker so Xook's PWA never takes over Wet Hub or caches pages.
+- Dashboard entry card "Xook Lab Calculators & Data Tube" (opens `/xook/` in a new tab).
+- Note: `/xook` has no Wet Hub login, same as the port itself.
+
 ## v1.10.0 (2026-12-22)
 Inventory policy and restock loop.
 - **Replenishment policy columns** (idempotent, backed up to `backups/phase3_columns/` first): `Replenishment Mode` (Critical / Scheduled / On-Demand), `Target Max Stock`, `Pack Multiplier`, `Storage Temp` on every INV_* table with a stock quantity (not INV_PC / INV_Equipment). First-time defaults: Minimum Stock > 0 -> Critical; Consumables without a minimum -> Scheduled; otherwise On-Demand. Target = max(2 x Minimum, stock, 1); Pack Multiplier = 1; Storage Temp guessed from the location code. Mode and Temp are double-click dropdowns and appear in the detail drawer and forms.
