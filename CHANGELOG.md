@@ -1,5 +1,9 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.11.3 (2026-12-23)
+- Auto-update no longer stops with "Checked-out branch is 'fatal: ambiguous argument HEAD...'". A folder whose git repo has no valid HEAD, or a detached HEAD, is now treated as a non-git folder and updates through the verified GitHub download (data untouched, backup + roll back as before). Branch is read with `symbolic-ref`, never parsed from error text.
+- New `tools\Repair_Update.bat`: sets a broken `.git` aside (renamed `.git_broken_<time>`, nothing deleted) so the updater can run.
+
 ## v1.11.2 (2026-12-23)
 - Xook: clean URLs now work on refresh. If `/xook/<path>` (or the root-relative fallback) has no exact file and does not end in `.html`, `<path>.html` is served (e.g. `/xook/fcs-viewer-calculator` -> `fcs-viewer-calculator.html`) before returning 404.
 
