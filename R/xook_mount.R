@@ -32,7 +32,7 @@ xook_file_response <- function(f, head = FALSE) {
     wasm = "application/wasm", woff2 = "font/woff2", woff = "font/woff", ttf = "font/ttf",
     {m <- tryCatch(mime::guess_type(f), error = function(e) NULL); if (is.null(m) || is.na(m)) "application/octet-stream" else m})
   body <- if (head) raw(0) else readBin(f, "raw", file.info(f)$size)
-  shiny::httpResponse(200, content_type = type, content = body, headers = list("Cache-Control" = "no-cache"))
+  shiny::httpResponse(200, content_type = type, content = body, headers = list("Cache-Control" = "no-cache, must-revalidate"))
 }
 
 # Returns an httpResponse for /xook*, the harmless service-worker stub, or a root-relative Xook asset; NULL otherwise (Wet Hub continues).

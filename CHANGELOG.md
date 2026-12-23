@@ -1,5 +1,8 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.11.5 (2026-12-23)
+- Xook: static assets are served with `Cache-Control: no-cache, must-revalidate`, so a refresh always shows files newly synced into the Xook folder. (Clean-URL `.html` fallback was already in v1.11.2.)
+
 ## v1.11.4 (2026-12-23)
 - Sidebar regrouped by workflow: Dashboard / Find, STORAGE & CRYO, PURCHASING, ASSETS & STOCK, PROCEDURES & TOOLS, ADMIN. Uniform group-title spacing (18px/6px, 10.5px, #64748B).
 - "Xook" is now "Xook Calculators ↗", styled like every other nav item (36px, 8px radius, no blue/underline, small muted arrow, same glass hover).
