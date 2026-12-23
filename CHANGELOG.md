@@ -1,5 +1,8 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.11.1 (2026-12-23)
+- Xook: removed the wide dashboard banner card; added a sidebar item "Xook" under LAB PROCEDURES (below Protocols), opening `/xook/` in a new tab.
+
 ## v1.11.0 (2026-12-23)
 Xook Lab mounted inside Wet Hub (read-only; nothing in the Xook folder is changed).
 - `/xook/` serves `C:\INV\Xook\index.html` and `/xook/<path>` serves `C:\INV\Xook\<path>` on Wet Hub's own port, so remote users reach it too. Folder is configurable with `GULAB_XOOK_DIR`; if it does not exist the mount and the card are off.

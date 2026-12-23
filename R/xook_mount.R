@@ -63,9 +63,8 @@ xook_wrap_ui <- function(ui) {
   f
 }
 
-xook_dash_card <- function() {
+xook_nav_link <- function() {
   if (!nzchar(gulab_xook_dir())) return(NULL)
-  tags$a(class = "dash-xook", href = "/xook/", target = "_blank", rel = "noopener",
-    span(class = "dash-qa-t", "Xook Lab Calculators & Data Tube"),
-    span(class = "dash-qa-d", "75+ offline molecular & cell biology calculators, .fcs flow cytometry analyzer, biostatistics, and publication-ready figure tools."))
+  tags$a(class = "nav-link-btn", href = "/xook/", target = "_blank", rel = "noopener",
+    span(class = "nav-label", "Xook"))
 }
