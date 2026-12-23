@@ -685,26 +685,13 @@ server <- function(input, output, session) {
     profile <- current_access()
     if (!isTRUE(profile$authorized)) return(NULL)
     tagList(
-      if (policy_allows(store, "dashboard.view")) tagList(
-        div(class = "nav-section-label", "OVERVIEW"),
-        nav_button("go_dashboard", "Dashboard", "dashboard", page, "DB")
-      ),
+      if (policy_allows(store, "dashboard.view")) nav_button("go_dashboard", "Dashboard", "dashboard", page, "DB"),
+      if (policy_allows(store, "inventory.view")) nav_button("go_inventory", "Find", "inventory", page, "FI"),
 
       if (policy_allows(store, "inventory.view")) tagList(
-        div(class = "nav-section-label", "FIND"),
-        nav_button("go_inventory", "Find", "inventory", page, "FI")
-      ),
-
-      if (policy_allows(store, "inventory.view")) tagList(
-        div(class = "nav-section-label", "LIQUID NITROGEN"),
+        div(class = "nav-section-label", "STORAGE & CRYO"),
         nav_button("go_ln2_1", "Tank 1", "ln2_1", page, "L1"),
         nav_button("go_ln2_2", "Tank 2", "ln2_2", page, "L2")
-      ),
-
-      if (policy_allows(store, "inventory.view")) tagList(
-        div(class = "nav-section-label", "LAB PROCEDURES"),
-        nav_button("go_protocols", "Protocols", "protocols", page, "PR"),
-        xook_nav_link()
       ),
 
       if (policy_allows(store, "purchase.view") || policy_allows(store, "funding.view")) tagList(
@@ -713,17 +700,19 @@ server <- function(input, output, session) {
         if(policy_allows(store, "funding.view")) nav_button("go_funding_projects","Funding Projects","funding_projects",page,"FP")
       ),
 
-      if (policy_allows(store, "inventory.view")) tagList( # gulab_equip_open
-        div(class = "nav-section-label", "ASSETS"),
-        nav_button("go_equipment_directory", "Lab Equipment", "equipment_directory", page, "EQ"),
-        if (policy_allows(store, "inventory.edit")) nav_button("go_asset_pc", "Computers", "asset_pc", page, "PC")
-      ),
-
-      if (policy_allows(store, "inventory.count") || policy_allows(store, "inventory.dispose") || policy_allows(store, "reports.view")) tagList(
-        div(class = "nav-section-label", "STOCK & REPORTS"),
+      if (policy_allows(store, "inventory.view") || policy_allows(store, "inventory.count") || policy_allows(store, "inventory.dispose") || policy_allows(store, "reports.view")) tagList( # gulab_equip_open
+        div(class = "nav-section-label", "ASSETS & STOCK"),
+        if (policy_allows(store, "inventory.view")) nav_button("go_equipment_directory", "Lab Equipment", "equipment_directory", page, "EQ"),
+        if (policy_allows(store, "inventory.view") && policy_allows(store, "inventory.edit")) nav_button("go_asset_pc", "Computers", "asset_pc", page, "PC"),
         if (policy_allows(store, "inventory.count")) nav_button("go_count", "Stock Count", "physical_count", page, "PC"),
         if (policy_allows(store, "inventory.dispose")) nav_button("go_disposal", "Disposal", "disposal", page, "DS"),
         if (policy_allows(store, "reports.view")) nav_button("go_reports", "Reports", "reports", page, "RP")
+      ),
+
+      if (policy_allows(store, "inventory.view")) tagList(
+        div(class = "nav-section-label", "PROCEDURES & TOOLS"),
+        nav_button("go_protocols", "Protocols", "protocols", page, "PR"),
+        xook_nav_link()
       ),
 
       if (policy_allows(store, "settings.access")) tagList(

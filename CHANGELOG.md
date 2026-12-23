@@ -1,5 +1,9 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.11.4 (2026-12-23)
+- Sidebar regrouped by workflow: Dashboard / Find, STORAGE & CRYO, PURCHASING, ASSETS & STOCK, PROCEDURES & TOOLS, ADMIN. Uniform group-title spacing (18px/6px, 10.5px, #64748B).
+- "Xook" is now "Xook Calculators ↗", styled like every other nav item (36px, 8px radius, no blue/underline, small muted arrow, same glass hover).
+
 ## v1.11.3 (2026-12-23)
 - Auto-update no longer stops with "Checked-out branch is 'fatal: ambiguous argument HEAD...'". A folder whose git repo has no valid HEAD, or a detached HEAD, is now treated as a non-git folder and updates through the verified GitHub download (data untouched, backup + roll back as before). Branch is read with `symbolic-ref`, never parsed from error text.
 - New `tools\Repair_Update.bat`: sets a broken `.git` aside (renamed `.git_broken_<time>`, nothing deleted) so the updater can run.
