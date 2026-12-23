@@ -16,6 +16,8 @@ xook_resolve_file <- function(root, rel) {
   if (any(startsWith(parts[nzchar(parts)], "."))) return("")
   f <- file.path(root, rel)
   if (dir.exists(f)) f <- file.path(f, "index.html")
+  # v1.11.2: clean URLs from Xook's client-side router (/fcs-viewer-calculator) -> try <path>.html
+  if ((!file.exists(f) || dir.exists(f)) && !grepl("\\.html$", f, ignore.case = TRUE) && !grepl("/$", rel)) f <- paste0(sub("/+$", "", file.path(root, rel)), ".html")
   if (!file.exists(f) || dir.exists(f)) return("")
   f <- normalizePath(f, winslash = "/", mustWork = FALSE)
   if (!startsWith(f, paste0(sub("/+$", "", root), "/"))) return("")
