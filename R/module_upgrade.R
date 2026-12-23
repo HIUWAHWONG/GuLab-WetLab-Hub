@@ -305,7 +305,10 @@ gulab_git <- function(args, root = APP_ROOT, timeout = 90) {
 }
 gulab_is_git_checkout <- function(root = APP_ROOT) {
   if (!dir.exists(file.path(root, ".git"))) return(FALSE)
-  r <- gulab_git(c("rev-parse", "--show-toplevel"), root, 20); r$status == 0L && identical(normalizePath(r$out[1], winslash = "/", mustWork = FALSE), normalizePath(root, winslash = "/", mustWork = FALSE))
+  r <- gulab_git(c("rev-parse", "--show-toplevel"), root, 20); if (!(r$status == 0L && identical(normalizePath(r$out[1], winslash = "/", mustWork = FALSE), normalizePath(root, winslash = "/", mustWork = FALSE)))) return(FALSE)
+  # v1.11.3: a usable checkout needs a valid HEAD (not unborn/broken) that is on a branch (not detached); otherwise the updater uses the GitHub download path.
+  h <- gulab_git(c("rev-parse", "--verify", "--quiet", "HEAD"), root, 20); if (h$status != 0L || !nzchar(h$out[1] %||% "")) return(FALSE)
+  b <- gulab_git(c("symbolic-ref", "--quiet", "--short", "HEAD"), root, 20); b$status == 0L && nzchar(b$out[1] %||% "")
 }
 # Parse every R file in a folder; returns "" when all parse, else the first problem.
 gulab_parse_check <- function(root) {
@@ -317,7 +320,8 @@ gulab_parse_check <- function(root) {
 gulab_git_fast_forward <- function(root = APP_ROOT, remote = "origin", branch = gulab_github_branch(), apply = TRUE, skip_version = "") {
   res <- function(status, message = "", ...) c(list(status = status, message = message), list(...))
   if (!gulab_is_git_checkout(root)) return(res("skipped", "This program folder is not a git checkout."))
-  cur_branch <- gulab_git(c("rev-parse", "--abbrev-ref", "HEAD"), root, 20)$out[1]
+  cb <- gulab_git(c("symbolic-ref", "--quiet", "--short", "HEAD"), root, 20); if (cb$status != 0L) return(res("skipped", "Git HEAD is not on a branch."))
+  cur_branch <- cb$out[1]
   if (!identical(cur_branch, branch)) return(res("skipped", paste0("Checked-out branch is '", cur_branch, "', not '", branch, "'.")))
   dirty <- gulab_git(c("status", "--porcelain", "--untracked-files=no"), root, 30)
   if (dirty$status != 0L) return(res("error", "git status failed.")); if (length(dirty$out[nzchar(dirty$out)])) return(res("skipped", "Tracked program files were changed on this PC; not touching them."))
