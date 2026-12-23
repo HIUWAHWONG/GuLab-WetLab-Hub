@@ -67,6 +67,6 @@ xook_wrap_ui <- function(ui) {
 
 xook_nav_link <- function() {
   if (!nzchar(gulab_xook_dir())) return(NULL)
-  tags$a(class = "nav-link-btn", href = "/xook/", target = "_blank", rel = "noopener",
-    span(class = "nav-label", "Xook"))
+  tags$a(class = "nav-link-btn btn nav-external", href = "/xook/", target = "_blank", rel = "noopener",
+    span(class = "nav-label", "Xook Calculators"), span(class = "nav-ext-arrow", "\u2197"))
 }
