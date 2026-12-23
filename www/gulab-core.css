@@ -3421,5 +3421,3 @@ html body .req-tostock-pill:hover { background: #D1FAE5; }
 .inv-convert-note { font-size: 12px; color: #1a56c4; background: #e8f0fe; border-radius: 6px; padding: 6px 10px; margin: 6px 0; }
 
 /* v1.11.0 Xook entry card (same quiet style as the quick actions) */
-html body a.dash-xook { display: flex; flex-direction: column; gap: 2px; margin: 0 0 14px; padding: 12px 16px; background: #fff; border: 1px solid #E6E4DF; border-radius: 12px; text-decoration: none; }
-html body a.dash-xook:hover { background: #F8F7F4; border-color: #D6D3CB; }

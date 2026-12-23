@@ -703,7 +703,8 @@ server <- function(input, output, session) {
 
       if (policy_allows(store, "inventory.view")) tagList(
         div(class = "nav-section-label", "LAB PROCEDURES"),
-        nav_button("go_protocols", "Protocols", "protocols", page, "PR")
+        nav_button("go_protocols", "Protocols", "protocols", page, "PR"),
+        xook_nav_link()
       ),
 
       if (policy_allows(store, "purchase.view") || policy_allows(store, "funding.view")) tagList(
@@ -1058,10 +1059,9 @@ server <- function(input, output, session) {
     admin <- p4_is_admin(store)
     find_bar <- if(policy_allows(store, "inventory.view"))div(class="dash-find p4-findbar", div(class="dash-find-in", textInput("dash_find",NULL,placeholder="Find anything: item, ID, catalog #, location, box, tank position...",width="100%")), tags$button(type="button",class="btn btn-primary",onclick="Shiny.setInputValue('dash_find_enter',document.getElementById('dash_find').value,{priority:'event'})","Find"), actionButton("dash_find_loc","Browse locations",icon=icon("location-dot"),class="btn-light"), actionButton("overview_refresh","Refresh",icon=icon("rotate"),class="btn-light",title="Recalculate the summaries now (they also update by themselves after every change)"), tags$script(HTML("$(document).off('keydown.dfind').on('keydown.dfind','#dash_find',function(e){if(e.key==='Enter'){Shiny.setInputValue('dash_find_enter',e.target.value,{priority:'event'});}});")))
     quick <- dash_quick_action_strip(store)
-    xook <- xook_dash_card()
-    if(!admin) return(tagList(find_bar, quick, xook, dash_board_layout(store, FALSE)))
+    if(!admin) return(tagList(find_bar, quick, dash_board_layout(store, FALSE)))
     budget_ui <- if(policy_allows(store, "funding.view"))div(class="p4-card",div(class="p4-card-h","Project budgets"),uiOutput("task_budget_bars"))
-    tagList(find_bar, quick, xook, dash_board_layout(store, TRUE, budget_ui = budget_ui, action_ui = dash_cards_ui()),
+    tagList(find_bar, quick, dash_board_layout(store, TRUE, budget_ui = budget_ui, action_ui = dash_cards_ui()),
       if(policy_allows(store, "inventory.view"))tags$details(class="req-form-section p4-more",tags$summary("Inventory coverage"),DTOutput("dashboard_categories"),
         if(policy_allows(store, "inventory.edit"))tags$details(tags$summary("Storage location ranking"),DTOutput("task_locations"))),
       if(policy_allows(store, "purchase.manage"))tags$details(class="req-form-section p4-more",tags$summary("Delivery lead times by supplier"),DTOutput("task_delivery")),
