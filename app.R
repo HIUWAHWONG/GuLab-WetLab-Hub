@@ -53,6 +53,7 @@ source_site("R/phase4.R")
 source_site("R/inventory_policy.R")   # v1.10.0
 source_site("R/module_protocols.R")
 source_site("R/module_dashboard.R")
+source_site("R/xook_mount.R")
 source_site("R/module_upgrade.R")
 source_site("R/stay_signed_in.R")
 
@@ -1057,9 +1058,10 @@ server <- function(input, output, session) {
     admin <- p4_is_admin(store)
     find_bar <- if(policy_allows(store, "inventory.view"))div(class="dash-find p4-findbar", div(class="dash-find-in", textInput("dash_find",NULL,placeholder="Find anything: item, ID, catalog #, location, box, tank position...",width="100%")), tags$button(type="button",class="btn btn-primary",onclick="Shiny.setInputValue('dash_find_enter',document.getElementById('dash_find').value,{priority:'event'})","Find"), actionButton("dash_find_loc","Browse locations",icon=icon("location-dot"),class="btn-light"), actionButton("overview_refresh","Refresh",icon=icon("rotate"),class="btn-light",title="Recalculate the summaries now (they also update by themselves after every change)"), tags$script(HTML("$(document).off('keydown.dfind').on('keydown.dfind','#dash_find',function(e){if(e.key==='Enter'){Shiny.setInputValue('dash_find_enter',e.target.value,{priority:'event'});}});")))
     quick <- dash_quick_action_strip(store)
-    if(!admin) return(tagList(find_bar, quick, dash_board_layout(store, FALSE)))
+    xook <- xook_dash_card()
+    if(!admin) return(tagList(find_bar, quick, xook, dash_board_layout(store, FALSE)))
     budget_ui <- if(policy_allows(store, "funding.view"))div(class="p4-card",div(class="p4-card-h","Project budgets"),uiOutput("task_budget_bars"))
-    tagList(find_bar, quick, dash_board_layout(store, TRUE, budget_ui = budget_ui, action_ui = dash_cards_ui()),
+    tagList(find_bar, quick, xook, dash_board_layout(store, TRUE, budget_ui = budget_ui, action_ui = dash_cards_ui()),
       if(policy_allows(store, "inventory.view"))tags$details(class="req-form-section p4-more",tags$summary("Inventory coverage"),DTOutput("dashboard_categories"),
         if(policy_allows(store, "inventory.edit"))tags$details(tags$summary("Storage location ranking"),DTOutput("task_locations"))),
       if(policy_allows(store, "purchase.manage"))tags$details(class="req-form-section p4-more",tags$summary("Delivery lead times by supplier"),DTOutput("task_delivery")),
@@ -1616,6 +1618,6 @@ later::later(function() tryCatch(gulab_boot_confirm(APP_ROOT), error = function(
 tryCatch(erp_queue_host_start(), error = function(e) NULL)
 tryCatch(erp_cmd_host_start(), error = function(e) NULL)   # host timer: one-time SET_CREDENTIALS commands from the web (R/erp_cred_command.R)   # host-side worker for queued "Sync via host" jobs (R/erp_queue.R)
 shiny::onStop(function() tryCatch(gulab_fast_flush(30), error = function(e) NULL))   # v1.10.0: nothing stays only in the fast copy when the service stops
-shinyApp(ui, server)
+shinyApp(xook_wrap_ui(ui), server, uiPattern = ".*")
 # GuLab UI toolkit 1.8.1 installed
 # GuLab task views 1.9.0 installed
