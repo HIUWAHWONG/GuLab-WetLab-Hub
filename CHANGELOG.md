@@ -1,5 +1,8 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.11.2 (2026-12-23)
+- Xook: clean URLs now work on refresh. If `/xook/<path>` (or the root-relative fallback) has no exact file and does not end in `.html`, `<path>.html` is served (e.g. `/xook/fcs-viewer-calculator` -> `fcs-viewer-calculator.html`) before returning 404.
+
 ## v1.11.1 (2026-12-23)
 - Xook: removed the wide dashboard banner card; added a sidebar item "Xook" under LAB PROCEDURES (below Protocols), opening `/xook/` in a new tab.
 
