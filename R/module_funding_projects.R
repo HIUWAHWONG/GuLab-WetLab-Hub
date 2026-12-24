@@ -457,7 +457,7 @@ funding_projects_module_server <- function(id, store, embedded = FALSE) {
     periods <- reactiveVal(list())
     ready <- function() policy_allows(store, "funding.view") && store$page_ready(if (embedded) "reports" else "funding_projects")
     can_manage <- function() policy_allows(store, "funding.view") && policy_allows(store, "funding.manage")
-    anchor <- reactive({ value <- funding_parse_dates(input$as_of %||% Sys.Date()); validate(need(length(value) == 1L && !is.na(value), "Choose a valid period date.")); value })
+    anchor <- reactive({ value <- funding_parse_dates(input$as_of %||% store$today %||% Sys.Date()); validate(need(length(value) == 1L && !is.na(value), "Choose a valid period date.")); value })
     projects <- reactive({ req(ready()); funding_get_projects(store) })
     requests <- reactive({ req(ready()); get_sheet(store, "Requisitions") })
     summary <- reactive(funding_period_summary(projects(), requests(), anchor(), periods()))

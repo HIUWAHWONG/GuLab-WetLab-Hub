@@ -448,6 +448,9 @@ ui <- fluidPage(
 server <- function(input, output, session) {
   tryCatch(gulab_apply_list_overrides(), error = function(e) NULL)
   store <- create_data_store(DATA_ROOT, DATA_FILES, BACKUP_ROOT)
+  # Date rollover (incl. New Year): a long-open session re-reads the date every minute, and date-based views refresh when it changes.
+  store$today <- Sys.Date()
+  observe({ invalidateLater(60000, session); d <- Sys.Date(); if (!identical(isolate(store$today), d)) store$today <- d })
   store$slots_rev <- 0L   # bumped by the LN2 module after every slot change so every other page recalculates
   observe({
     invalidateLater(15000, session)
@@ -1041,7 +1044,7 @@ server <- function(input, output, session) {
   })
   task_budget <- reactive({
     req(policy_allows(store, "funding.view"));dashboard_data()
-    funding_budget_summary(funding_get_projects(store),get_sheet(store,"Requisitions"),Sys.Date())
+    funding_budget_summary(funding_get_projects(store),get_sheet(store,"Requisitions"),store$today)
   })
   output$dashboard_ui <- renderUI({
     if(!identical(overview_status(),"ready"))return(div(class="p4-card p4-loading",if(identical(overview_status(),"error"))"Could not load data. Use Refresh."else"Reading inventory and requests…"))

@@ -1,5 +1,8 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.11.6 (2026-12-24)
+- Year rollover: audited the app for hard-coded years (none in logic; IDs/periods are date-derived). Sessions left open past midnight/New Year now refresh the current date every minute, so the dashboard budget panel and Funding "Annual/Monthly/Quarterly" periods switch to 2027 automatically without a restart.
+
 ## v1.11.5 (2026-12-23)
 - Xook: static assets are served with `Cache-Control: no-cache, must-revalidate`, so a refresh always shows files newly synced into the Xook folder. (Clean-URL `.html` fallback was already in v1.11.2.)
 
