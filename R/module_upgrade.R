@@ -153,7 +153,7 @@ gulab_github_changelog_since <- function(cur, max_versions = 3L) {
 gulab_update_check <- function(force = FALSE) {
   now <- as.numeric(Sys.time()); cur <- gulab_current_version()
   if (!force && !is.null(.gulab_update_cache$res) && identical(.gulab_update_cache$cur, cur) && now - .gulab_update_cache$when < 6 * 3600) return(.gulab_update_cache$res)
-  old <- options(timeout = 6); on.exit(options(old), add = TRUE)
+  old <- options(timeout = 4); on.exit(options(old), add = TRUE)
   res <- tryCatch({
     lat <- gulab_github_latest()$version
     if (gulab_version_newer(lat, cur)) list(status = "new", latest = lat, notes = tryCatch(gulab_github_changelog_since(cur), error = function(e) list()))

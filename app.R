@@ -1,5 +1,8 @@
+local({ f <- file.path("R", "boot_profile.R"); if (file.exists(f)) source(f, local = FALSE, encoding = "UTF-8") })
+if (exists("gulab_prof_mark")) gulab_prof_mark("process start (R up)")
 # Check (and silently install) missing R packages before anything is loaded; fails soft when offline. See R/deps.R.
 local({ f <- file.path("R", "deps.R"); if (file.exists(f)) { source(f, local = TRUE, encoding = "UTF-8"); tryCatch(gulab_ensure_dependencies(), error = function(e) message("[deps] check skipped: ", conditionMessage(e))) } })
+if (exists("gulab_prof_mark")) gulab_prof_mark("dependency check")
 library(shiny)
 library(bslib)
 library(DT)
@@ -8,6 +11,7 @@ library(openxlsx)
 library(dplyr)
 library(stringr)
 library(lubridate)
+if (exists("gulab_prof_mark")) gulab_prof_mark("library() x8")
 
 source("R/site_config.R", local = TRUE, encoding = "UTF-8")
 source("R/data_store.R", local = TRUE)
@@ -56,6 +60,8 @@ source_site("R/module_dashboard.R")
 source_site("R/xook_mount.R")
 source_site("R/module_upgrade.R")
 source_site("R/stay_signed_in.R")
+source_site("R/startup_tuning.R")
+if (exists("gulab_prof_mark")) gulab_prof_mark("source R/*.R")
 
 options(shiny.maxRequestSize = 100 * 1024^2)
 
@@ -99,13 +105,16 @@ DATA_FILES <- c(
   Workspace_Config = file.path("system", "Workspace_Config.xlsx")
 )
 
+if (exists("gulab_prof_mark")) gulab_prof_mark("config + boot guard")
 tryCatch(gulab_fast_init(DATA_ROOT, DATA_FILES, BACKUP_ROOT, APP_ROOT, watch = TRUE), error = function(e) warning("Fast data store is off: ", conditionMessage(e), call. = FALSE))   # v1.7.6
+if (exists("gulab_prof_mark")) gulab_prof_mark("fast store init")
 equipment_initialize_data(DATA_ROOT,APP_ROOT,BACKUP_ROOT)
 tryCatch(cell_pdx_split_initialize_data(DATA_ROOT,BACKUP_ROOT),error=function(e)warning("Cell Lines / PDX Models split was not applied: ",conditionMessage(e),call.=FALSE))
 tryCatch(pc_asset_tag_initialize_data(DATA_ROOT,BACKUP_ROOT),error=function(e)warning("Computers / Asset Tag update was not applied: ",conditionMessage(e),call.=FALSE))
 funding_initialize_registry(DATA_ROOT)
 tryCatch(requisition_status_migrate(DATA_ROOT,BACKUP_ROOT),error=function(e)warning("Requested status update was not applied: ",conditionMessage(e),call.=FALSE))
 
+if (exists("gulab_prof_mark")) gulab_prof_mark("data migrations (init_data x5)")
 # Shared by sessions in one Shiny process. Excel files remain authoritative;
 # a changed file stamp invalidates the overview on the next sign-in or refresh.
 OVERVIEW_CACHE <- new.env(parent = emptyenv())
@@ -446,8 +455,10 @@ ui <- fluidPage(
 )
 
 server <- function(input, output, session) {
+  if (exists("gulab_prof_mark")) { gulab_prof_mark("server() entered"); session$onFlushed(function() { gulab_prof_mark("first UI flush"); gulab_prof_report() }, once = TRUE) }
   tryCatch(gulab_apply_list_overrides(), error = function(e) NULL)
   store <- create_data_store(DATA_ROOT, DATA_FILES, BACKUP_ROOT)
+  if (exists("gulab_prof_mark")) gulab_prof_mark("create_data_store")
   # Date rollover (incl. New Year): a long-open session re-reads the date every minute, and date-based views refresh when it changes.
   store$today <- Sys.Date()
   observe({ invalidateLater(60000, session); d <- Sys.Date(); if (!identical(isolate(store$today), d)) store$today <- d })
@@ -830,10 +841,13 @@ server <- function(input, output, session) {
 
   update_ver <- reactiveVal(NULL)
   store$update_ver_set <- function(v) update_ver(v)
+  session_started <- Sys.time()
   update_notice_done <- reactiveVal(FALSE)
   observe({   # Administrators: once per sign-in, tell them when a newer version is on GitHub
     if (isolate(update_notice_done())) return()
     prof <- current_access(); if (!isTRUE(prof$authorized)) return()
+    age <- as.numeric(difftime(Sys.time(), session_started, units = "secs"))   # v1.13.0: the GitHub check can block for seconds on a restricted network, so it never runs during sign-in
+    if (age < 20) { invalidateLater(ceiling((20 - age) * 1000), session); return() }
     if (!isTRUE(tryCatch(policy_allows(store, "users.manage") || policy_allows(store, "data.manage"), error = function(e) FALSE))) return()
     update_notice_done(TRUE)
     r <- tryCatch(gulab_update_check(), error = function(e) NULL)
@@ -904,30 +918,44 @@ server <- function(input, output, session) {
   observeEvent(input$dashboard_open_requisitions, {store$task_request_target<-list(queue=if(policy_allows(store, "purchase.manage"))"Unfulfilled requisitions"else"My unfulfilled requisitions",days=14L,nonce=as.numeric(Sys.time()));go_to_page("requisitions")})
   observeEvent(input$dashboard_open_reports, go_to_page("reports"))
 
-  modules_started <- reactiveVal(FALSE)
-  observe({
-    if (!isTRUE(current_access()$authorized) || isTRUE(modules_started())) return()
-    modules_started(TRUE)
-    lapply(names(asset_definitions), function(key) {
-      asset_module_server(
-        paste0("asset_", key),
-        store,
-        asset_definitions[[key]],
-        active = function() store$page_ready(paste0("asset_", key))
-      )
-    })
-    requisitions_module_server("requisitions", store)
-    funding_projects_module_server("funding_projects", store)
-    inventory_module_server("inventory", store, asset_definitions)
-    equipment_directory_server("equipment_directory",store,active=function()store$page_ready("equipment_directory"))
-    protocols_server("protocols", store, active = function() store$page_ready("protocols"))
-    for (tk in names(ln2_tanks)) local({ tcode <- tk; pg <- paste0("ln2_", sub("^.*-", "", tcode)); ln2_server(pg, store, asset_definitions, tcode, ln2_tanks[[tcode]], active = function() store$page_ready(pg)) })
-    physical_count_module_server("physical_count", store, asset_definitions)
-    disposal_module_server("disposal", store)
-    reports_module_server("reports", store, asset_definitions)
-    settings_module_server("settings", store)
-    system_module_server("system", store)
+  # v1.13.0: page modules start the first time their page is opened (not all at sign-in). Each module still reads its data lazily.
+  # While modules are being created the R byte-compiler is paused until the next flush: compiling every fresh observer closure
+  # of a session cost several seconds, and the closures that are used again are still compiled afterwards.
+  modules_started <- reactiveVal(character())
+  page_module_start <- list(
+    requisitions = function() requisitions_module_server("requisitions", store),
+    funding_projects = function() funding_projects_module_server("funding_projects", store),
+    inventory = function() inventory_module_server("inventory", store, asset_definitions),
+    equipment_directory = function() equipment_directory_server("equipment_directory", store, active = function() store$page_ready("equipment_directory")),
+    protocols = function() protocols_server("protocols", store, active = function() store$page_ready("protocols")),
+    physical_count = function() physical_count_module_server("physical_count", store, asset_definitions),
+    disposal = function() disposal_module_server("disposal", store),
+    reports = function() reports_module_server("reports", store, asset_definitions),
+    settings = function() settings_module_server("settings", store),
+    system = function() system_module_server("system", store)
+  )
+  for (key in names(asset_definitions)) local({
+    k <- key
+    page_module_start[[paste0("asset_", k)]] <<- function() asset_module_server(paste0("asset_", k), store, asset_definitions[[k]], active = function() store$page_ready(paste0("asset_", k)))
   })
+  for (tk in names(ln2_tanks)) local({
+    tcode <- tk; pg <- paste0("ln2_", sub("^.*-", "", tcode))
+    page_module_start[[pg]] <<- function() ln2_server(pg, store, asset_definitions, tcode, ln2_tanks[[tcode]], active = function() store$page_ready(pg))
+  })
+  start_page_module <- function(page) {
+    starter <- page_module_start[[page]]
+    if (is.null(starter) || page %in% isolate(modules_started())) return(invisible(FALSE))
+    modules_started(c(isolate(modules_started()), page))
+    gulab_jit_pause(session)
+    starter()
+    gulab_prof_mark(paste("module started:", page))
+    invisible(TRUE)
+  }
+  store$start_page_module <- start_page_module
+  observe({
+    req(isTRUE(current_access()$authorized))
+    start_page_module(active_page())
+  }, priority = 1000)
 
   overview_data <- reactiveVal(NULL)
   overview_status <- reactiveVal("idle")
@@ -995,6 +1023,7 @@ server <- function(input, output, session) {
           overview_data(isolate(calculate_overview()))
           overview_dirty(FALSE)
           overview_status("ready")
+          if (exists("gulab_prof_mark")) { gulab_prof_mark("overview ready (deferred)"); gulab_prof_report(force = TRUE) }
         }, error = function(e) {
           if (grepl("destroyed", conditionMessage(e), fixed = TRUE)) return()
           overview_status("error")
@@ -1610,6 +1639,8 @@ later::later(function() tryCatch(gulab_boot_confirm(APP_ROOT), error = function(
 tryCatch(erp_queue_host_start(), error = function(e) NULL)
 tryCatch(erp_cmd_host_start(), error = function(e) NULL)   # host timer: one-time SET_CREDENTIALS commands from the web (R/erp_cred_command.R)   # host-side worker for queued "Sync via host" jobs (R/erp_queue.R)
 shiny::onStop(function() tryCatch(gulab_fast_flush(30), error = function(e) NULL))   # v1.10.0: nothing stays only in the fast copy when the service stops
+gulab_prof_mark("ui + server defined")
+gulab_prewarm_ui(ui)
 shinyApp(xook_wrap_ui(ui), server, uiPattern = ".*")
 # GuLab UI toolkit 1.8.1 installed
 # GuLab task views 1.9.0 installed

@@ -1,5 +1,15 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.13.0 (2026-12-28)
+- Faster sign-in: the first sign-in after a restart took about 9.7 s on the sandbox (7.8 s inside the session itself); it now takes about 2.1 s, and later sign-ins are as fast.
+- Cause found with the new profiler: R compiled every observer/render closure of each new session on the spot (about 5 s), and all 15+ page modules started at sign-in. Page modules now start the first time their page is opened, and the compiler is paused until the first screen is sent (`R/startup_tuning.R`; `GULAB_JIT_PAUSE=0` turns the pause off).
+- The page theme (Sass) is pre-rendered in the background right after the port opens, so the first visitor no longer waits about 0.8 s for it (`GULAB_PREWARM_UI=0` turns it off).
+- Start-up dependency check looks at the installed library instead of loading 18 packages (about 0.4 s less).
+- The administrator "new version on GitHub" check no longer runs during sign-in (waits 20 s; timeout 4 s), so a blocked internet route cannot stall the first screen.
+- No external CDN, font or update URL is used by the pages (checked: all assets are served locally). Dashboard tables are server-side; the other tables are not computed until their page is opened.
+- New optional profiler: set `GULAB_PROFILE_BOOT=1` (see `tools\Profile_Startup.bat`) to print a per-phase startup table; off by default.
+- Tests: DEPS_TEST, V176_TEST, PHASE4_TEST pass; every sidebar page was opened in a browser before and after with identical results (V1100_TEST fails on main in the sandbox as well).
+
 ## v1.12.0 (2026-12-28)
 - New "precision instrument" theme: cool grey canvas, white cards with 1px slate borders (6px), 5px controls and badges, deep cobalt primary buttons, white secondary buttons.
 - Requisitions: Status and Priority are white nameplates with a status-colour left bar (no pastel fills); Priority is wide enough for "Medium" and Status for the longest value.

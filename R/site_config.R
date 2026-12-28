@@ -42,6 +42,8 @@ site_apply_tokens <- function(txt) {
 }
 `%||%` <- function(a, b) if (is.null(a)) b else a
 source_site <- function(file, encoding = "UTF-8") {
+  t_start <- proc.time()[["elapsed"]]
+  on.exit(if (exists("gulab_prof_detail")) gulab_prof_detail(paste("source", basename(file)), (proc.time()[["elapsed"]] - t_start) * 1000), add = TRUE)
   txt <- paste(readLines(file, encoding = encoding, warn = FALSE), collapse = "\n")
   eval(parse(text = site_apply_tokens(txt), keep.source = FALSE), envir = parent.frame())
   invisible(NULL)

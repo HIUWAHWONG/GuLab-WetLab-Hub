@@ -11,7 +11,7 @@ src <- paste(readLines("app.R", warn = FALSE), collapse = "\n"); used <- unique(
 check("every library() in app.R is in the required list", all(used %in% gulab_deps_required))
 files <- c("app.R", list.files("R", "[.]R$", full.names = TRUE), "run_server.R"); txt <- paste(unlist(lapply(files, readLines, warn = FALSE)), collapse = "\n")
 ns <- unique(regmatches(txt, gregexpr("\\b[A-Za-z][A-Za-z0-9.]+(?=::)", txt, perl = TRUE))[[1]]); ns <- ns[ns %in% rownames(utils::available.packages(contriburl = character()))  | TRUE]
-known <- c(gulab_deps_required, names(gulab_deps_optional), "stats", "utils", "tools", "graphics", "grDevices", "methods")
+known <- c(gulab_deps_required, names(gulab_deps_optional), "stats", "utils", "tools", "graphics", "grDevices", "methods", "compiler")
 cand <- setdiff(ns, known); cand <- cand[vapply(cand, function(p) nzchar(system.file(package = p)), TRUE)]
 check(paste0("every installed package used via pkg:: is declared (undeclared: ", paste(cand, collapse = ","), ")"), !length(cand))
 cat(if (bad) paste(bad, "of", n, "checks FAILED\n") else paste("All", n, "dependency checks passed.\n")); if (bad) quit(status = 1L)
