@@ -922,6 +922,7 @@ server <- function(input, output, session) {
   # While modules are being created the R byte-compiler is paused until the next flush: compiling every fresh observer closure
   # of a session cost several seconds, and the closures that are used again are still compiled afterwards.
   modules_started <- reactiveVal(character())
+  modules_warmed <- reactiveVal(FALSE)
   page_module_start <- list(
     requisitions = function() requisitions_module_server("requisitions", store),
     funding_projects = function() funding_projects_module_server("funding_projects", store),
@@ -1023,6 +1024,7 @@ server <- function(input, output, session) {
           overview_data(isolate(calculate_overview()))
           overview_dirty(FALSE)
           overview_status("ready")
+          if (!isTRUE(isolate(modules_warmed()))) { modules_warmed(TRUE); gulab_idle_warmup(session, store) }
           if (exists("gulab_prof_mark")) { gulab_prof_mark("overview ready (deferred)"); gulab_prof_report(force = TRUE) }
         }, error = function(e) {
           if (grepl("destroyed", conditionMessage(e), fixed = TRUE)) return()

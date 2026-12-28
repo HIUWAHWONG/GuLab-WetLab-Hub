@@ -27,3 +27,28 @@ gulab_prewarm_ui <- function(ui_obj, delay = 0.05) {
   }, delay)
   invisible(TRUE)
 }
+
+# v1.14.0: idle-time warm-up. After the first screen is ready, the data tables are read and the most used page modules are started one at
+# a time in the background, so the first visit to those pages does not pay for it. Each step runs in its own tick, skips itself when the
+# session has ended, and a failure is harmless (the page then starts on its first visit as before).
+# GULAB_PRELOAD_DATA=0 turns the table preload off; GULAB_PREWARM_MODULES=0 turns the module warm-up off.
+gulab_idle_warmup <- function(session, store, pages = c("inventory", "requisitions", "ln2_1", "ln2_2", "physical_count"), gap = 0.6) {
+  steps <- list()
+  if (!identical(Sys.getenv("GULAB_PRELOAD_DATA", "1"), "0")) steps[[length(steps) + 1L]] <- function() ensure_all_data_loaded(store)
+  if (!identical(Sys.getenv("GULAB_PREWARM_MODULES", "1"), "0")) for (pg in pages) local({
+    p <- pg
+    steps[[length(steps) + 1L]] <<- function() if (is.function(store$start_page_module)) store$start_page_module(p)
+  })
+  if (!length(steps)) return(invisible(FALSE))
+  run <- function(i) {
+    if (i > length(steps) && exists("gulab_prof_report")) { tryCatch(gulab_prof_report(force = TRUE), error = function(e) NULL); return(invisible()) }
+    if (i > length(steps) || isTRUE(session$isClosed())) return(invisible())
+    t0 <- proc.time()[["elapsed"]]
+    shiny::withReactiveDomain(session, tryCatch(shiny::isolate(steps[[i]]()), error = function(e) { if (nzchar(Sys.getenv("GULAB_PROFILE_BOOT"))) message("[warm-up] step ", i, " failed: ", conditionMessage(e)); NULL }))
+    if (nzchar(Sys.getenv("GULAB_PROFILE_BOOT"))) message(sprintf("[warm-up] step %d done (%.0f ms)", i, (proc.time()[["elapsed"]] - t0) * 1000))
+    if (exists("gulab_prof_mark")) gulab_prof_mark(sprintf("idle warm-up step %d (%.0f ms)", i, (proc.time()[["elapsed"]] - t0) * 1000))
+    later::later(function() run(i + 1L), gap)
+  }
+  later::later(function() run(1L), 1.5)
+  invisible(TRUE)
+}
