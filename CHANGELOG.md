@@ -1,5 +1,9 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.11.7 (2026-12-28)
+- New optional HTTPS companion `tools\https_bridge.ps1`: listens on port 443 with a self-signed certificate (auto-created in `certs\` for the PC name, its FQDN e.g. coh32167.coh.org, and localhost) and pipes everything (paths, query strings, WebSockets) to http://127.0.0.1:80. Fixes Edge/Chrome auto-upgrading `http://coh32167/xook/` to https and getting "connection refused". `run_server.R` and port 80 are unchanged; plain http keeps working. Needs only Windows PowerShell 5.1 (no downloads). Browsers show a one-time certificate warning (or import `certs\gulab_https.cer`).
+- `GuLab_Watchdog.bat` starts the bridge whenever 443 is not listening (set `GULAB_HTTPS=0` to disable). Admin > Repair now also checks the certificate, the firewall rule (created when run as Administrator, otherwise just reported) and port 443. Log: `logs\https_bridge.log`.
+
 ## v1.11.6 (2026-12-24)
 - Year rollover: audited the app for hard-coded years (none in logic; IDs/periods are date-derived). Sessions left open past midnight/New Year now refresh the current date every minute, so the dashboard budget panel and Funding "Annual/Monthly/Quarterly" periods switch to 2027 automatically without a restart.
 
