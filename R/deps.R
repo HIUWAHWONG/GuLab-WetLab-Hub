@@ -7,7 +7,9 @@ gulab_deps_required <- c("shiny", "bslib", "DT", "readxl", "openxlsx", "dplyr", 
 # (chromote needs a local Chrome and is installed on demand by "Enable browser"; pdftools / tesseract need system libraries; keyring is only for ERP auto-login).
 gulab_deps_optional <- c(chromote = "ERP browser reading (Sync with ERP > Enable browser)", pdftools = "PDF text in Paste / PDF", tesseract = "OCR for scanned PDFs", keyring = "optional ERP auto-login")
 
-gulab_deps_missing <- function(pkgs = gulab_deps_required) pkgs[!vapply(pkgs, requireNamespace, logical(1), quietly = TRUE)]
+# v1.13.0: checks the installed library on disk instead of loading every package (loading 18 namespaces cost ~0.5 s at each start).
+gulab_pkg_installed <- function(p) nzchar(system.file(package = p))
+gulab_deps_missing <- function(pkgs = gulab_deps_required) pkgs[!vapply(pkgs, gulab_pkg_installed, logical(1))]
 
 gulab_ensure_dependencies <- function(pkgs = gulab_deps_required, repos = Sys.getenv("GULAB_CRAN_REPO", "https://cloud.r-project.org"),
                                       install = !identical(Sys.getenv("GULAB_AUTO_INSTALL", "1"), "0"), log = function(...) message("[deps] ", ...)) {
@@ -22,6 +24,6 @@ gulab_ensure_dependencies <- function(pkgs = gulab_deps_required, repos = Sys.ge
       if (length(failed)) log("Could not install: ", paste(failed, collapse = ", "), ". Check the internet connection and write access to the R library, then run: Rscript tools/Install_Dependencies.R")
     }
   }
-  opt <- names(gulab_deps_optional)[!vapply(names(gulab_deps_optional), requireNamespace, logical(1), quietly = TRUE)]
+  opt <- names(gulab_deps_optional)[!vapply(names(gulab_deps_optional), gulab_pkg_installed, logical(1))]
   invisible(list(missing = miss, installed = installed, failed = failed, optional_missing = opt))
 }
