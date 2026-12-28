@@ -138,6 +138,13 @@ requisition_progress_fields <- c(originator="Requisition Originator",erp="ERP Re
 
 
 
+# Table draw hook: two-line clamp with full-text hover for long cells, and a nameplate around PO numbers. Safe to run on every redraw.
+requisition_table_draw_js <- paste(
+  "function(){ var body=$(this.api().table().body());",
+  "body.find('td.req-desc,td.req-vendor').each(function(){var td=$(this);if(!td.children('.req-clamp').length){var keep=td.children('.req-sub-chips,.req-mg-badge');keep.detach();td.wrapInner('<div class=\"req-clamp\"></div>').append(keep);}var box=td.children('.req-clamp');box.attr('title',box.text());});",
+  "body.find('td.req-po').each(function(){var td=$(this);if(!td.children('.req-po-tag').length&&$.trim(td.text())){td.wrapInner('<span class=\"req-po-tag\"></span>');}});",
+  "}")
+
 requisitions_module_ui <- function(id, can_manage = TRUE) {
   ns <- NS(id)
   # GuLab UI layout 1.8.1: filters and actions share one responsive toolbar.
@@ -311,7 +318,7 @@ requisitions_module_server <- function(id, store) {
       act <- if (!is.null(sm) && nrow(sm)) sm[sm$Status == "Active", , drop = FALSE] else NULL
       if (is.null(act) || !nrow(act)) return(NULL)
       div(class = "req-budgets", lapply(seq_len(nrow(act)), function(i) { pct <- suppressWarnings(as.numeric(act$Utilization[i])); if (is.na(pct)) pct <- 0
-        lvl <- if (pct > .9) "red" else if (pct >= .7) "amber" else "blue"
+        lvl <- if (pct >= .9) "red" else if (pct >= .8) "amber" else "blue"
         span(class = paste("req-budget req-budget-bar", paste0("lvl-", lvl), if (pct >= 1) "is-over" else if (pct >= .8) "is-high"), style = sprintf("--pct:%d%%", as.integer(min(100, max(0, round(100 * pct))))), title = paste(act$Period[i], "- fulfilled + pending, canceled excluded"),
           span(class = "req-budget-fill"),
           span(class = "req-budget-txt", paste0(act[["Project ID"]][i], ": ", currency_text(act[["Used / committed"]][i]), " / ", currency_text(act[["Cycle Limit"]][i]), " (", as.integer(round(100 * pct)), "%)"))) }))
@@ -359,14 +366,15 @@ requisitions_module_server <- function(id, store) {
           callback = DT::JS(paste0(as.character(funding_inline_callback(df, display, store, ns)),requisition_priority_callback(df,display,store,ns),task_status_callback(display),requisition_inline_admin_callback(df,display,store,ns),requisition_status_flag_callback(df,display),requisition_erp_cell_callback(display),requisition_merge_badge_callback(df_all(),display,store,ns("drawer_jump_id"),link_ok = identical(p4_stage(), "erp_orders") && requisition_is_admin(store)))),
           options = list(order=list(),paging = FALSE, lengthChange = FALSE, info = TRUE, scrollX = TRUE,
             columnDefs = c(requisition_column_rules(display,input$visible_columns),list(
-              list(targets=which(names(display)=="Item Description")-1L,width="200px",className="req-desc"),
-              list(targets=which(names(display)=="Project")-1L,width="80px"),list(targets=which(names(display)=="Total Price")-1L,width="86px"),
-              list(targets=which(names(display)=="Status")-1L,width="170px",className="req-status-cell"),list(targets=which(names(display)=="Priority")-1L,width="92px"),
-              list(targets=which(names(display)=="ERP Requisition")-1L,width="140px"),list(targets=which(names(display)=="ERP Order")-1L,width="200px",className="req-erp-cell"),list(targets=which(names(display)=="Quantity")-1L,width="62px"),
-              list(targets=which(names(display)=="Requester")-1L,width="110px"),
+              list(targets=which(names(display)=="Item Description")-1L,width="176px",className="req-desc"),
+              list(targets=which(names(display)=="Supplier / Vendor")-1L,width="160px",className="req-vendor"),
+              list(targets=which(names(display)=="Project")-1L,width="76px",className="req-project"),list(targets=which(names(display)=="PO Number")-1L,className="req-po"),list(targets=which(names(display)=="Total Price")-1L,width="86px"),
+              list(targets=which(names(display)=="Status")-1L,width="204px",className="req-status-cell"),list(targets=which(names(display)=="Priority")-1L,width="150px"),
+              list(targets=which(names(display)=="ERP Requisition")-1L,width="140px"),list(targets=which(names(display)=="ERP Order")-1L,width="164px",className="req-erp-cell"),list(targets=which(names(display)=="Quantity")-1L,width="62px"),
+              list(targets=which(names(display)=="Requester")-1L,width="104px"),list(targets=which(names(display)=="Request Date")-1L,width="104px"),
               list(targets=which(names(display) %in% c("Record ID","Project","Total Price","ERP Requisition","Request Date","Order Date","Needed By","Expected Delivery","Received Date","Quantity","Requester","Order operator"))-1L,className="req-nowrap"))),
             scrollY = "clamp(240px, calc(100vh - 300px), 900px)", scrollCollapse = TRUE, autoWidth = FALSE, dom = "ti",
-            drawCallback = DT::JS("function(){ $(this.api().table().body()).find('td.req-desc').each(function(){ this.title = this.textContent; }); }")))
+            drawCallback = DT::JS(requisition_table_draw_js)))
       }, error = function(e) {
         if (inherits(e, "shiny.silent.error")) return(invisible(NULL))
         root <- tryCatch(store$backup_root, error = function(ignore) "backups")

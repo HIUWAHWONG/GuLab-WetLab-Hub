@@ -11,7 +11,7 @@ const [,, url, shots] = process.argv; let fails = 0; const ok = (c, m) => { cons
   const caps = await p.$$eval('.req-budget-bar', els => els.map(e => ({ txt: e.innerText.trim(), cls: e.className, pct: getComputedStyle(e).getPropertyValue('--pct').trim(), fillW: e.querySelector('.req-budget-fill').getBoundingClientRect().width, w: e.getBoundingClientRect().width, bg: getComputedStyle(e.querySelector('.req-budget-fill')).backgroundColor, zt: getComputedStyle(e.querySelector('.req-budget-txt')).zIndex })));
   console.log(JSON.stringify(caps));
   ok(caps.length >= 2, 'two project capsules');
-  for (const c of caps) { const pct = parseInt(c.txt.match(/\((\d+)%\)/)[1]); const want = pct > 90 ? 'lvl-red' : pct >= 70 ? 'lvl-amber' : 'lvl-blue';
+  for (const c of caps) { const pct = parseInt(c.txt.match(/\((\d+)%\)/)[1]); const want = pct >= 90 ? 'lvl-red' : pct >= 80 ? 'lvl-amber' : 'lvl-blue';
     ok(c.cls.includes(want) && Math.abs(c.fillW / c.w - Math.min(100, pct) / 100) < 0.03, 'capsule ' + c.txt + ' is ' + want + ' and filled to ' + Math.min(100, pct) + '%'); }
   ok(caps.some(c => c.cls.includes('lvl-blue')) && caps.some(c => c.cls.includes('lvl-amber') || c.cls.includes('lvl-red')), 'both a low and a high capsule colour are on screen');
   const c1 = caps[0];

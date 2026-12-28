@@ -3428,3 +3428,97 @@ html body a.nav-link-btn.btn, html body a.nav-link-btn.btn:visited, html body a.
 html body a.nav-link-btn.btn:hover { background: rgba(255,255,255,.08) !important; color: #FFFFFF !important; text-decoration: none !important; }
 html body .nav-link-btn .nav-ext-arrow { margin-left: auto; font-size: 11px; opacity: .55; line-height: 1; }
 html body a.nav-link-btn.btn:hover .nav-ext-arrow { opacity: .8; }
+
+/* ===== v1.12.0 Scientific LIMS / precision instrument theme (top layer) ===================================
+   :not(#_) adds id-level specificity so this layer wins over older !important and #shiny-modal rules. */
+:root { --lims-canvas: #F4F6F9; --lims-line: #CBD5E1; --lims-ink: #1E293B; --lims-muted: #475569; --lims-cobalt: #0F4C81; --lims-cobalt-dark: #0B3B66;
+  --lims-r-card: 6px; --lims-r-ctl: 5px; --lims-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --gl-radius: 5px; --gl-r-card: 6px; }
+
+/* ---- Canvas and cards ---- */
+html body, html body #main_page, html body .main-content, html body .content-wrap { background: var(--lims-canvas); }
+html body .card, html body .bslib-card, html body .section-card, html body .metric-card, html body .dash-card, html body .micro-card,
+html body .ln2-card, html body .p4-card, html body .full-table-panel { background: #FFFFFF; border: 1px solid var(--lims-line); border-radius: var(--lims-r-card); box-shadow: none !important; }
+html body .modal-content { border: 1px solid var(--lims-line); border-radius: var(--lims-r-card); }
+html body .modal-header { border-radius: var(--lims-r-card) var(--lims-r-card) 0 0; }
+html body table.dataTable thead th, html body table.dataTable thead td, html body .table thead th { background: #F8FAFC; color: var(--lims-muted); border-bottom: 1px solid var(--lims-line); }
+
+/* ---- Controls and badges: 5px ---- */
+html body .btn:not(.btn-close, .drawer-close, .nav-link-btn, .ln2-slot):not(#_), html body .form-control:not(#_), html body .form-select:not(#_),
+html body .selectize-input:not(#_), html body .ln2-fbtn:not(#_), html body .ln2-tbtn:not(#_) { border-radius: var(--lims-r-ctl); }
+html body .input-group > :not(:first-child):not(.dropdown-menu):not(#_):not(#_) { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+html body .input-group > :not(:last-child):not(.dropdown-toggle):not(.dropdown-menu):not(#_):not(#_) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+html body .input-group > :not(:last-child):not(#_):not(#_) > .btn, html body .input-group > .input-group-btn:first-child:not(#_):not(#_) > .btn { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+html body :is(.badge, .chip, .gl-badge, .task-status, .req-chip, .req-chip-n, .req-stock-badge, .req-tostock-pill, .req-tostock-n, .req-periodic-chip,
+  .req-sub-chip, .req-mg-badge, .req-budget, .req-stage-line .st, .erp-pill, .erp-chip, .bud-pill, .inv-onorder, .update-current, .nav-badge, .user-badge,
+  .p4-cat, .p4-n, .proto-status, .proto-count, .proto-docno, .funding-unassigned-badge, .ln2-chip, .ln2-pill, .ln2-selpill, .ln2-guide-pill,
+  .ln2-owner-pill, .ln2-rack-pill):not(#_):not(#_) { border-radius: var(--lims-r-ctl) !important; }
+
+/* ---- Buttons: primary = deep cobalt, secondary = cold white ---- */
+html body :is(.btn-primary, .btn-primary-soft, .ln2-fbtn.is-primary, .dash-qa.is-primary):not(#_):not(#_) {
+  background: var(--lims-cobalt) !important; border: 1px solid var(--lims-cobalt-dark) !important; color: #FFFFFF !important; font-weight: 600; box-shadow: none !important; }
+html body :is(.btn-primary, .btn-primary-soft, .ln2-fbtn.is-primary, .dash-qa.is-primary):not(#_):not(#_):is(:hover, :focus, :active) {
+  background: var(--lims-cobalt-dark) !important; border-color: var(--lims-cobalt-dark) !important; color: #FFFFFF !important; filter: none !important; }
+html body :is(.btn-primary, .btn-primary-soft, .dash-qa.is-primary):not(#_):not(#_) * { color: #FFFFFF !important; }
+html body :is(.btn-primary, .btn-primary-soft):focus-visible:not(#_):not(#_) { outline: 2px solid #0284C7; outline-offset: 2px; }
+html body :is(.btn-light, .btn-default, .btn-secondary, .btn-secondary-soft, .btn-outline-secondary):not(.btn-primary, .btn-primary-soft, .btn-bulk-danger, .dash-qa, .nav-link-btn):not(#_):not(#_) {
+  background: #FFFFFF !important; border: 1px solid var(--lims-line) !important; color: var(--lims-ink) !important; }
+html body :is(.btn-light, .btn-default, .btn-secondary, .btn-secondary-soft, .btn-outline-secondary):not(.btn-primary, .btn-primary-soft, .btn-bulk-danger, .dash-qa, .nav-link-btn):not(#_):not(#_):hover {
+  background: #F1F5F9 !important; border-color: #94A3B8 !important; }
+html body .btn-bulk-danger:not(#_):not(#_) { border: 1px solid var(--lims-line) !important; }
+
+/* ---- Requisition chips ---- */
+html body .req-chip:not(#_) { border-color: var(--lims-line); background: #FFFFFF; color: var(--lims-ink); }
+html body .req-chip.is-on:not(#_) { background: #FFFFFF; border-color: var(--lims-cobalt); color: var(--lims-cobalt); font-weight: 600; box-shadow: inset 0 -2px 0 var(--lims-cobalt); }
+html body :is(.req-stock-badge, .req-tostock-pill, .req-periodic-chip):not(#_):not(#_) {
+  background: #FFFFFF !important; border: 1px solid var(--lims-line) !important; border-left: 3px solid #0284C7 !important; color: var(--lims-ink) !important; }
+html body .req-stock-badge:not(#_):not(#_) { border-left-color: #D97706 !important; }
+html body .req-tostock-pill:not(#_):not(#_) { border-left-color: #059669 !important; }
+html body .req-tostock-n:not(#_) { background: #059669; }
+
+/* ---- Budget plates: thin frame, left status bar, 2px utilisation line ---- */
+html body .req-budget.req-budget-bar:not(#_) { background: #FFFFFF; color: var(--lims-ink); border: 1px solid var(--lims-line); border-left: 3px solid #0284C7; padding: 3px 10px 4px 9px; }
+html body .req-budget.req-budget-bar.lvl-amber:not(#_) { border-left-color: #D97706; }
+html body .req-budget.req-budget-bar.lvl-red:not(#_) { border-left-color: #DC2626; }
+html body .req-budget-bar .req-budget-fill:not(#_) { top: auto; height: 2px; background: #0284C7; }
+html body .req-budget-bar.lvl-amber .req-budget-fill:not(#_) { background: #D97706; }
+html body .req-budget-bar.lvl-red .req-budget-fill:not(#_) { background: #DC2626; }
+
+/* ---- Status and Priority nameplates (requisition table) ---- */
+html body .req-main-table table.dataTable td :is(select.req-inline-status, select.req-inline-priority, .task-status, .req-priority-tag):not(#_):not(#_) {
+  box-sizing: border-box; height: 26px !important; min-height: 26px !important; min-width: 138px !important; max-width: none !important; line-height: 1.2;
+  background-color: #FFFFFF !important; border: 1px solid var(--lims-line) !important; border-radius: var(--lims-r-ctl) !important; color: var(--lims-ink) !important;
+  font-size: 12px; font-weight: 500; box-shadow: none !important; }
+html body .req-main-table table.dataTable td :is(select.req-inline-status, select.req-inline-priority):not(#_):not(#_) {
+  -webkit-appearance: none; appearance: none; width: 100% !important; padding: 0 26px 0 10px !important; text-overflow: clip;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23475569' stroke-width='1.5'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important; background-position: right 9px center !important; }
+html body .req-main-table table.dataTable td :is(select.req-inline-status, select.req-inline-priority):focus-visible:not(#_):not(#_) { outline: 2px solid #0284C7; outline-offset: 1px; }
+html body .req-main-table table.dataTable td :is(.task-status, .req-priority-tag):not(#_):not(#_) { display: inline-flex; align-items: center; padding: 0 10px !important; }
+
+html body .req-main-table :is(select.req-inline-status, .task-status[data-value]):not(#_):not(#_):not(#_) { border-left: 3px solid #64748B !important; }
+html body .req-main-table :is(select.req-inline-status, .task-status)[data-value="Requested"]:not(#_):not(#_):not(#_) { border-left-color: #D97706 !important; }
+html body .req-main-table :is(select.req-inline-status, .task-status):is([data-value="Approved"], [data-value="PO(s) Created"], [data-value="PO(s) Dispatched"], [data-value="Partially Dispatched"], [data-value="Partially Received"]):not(#_):not(#_):not(#_) { border-left-color: #0284C7 !important; }
+html body .req-main-table :is(select.req-inline-status, .task-status):is([data-value="Received"], [data-value="Completed"], [data-value="PO(s) Completed"]):not(#_):not(#_):not(#_) { border-left-color: #059669 !important; }
+html body .req-main-table :is(select.req-inline-status, .task-status)[data-value="Needs Info"]:not(#_):not(#_):not(#_) { border-left-color: #EA580C !important; }
+html body .req-main-table :is(select.req-inline-status, .task-status):is([data-value="Canceled"], [data-value="Denied"]):not(#_):not(#_):not(#_) { border-left-color: #DC2626 !important; }
+
+html body .req-main-table :is(select.req-inline-priority, .req-priority-tag):is([data-value="Medium"], [data-value="Low"]):not(#_):not(#_):not(#_) {
+  background-color: #F8FAFC !important; border-color: var(--lims-line) !important; color: var(--lims-muted) !important; }
+html body .req-main-table :is(select.req-inline-priority, .req-priority-tag)[data-value="High"]:not(#_):not(#_):not(#_) {
+  background-color: #FEF2F2 !important; border: 1px solid #FCA5A5 !important; border-left: 3px solid #DC2626 !important; color: #991B1B !important; font-weight: 600; }
+
+/* ---- Research identifiers: monospace ---- */
+html body .req-main-table table.dataTable td.req-project:not(#_), html body .req-main-table table.dataTable td.req-po:not(#_),
+html body .req-main-table table.dataTable td .erp-main > b:not(#_), html body .req-main-table select.funding-inline-project:not(#_),
+html body .req-main-table .erp-pill.is-po:not(#_), html body .req-budget-bar .req-budget-txt:not(#_) { font-family: var(--lims-mono); font-size: 12px; letter-spacing: 0; }
+html body .erp-pill.is-po:not(#_), html body .req-po-tag { display: inline-block; padding: 0 6px; line-height: 18px; background: #F1F5F9; border: 1px solid var(--lims-line); border-radius: 4px !important; color: #0F172A; }
+html body .erp-pill.is-wait:not(#_) { background: #FFFFFF; border: 1px solid var(--lims-line); border-left: 3px solid #64748B; color: var(--lims-muted); }
+html body td.req-erp-none:not(#_) { color: var(--lims-muted); }
+html body td.req-erp-linked:not(#_) { color: #0F172A; }
+
+/* ---- Even row rhythm: supplier and description clamp to two lines (full text on hover) ---- */
+html body .req-main-table table.dataTable td:is(.req-desc, .req-vendor):not(#_):not(#_) { max-width: 185px !important; }
+html body .req-main-table .req-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+  max-width: min(185px, 100%); white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
+html body .req-main-table table.dataTable td:has(select.req-inline-priority, select.req-inline-status, .req-priority-tag):not(#_):not(#_) { text-overflow: clip; }
