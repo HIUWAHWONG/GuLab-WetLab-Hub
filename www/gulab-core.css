@@ -3571,3 +3571,9 @@ html body #main_page .req-p4-bar1 .req-budget-txt:not(#_) { display: block; over
 html body #main_page .req-p4-bar1 > .shiny-html-output:not(#_) { min-width: 0; flex: 0 0 auto; }
 html body #main_page .req-p4-bar1 > .shiny-html-output:last-child:not(#_) { flex: 0 1 auto; margin-left: auto; overflow: hidden; }
 html body #main_page .req-p4-bar1 .req-budgets:not(#_) { display: flex; max-width: 100%; }
+
+/* v1.15.1: modal bodies scroll on small screens; Merged badge sits on the second line without hiding the Supplier */
+.modal-body { max-height: 78vh; overflow-y: auto; padding-right: 16px; }
+html body .req-main-table td.req-stacked:not(#_) { position: relative; }
+html body .req-main-table td.req-stacked .req-mg-badge:not(#_) { position: absolute; right: 8px; bottom: 5px; display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+html body .req-main-table td.req-stacked:has(.req-mg-badge) .req-stack-sub:not(#_) { padding-right: 104px; }
