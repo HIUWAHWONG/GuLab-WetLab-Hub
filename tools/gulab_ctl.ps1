@@ -100,7 +100,9 @@ if ($act -eq 'status') {
       Start-Process wscript.exe -ArgumentList ('"' + $app + '\tools\Start_GuLab_Hidden.vbs"')
     }
     Say "Waiting for GuLab (up to 60 seconds)..."
-    if (Wait-App 60) { Say ("RESULT: running. Colleagues: http://{0}" -f $env:COMPUTERNAME) } else { Say "RESULT: not answering yet. Check logs\watchdog.log, then choose option 1." }
+    if (Wait-App 60) { Say ("RESULT: running. Colleagues: http://{0}" -f $env:COMPUTERNAME)
+      Say "Checking the HTTPS (443) companion, firewall and certificate..."
+      try { & powershell -NoProfile -ExecutionPolicy Bypass -File "$app\tools\https_bridge.ps1" -Check } catch { Say "HTTPS check skipped: $($_.Exception.Message)" } } else { Say "RESULT: not answering yet. Check logs\watchdog.log, then choose option 1." }
   }
 } else {
   Say "Unknown action."

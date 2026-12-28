@@ -30,3 +30,12 @@ Copy Caddy's root certificate from the host (`%AppData%\Caddy\pki\authorities\lo
 - Stop the proxy with Ctrl+C. Delete `tools\caddy\` to remove all traces.
 - Even without HTTPS, you can avoid sending the ERP password over the network: set the credentials once on the
   host PC at `http://localhost`, and let others click **Sync via host**.
+
+## Built-in HTTPS companion (v1.11.7, no Caddy needed)
+
+`tools\https_bridge.ps1` forwards `https://<this PC>/...` (port 443) to the app on port 80, so browsers that
+auto-upgrade `http://coh32167/xook/` to https no longer get "connection refused". It starts from the watchdog
+(every 5 minutes if 443 is not listening) and from Admin > Repair. The certificate is self-signed
+(`certs\gulab_https.pfx`); each browser shows a one-time warning, or import `certs\gulab_https.cer` as a trusted root.
+Open the firewall once: run `GuLab_Admin.bat` as Administrator and choose Repair (adds rule "GuLab HTTPS 443").
+Disable with the environment variable `GULAB_HTTPS=0`. Log: `logs\https_bridge.log`.

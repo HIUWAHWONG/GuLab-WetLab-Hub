@@ -9,6 +9,8 @@ if "%GULAB_PORT%"=="" set "GULAB_PORT=80"
 set "LOGDIR=%APP%\logs"
 if not exist "%LOGDIR%" mkdir "%LOGDIR%"
 set "FAILF=%LOGDIR%\watchdog.fail"
+REM HTTPS 443 companion (tools\https_bridge.ps1): start it if port 443 is not listening. GULAB_HTTPS=0 disables.
+if not "%GULAB_HTTPS%"=="0" if exist "%~dp0https_bridge.ps1" powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0https_bridge.ps1" -Ensure >nul 2>&1
 set "CODE=0"
 for /f "usebackq delims=" %%i in (`powershell -NoProfile -Command "try{$r=[Net.WebRequest]::Create('http://127.0.0.1:%GULAB_PORT%/');$r.Proxy=$null;$r.Timeout=10000;$s=$r.GetResponse();[int]$s.StatusCode;$s.Close()}catch{0}"`) do set "CODE=%%i"
 if "%CODE%"=="200" (
