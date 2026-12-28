@@ -634,7 +634,7 @@ funding_projects_module_server <- function(id, store, embedded = FALSE) {
     output$detail_table <- DT::renderDT({
       data <- transaction_data()
       display <- requisition_display(data,store)
-      display <- display[,intersect(c("Record ID","Request Date","Item Description","Total Price","Quantity","Requester","Order operator","Status","Order Date","Expected Delivery","Received Date","Supplier / Vendor","ERP Requisition ID"),names(display)),drop=FALSE]
+      display <- display[,intersect(c("Record ID","Request Date","Item Description","Total Price","Quantity","Requester","Order Operator","Status","Order Date","Expected Delivery","Received Date","Supplier / Vendor","ERP Requisition ID"),names(display)),drop=FALSE]
       DT::datatable(display,rownames=FALSE,escape=TRUE,selection="none",class="stripe hover",
         options=list(pageLength=15,scrollX=TRUE,autoWidth=FALSE,dom="ftip"))
     },server=FALSE)

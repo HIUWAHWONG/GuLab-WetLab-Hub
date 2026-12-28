@@ -200,7 +200,7 @@ requisition_erp_cell_callback <- function(display) {
 
 requisition_display <- function(df, store = NULL) {
   df <- requisition_fill_order_dates(df)
-  fields <- c("Record ID", "Request Date", "Item Description", "Project", "Total Price", "Quantity", "Requester", "Requisition Originator", "Request Operator", "Status", "Priority",
+  fields <- c("Record ID", "Request Date", "Item Description", "Project", "Total Price", "Quantity", "Requester", "Requisition Originator", "Status", "Priority",
     "Order Date", "Expected Delivery", "Received Date", "Request Category", "Purchase Channel", "Unit of Measure (UOM)", "Supplier / Vendor", "Supplier ID", "Supplier Name", "Ship To", "ERP Requisition ID", "Linked Orders", "Quantity Received", "Purchase Order(s)")
   display <- df[, intersect(fields, names(df)), drop = FALSE]
   display[] <- lapply(display, function(x) { x <- as.character(x); x[is.na(x)] <- ""; x })
@@ -217,13 +217,19 @@ requisition_display <- function(df, store = NULL) {
   }
   for (nm in intersect(c("Requester", "Requisition Originator"), names(display)))
     display[[nm]] <- requisition_person_labels(display[[nm]], store)
-  names(display)[names(display) == "Requisition Originator"] <- "Order operator"
+  # v1.15.1: Order Operator reads the stored "Requisition Originator" field (same as the Edit request dropdown), never Requester.
+  if ("Requisition Originator" %in% names(display)) {
+    op <- trimws(sub("\\s*\\([^()]*\\)\\s*$", "", display[["Requisition Originator"]]))
+    op[!nzchar(op)] <- "\u2014"
+    display[["Requisition Originator"]] <- op
+  }
+  names(display)[names(display) == "Requisition Originator"] <- "Order Operator"
   names(display)[names(display) == "Request Category"] <- "Request type"
   erp_id <- as.character(df[["ERP Requisition ID"]]);erp_id[is.na(erp_id)] <- ""
   erp_unit <- as.character(df[["ERP Business Unit"]]);erp_unit[is.na(erp_unit)] <- ""
   display[["ERP Requisition"]] <- ifelse(nzchar(trimws(erp_id)),paste0(ifelse(nzchar(trimws(erp_unit)),paste0(erp_unit,"/"),""),erp_id),"")
   display[["ERP Order"]] <- requisition_erp_link_text(df)
-  priority <- c("Record ID","Item Description","Requester","Total Price","Status","ERP Order","Priority","Project","ERP Requisition","PO Number","Request Date","Order Date","Quantity","Order operator")
+  priority <- c("Record ID","Item Description","Requester","Total Price","Status","ERP Order","Priority","Project","ERP Requisition","PO Number","Request Date","Order Date","Quantity","Order Operator")
   display <- display[,c(intersect(priority,names(display)),setdiff(names(display),priority)),drop=FALSE]
   for(nm in intersect(c("Request Date","Order Date","Needed By","Expected Delivery","Received Date"),names(display))) {
     dates <- funding_parse_dates(display[[nm]]);good <- !is.na(dates)
@@ -582,7 +588,7 @@ requisition_merge_badges <- function(df, store = NULL) {
         shown <- utils::head(seq_along(inc), 12L)
         tip <- paste0(id[inc][shown], " \u00b7 ", ifelse(nzchar(who[shown]), who[shown], "?"), " \u00b7 ", substr(orig[shown], 1L, 70L))
         if (length(inc) > 12L) tip <- c(tip, paste0("... and ", length(inc) - 12L, " more"))
-        b$e <- list(text = paste0("Merged: ", length(inc), if (length(inc) == 1L) " req" else " reqs"), tip = paste(tip, collapse = "\n"))
+        if (length(inc) >= 2L) b$e <- list(text = paste0("Merged: ", length(inc), if (length(inc) == 1L) " req" else " reqs"), tip = paste(tip, collapse = "\n"))
         b$s <- chip_set(inc, paste0(id[inc], ifelse(nzchar(who), paste0(" (", sub("\\s*\\([^()]*\\)$", "", who), ")"), "")))
         if (length(inc) > 4L) b$more <- length(inc) - 4L
       } else if (!st[i] %in% c("Canceled", "Denied")) b$link <- TRUE

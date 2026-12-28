@@ -372,7 +372,7 @@ requisitions_module_server <- function(id, store) {
               list(targets=which(names(display)=="Status")-1L,width="145px",className="req-status-cell"),list(targets=which(names(display)=="Priority")-1L,width="105px",className="req-prio-cell"),
               list(targets=which(names(display)=="ERP Requisition")-1L,width="140px"),list(targets=which(names(display)=="ERP Order")-1L,width="190px",className="req-erp-cell"),list(targets=which(names(display)=="Quantity")-1L,width="62px"),
               list(targets=which(names(display)=="Requester")-1L,width="135px"),list(targets=which(names(display)=="Request Date")-1L,width="104px"),
-              list(targets=which(names(display) %in% c("Record ID","Project","Total Price","ERP Requisition","Request Date","Order Date","Needed By","Expected Delivery","Received Date","Quantity","Requester","Order operator"))-1L,className="req-nowrap"))),
+              list(targets=which(names(display) %in% c("Record ID","Project","Total Price","ERP Requisition","Request Date","Order Date","Needed By","Expected Delivery","Received Date","Quantity","Requester","Order Operator"))-1L,className="req-nowrap"))),
             scrollY = "clamp(240px, calc(100vh - 300px), 900px)", scrollCollapse = TRUE, autoWidth = FALSE, dom = "ti",
             drawCallback = DT::JS(requisition_table_draw_js)))
       }, error = function(e) {

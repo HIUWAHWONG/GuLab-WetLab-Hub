@@ -1,5 +1,10 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.15.1 (2026-12-28)
+- Requisitions table: the operator column now reads the stored Order Operator field (the same one as the Edit request dropdown), header "Order Operator", login suffix removed, "\u2014" when empty; it no longer shows the unrelated Request Operator value.
+- The "Merged: N reqs" badge shows only for 2 or more requests and sits at the right of the second line, so the Supplier stays visible.
+- Modal bodies scroll (max-height 78vh) so the bottom date and delivery fields of Edit request / New lab request are reachable.
+
 ## v1.15.0 (2026-12-28)
 - Requisitions table rebuilt as six two-line columns: Item & Supplier | Requester & Date | Total & Project (right aligned) | Status | ERP & PO Tracking | Priority (about 940 px in total). No field was removed: Supplier, Request Date, Quantity and Project are shown on the second line of the stacked cells, and More > Columns still lets you show every raw column on its own (a second line is not repeated once its raw column is shown).
 - Fixed table layout (`table-layout: fixed`), no wrapping or vertical letters, fixed 50 px rows; below 1100 px the table container scrolls sideways instead of squeezing columns. The ERP second line (`0/1 received`, ETA) is no longer clipped; "Awaiting ERP" is soft violet.
