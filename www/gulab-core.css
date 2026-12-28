@@ -3522,3 +3522,52 @@ html body .req-main-table table.dataTable td:is(.req-desc, .req-vendor):not(#_):
 html body .req-main-table .req-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
   max-width: min(185px, 100%); white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
 html body .req-main-table table.dataTable td:has(select.req-inline-priority, select.req-inline-status, .req-priority-tag):not(#_):not(#_) { text-overflow: clip; }
+
+/* ===== v1.15.0 Requisitions: six stacked two-line columns, fixed layout, fixed row height ===== */
+html body .req-main-table table.dataTable:not(#_):not(#_) { table-layout: fixed; width: 100% !important; min-width: 940px; }
+html body .req-main-table :is(.dataTables_scrollHead, .dataTables_scrollBody):not(#_) { overflow-x: auto; }
+html body .req-main-table table.dataTable :is(th, td):not(#_):not(#_), html body .req-main-table table.dataTable :is(th, td) *:not(#_):not(#_) {
+  word-break: normal !important; overflow-wrap: normal !important; white-space: nowrap !important; }
+html body .req-main-table table.dataTable tbody td:not(#_):not(#_) { padding: 8px 10px !important; height: 50px !important; vertical-align: middle !important; max-width: none !important;
+  overflow: hidden; text-overflow: ellipsis; }
+html body .req-main-table table.dataTable tbody td.req-status-cell:not(#_):not(#_), html body .req-main-table table.dataTable tbody td.req-prio-cell:not(#_):not(#_) { padding-left: 6px !important; padding-right: 6px !important; }
+html body .req-main-table table.dataTable tbody td.req-status-cell select:not(#_):not(#_):not(#_) { min-width: 133px !important; width: 100% !important; }
+html body .req-main-table table.dataTable tbody td.req-prio-cell :is(select, .req-priority-tag):not(#_):not(#_):not(#_) { min-width: 0 !important; width: 100% !important; }
+html body .req-main-table table.dataTable td.req-total-cell:not(#_):not(#_), html body .req-main-table table.dataTable th.req-total-cell:not(#_):not(#_) { text-align: right; }
+/* stacked cell: bold primary line + 11.5px muted secondary line */
+html body .req-main-table .req-stack-main:not(#_) { display: block; overflow: hidden; text-overflow: ellipsis; font-weight: 600; color: #0F172A; line-height: 1.35; max-width: 100%; }
+html body .req-main-table .req-stack-sub:not(#_) { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 11.5px; font-weight: 400; color: #64748B; line-height: 1.4; max-width: 100%; }
+html body .req-main-table .req-stack-sub.is-mono:not(#_) { font-family: var(--lims-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace); }
+html body .req-main-table td.req-stacked > .req-clamp:not(#_) { display: none; }
+html body .req-main-table td.req-desc.req-stacked { position: relative; }
+html body .req-main-table td.req-stacked .req-mg-badge:not(#_) { position: absolute; right: 6px; top: 8px; }
+html body .req-main-table td.req-stacked .req-sub-chips:not(#_) { display: none; }
+html body .req-main-table td.req-stacked:hover .req-sub-chips:not(#_) { display: flex; position: absolute; left: 10px; top: 100%; z-index: 5; background: #fff; border: 1px solid #E2E8F0; border-radius: 6px; padding: 4px 6px; }
+/* ERP & PO cell: second line fully visible */
+html body .req-main-table td.req-erp-cell:not(#_):not(#_) { overflow: visible; }
+html body .req-main-table td.req-erp-cell .erp-main:not(#_) { display: flex; align-items: center; gap: 6px; }
+html body .req-main-table td.req-erp-linked .req-erp-sub:not(#_) { display: block; margin-top: 1px; font-size: 11.5px; line-height: 1.4; overflow: visible; color: #64748B; }
+html body .req-main-table td.req-erp-none .erp-pill.is-wait:not(#_) { color: #6D28D9; border-left-color: #8B5CF6; background: #FAF8FF; }
+/* top bar: filter chips + funding capsules share the first row */
+html body #main_page .req-p4-bar1:not(#_) { flex-wrap: nowrap !important; }
+html body #main_page .req-p4-bar1 > :not(#_) { min-width: 0; }
+html body #main_page .req-p4-bar1 .req-budgets:not(#_) { flex: 0 0 auto; flex-wrap: nowrap; margin-left: auto; }
+/* narrow viewports: the table container scrolls sideways, columns are never squeezed */
+html body .req-main-table .dataTables_wrapper:not(#_) { overflow-x: auto; }
+/* sidebar: never clipped at the left edge */
+html body .app-shell:not(#_) { margin-left: 0 !important; overflow-x: hidden; }
+html body .app-sidebar:not(#_) { flex-shrink: 0; margin-left: 0 !important; }
+html body #main_page:not(#_) { margin-left: 0 !important; }
+/* compact chips + capsules so both share row 1 at laptop widths */
+html body #main_page .req-p4-bar1:not(#_) { gap: 6px; }
+html body #main_page .req-p4-bar1 .req-chip:not(#_) { padding-left: 9px; padding-right: 9px; } html body #main_page .req-p4-bar1 .req-chips:not(#_) { gap: 6px; flex-wrap: nowrap; }
+html body #main_page .req-p4-bar1 .req-budgets:not(#_) { gap: 6px; }
+html body #main_page .req-p4-bar1 .req-budget.req-budget-bar:not(#_) { padding: 3px 8px 4px 8px; }
+html body #main_page .req-p4-bar1 .req-budget-txt:not(#_) { font-size: 11px; }
+html body #main_page .req-p4-bar1 .req-chip:not(#_) { white-space: nowrap; flex: 0 0 auto; }
+html body #main_page .req-p4-bar1 .req-budgets:not(#_) { flex: 0 1 auto; min-width: 0; }
+html body #main_page .req-p4-bar1 .req-budget.req-budget-bar:not(#_) { min-width: 0; flex: 0 1 auto; max-width: 100%; }
+html body #main_page .req-p4-bar1 .req-budget-txt:not(#_) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html body #main_page .req-p4-bar1 > .shiny-html-output:not(#_) { min-width: 0; flex: 0 0 auto; }
+html body #main_page .req-p4-bar1 > .shiny-html-output:last-child:not(#_) { flex: 0 1 auto; margin-left: auto; overflow: hidden; }
+html body #main_page .req-p4-bar1 .req-budgets:not(#_) { display: flex; max-width: 100%; }

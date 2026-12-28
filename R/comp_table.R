@@ -223,7 +223,7 @@ requisition_display <- function(df, store = NULL) {
   erp_unit <- as.character(df[["ERP Business Unit"]]);erp_unit[is.na(erp_unit)] <- ""
   display[["ERP Requisition"]] <- ifelse(nzchar(trimws(erp_id)),paste0(ifelse(nzchar(trimws(erp_unit)),paste0(erp_unit,"/"),""),erp_id),"")
   display[["ERP Order"]] <- requisition_erp_link_text(df)
-  priority <- c("Record ID","Item Description","Project","Total Price","Status","ERP Order","Priority","ERP Requisition","PO Number","Request Date","Order Date","Quantity","Requester","Order operator")
+  priority <- c("Record ID","Item Description","Requester","Total Price","Status","ERP Order","Priority","Project","ERP Requisition","PO Number","Request Date","Order Date","Quantity","Order operator")
   display <- display[,c(intersect(priority,names(display)),setdiff(names(display),priority)),drop=FALSE]
   for(nm in intersect(c("Request Date","Order Date","Needed By","Expected Delivery","Received Date"),names(display))) {
     dates <- funding_parse_dates(display[[nm]]);good <- !is.na(dates)
@@ -233,7 +233,34 @@ requisition_display <- function(df, store = NULL) {
   display
 }
 
-requisition_default_columns <- function(columns) intersect(columns,c("Item Description","Project","Total Price","Status","ERP Order","Priority","Request Date","Supplier / Vendor","Quantity","Requester"))
+# v1.15.0: default view = six stacked columns (Item & Supplier | Requester & Date | Total & Project | Status | ERP & PO | Priority).
+# The other business fields stay in the data (More > Columns) and feed the second line of the stacked cells while they are hidden.
+requisition_default_columns <- function(columns) intersect(columns,c("Item Description","Requester","Total Price","Status","ERP Order","Priority"))
+
+# Stacked two-line cells for the six-column view. A second line is only drawn while its source column is hidden,
+# so ticking a raw column in More > Columns shows that column on its own without duplicating it.
+requisition_stack_callback <- function(display) {
+  idx <- function(nm) { k <- match(nm, names(display)); if (is.na(k)) -1L else k - 1L }
+  cols <- list(item=idx("Item Description"), vendor=idx("Supplier / Vendor"), req=idx("Requester"), date=idx("Request Date"), total=idx("Total Price"),
+    qty=idx("Quantity"), proj=idx("Project"), erp=idx("ERP Order"), prio=idx("Priority"), status=idx("Status"))
+  paste0("var stk=", jsonlite::toJSON(cols, auto_unbox=TRUE), ";",
+    "function stkVis(c){return c>=0&&table.column(c).visible();}",
+    "function stkVal(d,c){var x=c<0?'':d[c];return x==null?'':String(x).trim();}",
+    "function stkCell(td,mainHtml,mainTxt,subTxt,mono){var $t=$(td);$t.addClass('req-stacked');",
+    "if(!$t.children('.req-stack-main').length){$t.children('.req-clamp').contents().appendTo($t);$t.children('.req-clamp').remove();$t.contents().filter(function(){return this.nodeType===3;}).remove();",
+    "$t.prepend($('<div class=\"req-stack-main\"></div>'));}",
+    "var m=$t.children('.req-stack-main');if(m.attr('data-k')!==mainTxt){mainHtml(m.empty());m.attr('data-k',mainTxt).attr('title',mainTxt);}",
+    "var s=$t.children('.req-stack-sub');if(subTxt===null){s.remove();return;}if(!s.length)s=$('<div class=\"req-stack-sub\"></div>').insertAfter(m);s.toggleClass('is-mono',!!mono).text(subTxt||'\u00a0').attr('title',subTxt||'');}",
+    "var stkNames={item:'Item & Supplier',req:'Requester & Date',total:'Total & Project',erp:'ERP & PO Tracking'};",
+    "function stkHeads(){Object.keys(stkNames).forEach(function(k){var c=stk[k];if(c>=0&&table.column(c).visible()){var h=$(table.column(c).header());h.contents().filter(function(){return this.nodeType===3;}).remove();if(!h.children('.req-head-txt').length)h.prepend('<span class=\"req-head-txt\"></span>');h.children('.req-head-txt').text(stkNames[k]);}});}",
+    "function stkRun(){table.rows({page:'current'}).every(function(){var d=this.data(),r=this.index();",
+    "if(stkVis(stk.item)){var vend=stkVis(stk.vendor)?null:stkVal(d,stk.vendor);var it=stkVal(d,stk.item);stkCell(table.cell(r,stk.item).node(),function(m){m.text(it);},it,vend);}",
+    "if(stkVis(stk.req)){var dt=stkVis(stk.date)?null:stkVal(d,stk.date).substr(0,10);var rq=stkVal(d,stk.req),rs=rq.replace(/\\s*\\([^)]*\\)\\s*$/,'')||rq;stkCell(table.cell(r,stk.req).node(),function(m){m.text(rs);},rq,dt,true);}",
+    "if(stkVis(stk.total)){var parts=[];if(!stkVis(stk.qty)&&stkVal(d,stk.qty))parts.push('Qty: '+stkVal(d,stk.qty));if(!stkVis(stk.proj)&&stkVal(d,stk.proj)&&stkVal(d,stk.proj)!=='Unassigned')parts.push(stkVal(d,stk.proj));",
+    "var tp=stkVal(d,stk.total);var both=stkVis(stk.qty)&&stkVis(stk.proj);stkCell(table.cell(r,stk.total).node(),function(m){m.append($('<b></b>').text(tp));},tp,both?null:parts.join(' \u00b7 '));}",
+    "});stkHeads();}",
+    "table.off('draw.reqStack').on('draw.reqStack',stkRun);stkRun();setTimeout(stkRun,300);")
+}
 
 requisition_column_rules <- function(display,selected=NULL) {
   columns<-names(display);visible<-if(is.null(selected))requisition_default_columns(columns)else unique(c("Item Description",as.character(selected)))
