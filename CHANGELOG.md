@@ -1,5 +1,9 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.14.0 (2026-12-28)
+- Idle-time warm-up after sign-in: once the first screen is ready, the data tables are read and the Inventory, Requisitions, LN2 and Physical count pages are started one at a time in the background, so the first visit to them no longer waits.
+- Switches: `GULAB_PRELOAD_DATA=0` turns off the table preload, `GULAB_PREWARM_MODULES=0` turns off the page warm-up.
+
 ## v1.13.0 (2026-12-28)
 - Faster sign-in: the first sign-in after a restart took about 9.7 s on the sandbox (7.8 s inside the session itself); it now takes about 2.1 s, and later sign-ins are as fast.
 - Cause found with the new profiler: R compiled every observer/render closure of each new session on the spot (about 5 s), and all 15+ page modules started at sign-in. Page modules now start the first time their page is opened, and the compiler is paused until the first screen is sent (`R/startup_tuning.R`; `GULAB_JIT_PAUSE=0` turns the pause off).
