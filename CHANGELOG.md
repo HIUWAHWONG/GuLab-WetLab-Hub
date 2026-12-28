@@ -1,5 +1,12 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.12.0 (2026-12-28)
+- New "precision instrument" theme: cool grey canvas, white cards with 1px slate borders (6px), 5px controls and badges, deep cobalt primary buttons, white secondary buttons.
+- Requisitions: Status and Priority are white nameplates with a status-colour left bar (no pastel fills); Priority is wide enough for "Medium" and Status for the longest value.
+- ERP order, PO and project numbers use a monospace face; PO numbers are slate nameplates.
+- Supplier / Vendor and Item Description show at most two lines (full text on hover).
+- Budget plates: white with a left status bar; amber from 80% and red from 90% (was 70% and above 90%).
+
 ## v1.11.7 (2026-12-28)
 - New optional HTTPS companion `tools\https_bridge.ps1`: listens on port 443 with a self-signed certificate (auto-created in `certs\` for the PC name, its FQDN e.g. coh32167.coh.org, and localhost) and pipes everything (paths, query strings, WebSockets) to http://127.0.0.1:80. Fixes Edge/Chrome auto-upgrading `http://coh32167/xook/` to https and getting "connection refused". `run_server.R` and port 80 are unchanged; plain http keeps working. Needs only Windows PowerShell 5.1 (no downloads). Browsers show a one-time certificate warning (or import `certs\gulab_https.cer`).
 - `GuLab_Watchdog.bat` starts the bridge whenever 443 is not listening (set `GULAB_HTTPS=0` to disable). Admin > Repair now also checks the certificate, the firewall rule (created when run as Administrator, otherwise just reported) and port 443. Log: `logs\https_bridge.log`.
