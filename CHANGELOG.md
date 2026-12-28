@@ -1,5 +1,12 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.15.0 (2026-12-28)
+- Requisitions table rebuilt as six two-line columns: Item & Supplier | Requester & Date | Total & Project (right aligned) | Status | ERP & PO Tracking | Priority (about 940 px in total). No field was removed: Supplier, Request Date, Quantity and Project are shown on the second line of the stacked cells, and More > Columns still lets you show every raw column on its own (a second line is not repeated once its raw column is shown).
+- Fixed table layout (`table-layout: fixed`), no wrapping or vertical letters, fixed 50 px rows; below 1100 px the table container scrolls sideways instead of squeezing columns. The ERP second line (`0/1 received`, ETA) is no longer clipped; "Awaiting ERP" is soft violet.
+- Requester shows the full name on one line (login suffix only in the hover text).
+- Top bar: status chips and the two funding capsules share row 1 (capsules shorten to whole dollars); the sidebar can no longer be clipped at the left edge.
+- Tests: SELF_TEST parse check and PHASE4_TEST pass; page checked in a browser at 1366 and 1000 px (V160/V1100/SELF_TEST data checks need real cell-line files and fail on main in the sandbox too).
+
 ## v1.14.0 (2026-12-28)
 - Idle-time warm-up after sign-in: once the first screen is ready, the data tables are read and the Inventory, Requisitions, LN2 and Physical count pages are started one at a time in the background, so the first visit to them no longer waits.
 - Switches: `GULAB_PRELOAD_DATA=0` turns off the table preload, `GULAB_PREWARM_MODULES=0` turns off the page warm-up.

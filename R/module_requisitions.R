@@ -141,7 +141,7 @@ requisition_progress_fields <- c(originator="Requisition Originator",erp="ERP Re
 # Table draw hook: two-line clamp with full-text hover for long cells, and a nameplate around PO numbers. Safe to run on every redraw.
 requisition_table_draw_js <- paste(
   "function(){ var body=$(this.api().table().body());",
-  "body.find('td.req-desc,td.req-vendor').each(function(){var td=$(this);if(!td.children('.req-clamp').length){var keep=td.children('.req-sub-chips,.req-mg-badge');keep.detach();td.wrapInner('<div class=\"req-clamp\"></div>').append(keep);}var box=td.children('.req-clamp');box.attr('title',box.text());});",
+  "body.find('td.req-desc:not(.req-stacked),td.req-vendor').each(function(){var td=$(this);if(!td.children('.req-clamp').length){var keep=td.children('.req-sub-chips,.req-mg-badge');keep.detach();td.wrapInner('<div class=\"req-clamp\"></div>').append(keep);}var box=td.children('.req-clamp');box.attr('title',box.text());});",
   "body.find('td.req-po').each(function(){var td=$(this);if(!td.children('.req-po-tag').length&&$.trim(td.text())){td.wrapInner('<span class=\"req-po-tag\"></span>');}});",
   "}")
 
@@ -321,7 +321,7 @@ requisitions_module_server <- function(id, store) {
         lvl <- if (pct >= .9) "red" else if (pct >= .8) "amber" else "blue"
         span(class = paste("req-budget req-budget-bar", paste0("lvl-", lvl), if (pct >= 1) "is-over" else if (pct >= .8) "is-high"), style = sprintf("--pct:%d%%", as.integer(min(100, max(0, round(100 * pct))))), title = paste(act$Period[i], "- fulfilled + pending, canceled excluded"),
           span(class = "req-budget-fill"),
-          span(class = "req-budget-txt", paste0(act[["Project ID"]][i], ": ", currency_text(act[["Used / committed"]][i]), " / ", currency_text(act[["Cycle Limit"]][i]), " (", as.integer(round(100 * pct)), "%)"))) }))
+          span(class = "req-budget-txt", paste0(act[["Project ID"]][i], ": ", sub("\\.00$", "", currency_text(act[["Used / committed"]][i])), " / ", sub("\\.00$", "", currency_text(act[["Cycle Limit"]][i])), " (", as.integer(round(100 * pct)), "%)"))) }))
     })
     # Received orders that are not in inventory yet: a light banner above the table (admins with inventory rights only).
     output$stock_banner <- renderUI({
@@ -363,15 +363,15 @@ requisitions_module_server <- function(id, store) {
         multi_pick <- identical(p4_stage(), "req_pool") && requisition_is_admin(store)  # v1.7.0: checkbox selection only in the Requests pool
         stage <- "build table"
         DT::datatable(display, rownames = FALSE, selection = if (multi_pick) list(mode = "multiple", target = "row") else "single", escape = TRUE, class = "stripe hover",
-          callback = DT::JS(paste0(as.character(funding_inline_callback(df, display, store, ns)),requisition_priority_callback(df,display,store,ns),task_status_callback(display),requisition_inline_admin_callback(df,display,store,ns),requisition_status_flag_callback(df,display),requisition_erp_cell_callback(display),requisition_merge_badge_callback(df_all(),display,store,ns("drawer_jump_id"),link_ok = identical(p4_stage(), "erp_orders") && requisition_is_admin(store)))),
+          callback = DT::JS(paste0(as.character(funding_inline_callback(df, display, store, ns)),requisition_priority_callback(df,display,store,ns),task_status_callback(display),requisition_inline_admin_callback(df,display,store,ns),requisition_status_flag_callback(df,display),requisition_erp_cell_callback(display),requisition_stack_callback(display),requisition_merge_badge_callback(df_all(),display,store,ns("drawer_jump_id"),link_ok = identical(p4_stage(), "erp_orders") && requisition_is_admin(store)))),
           options = list(order=list(),paging = FALSE, lengthChange = FALSE, info = TRUE, scrollX = TRUE,
             columnDefs = c(requisition_column_rules(display,input$visible_columns),list(
-              list(targets=which(names(display)=="Item Description")-1L,width="176px",className="req-desc"),
+              list(targets=which(names(display)=="Item Description")-1L,width="260px",className="req-desc"),
               list(targets=which(names(display)=="Supplier / Vendor")-1L,width="160px",className="req-vendor"),
-              list(targets=which(names(display)=="Project")-1L,width="76px",className="req-project"),list(targets=which(names(display)=="PO Number")-1L,className="req-po"),list(targets=which(names(display)=="Total Price")-1L,width="86px"),
-              list(targets=which(names(display)=="Status")-1L,width="204px",className="req-status-cell"),list(targets=which(names(display)=="Priority")-1L,width="150px"),
-              list(targets=which(names(display)=="ERP Requisition")-1L,width="140px"),list(targets=which(names(display)=="ERP Order")-1L,width="164px",className="req-erp-cell"),list(targets=which(names(display)=="Quantity")-1L,width="62px"),
-              list(targets=which(names(display)=="Requester")-1L,width="104px"),list(targets=which(names(display)=="Request Date")-1L,width="104px"),
+              list(targets=which(names(display)=="Project")-1L,width="76px",className="req-project"),list(targets=which(names(display)=="PO Number")-1L,className="req-po"),list(targets=which(names(display)=="Total Price")-1L,width="115px",className="req-total-cell"),
+              list(targets=which(names(display)=="Status")-1L,width="145px",className="req-status-cell"),list(targets=which(names(display)=="Priority")-1L,width="105px",className="req-prio-cell"),
+              list(targets=which(names(display)=="ERP Requisition")-1L,width="140px"),list(targets=which(names(display)=="ERP Order")-1L,width="190px",className="req-erp-cell"),list(targets=which(names(display)=="Quantity")-1L,width="62px"),
+              list(targets=which(names(display)=="Requester")-1L,width="135px"),list(targets=which(names(display)=="Request Date")-1L,width="104px"),
               list(targets=which(names(display) %in% c("Record ID","Project","Total Price","ERP Requisition","Request Date","Order Date","Needed By","Expected Delivery","Received Date","Quantity","Requester","Order operator"))-1L,className="req-nowrap"))),
             scrollY = "clamp(240px, calc(100vh - 300px), 900px)", scrollCollapse = TRUE, autoWidth = FALSE, dom = "ti",
             drawCallback = DT::JS(requisition_table_draw_js)))
