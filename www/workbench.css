@@ -1,0 +1,12 @@
+/* v1.17.0: sticky preview column + tidy strip cards for Xook two-column workbenches (injected by the /xook mount). */
+@media (min-width:900px){
+  .gl-sticky-col{position:sticky!important;top:20px;align-self:start!important;max-height:calc(100vh - 40px);overflow-y:auto;box-sizing:border-box}
+}
+.gl-strip-row{display:flex!important;flex-wrap:nowrap;gap:8px;width:100%;margin-top:10px}
+.gl-strip-row>button,.gl-strip-row>.btn{flex:1 1 0;width:auto;min-width:0;white-space:nowrap}
+.gl-btn-remove{background:#fff!important;border:1px solid #FCA5A5!important;color:#DC2626!important}
+.gl-btn-remove:hover{background:#FEF2F2!important}
+.gl-align-end{align-items:end!important}
+.gl-align-end input,.gl-align-end textarea{box-sizing:border-box;width:100%;min-width:0}
+.gl-wide-field{grid-column:1/-1!important;flex:1 1 100%!important;width:100%!important;min-width:0}
+.gl-wide-field input,.gl-wide-field textarea{box-sizing:border-box;width:100%;min-width:0;text-overflow:clip}

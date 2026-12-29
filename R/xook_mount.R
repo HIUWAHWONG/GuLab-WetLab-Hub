@@ -55,14 +55,13 @@ xook_inject_home_tweaks <- function(body) {
 # v1.16.0: adds the shared dropzone CSS/JS to served Xook pages (response only; the Xook folder itself is never changed).
 xook_inject_dropzone <- function(body) {
   root <- if (exists("APP_ROOT", inherits = TRUE)) get("APP_ROOT", inherits = TRUE) else "."
-  fc <- file.path(root, "www", "dropzone.css"); fj <- file.path(root, "www", "dropzone.js")
-  if (!file.exists(fc) || !file.exists(fj)) return(body)
+  fl <- file.path(root, "www", c("dropzone.css", "dropzone.js", "workbench.css", "workbench.js"))
+  if (!all(file.exists(fl))) return(body)
   tryCatch({
     html <- rawToChar(body); Encoding(html) <- "UTF-8"
     if (grepl("gl-dz", html, fixed = TRUE)) return(body)
-    css <- paste(readLines(fc, warn = FALSE, encoding = "UTF-8"), collapse = "\n")
-    js <- paste(readLines(fj, warn = FALSE, encoding = "UTF-8"), collapse = "\n")
-    add <- paste0("<style>", css, "</style><script>", js, "</script>")
+    rd <- function(f) paste(readLines(f, warn = FALSE, encoding = "UTF-8"), collapse = "\n")
+    add <- paste0("<style>", rd(fl[1]), "\n", rd(fl[3]), "</style><script>", rd(fl[2]), "</script><script>", rd(fl[4]), "</script>")
     html <- if (grepl("</body>", html, fixed = TRUE)) sub("</body>", paste0(gsub("\\", "\\\\", add), "</body>"), html, fixed = FALSE) else paste0(html, add)
     charToRaw(enc2utf8(html))
   }, error = function(e) body)
