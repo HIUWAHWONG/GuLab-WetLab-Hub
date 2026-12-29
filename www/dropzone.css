@@ -1,0 +1,27 @@
+/* v1.16.0: one minimal dropzone for every file input (Wet Hub + Xook pages). */
+.gl-dz{display:flex;flex-direction:column;align-items:center;gap:6px;box-sizing:border-box;width:100%;max-width:100%;margin:0 0 14px;padding:18px 14px;text-align:center;
+  border:1.5px dashed #CBD5E1;border-radius:12px;background:#fff;color:#64748B;font-size:12px;line-height:1.4;transition:border-color .15s,background .15s}
+.gl-dz.is-over{border-color:#2563EB;border-style:solid;background:#EFF6FF}
+.gl-dz svg{width:26px;height:26px;stroke:#94A3B8;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.gl-dz.is-over svg{stroke:#2563EB}
+.gl-dz-title{font-size:13px;font-weight:600;color:#0F172A}
+.gl-dz-btn{appearance:none;cursor:pointer;margin-top:2px;padding:7px 18px;border:0;border-radius:8px;background:#2563EB;color:#fff;font:600 13px/1.2 inherit}
+.gl-dz-btn:hover{background:#1D4ED8}
+.gl-dz-note{font-size:11px;color:#94A3B8}
+.gl-dz-files{font-size:12px;color:#0F172A;word-break:break-all}
+.gl-dz-files:empty{display:none}
+.gl-dz-src{display:none!important}
+/* Xook blot composer: quiet secondary demo button, red outline for Clear all, header never overflows its card */
+.gl-btn-secondary{background:#fff!important;border:1px solid #BFDBFE!important;color:#2563EB!important}
+.gl-btn-secondary:hover{background:#EFF6FF!important}
+.gl-btn-danger{background:#fff!important;border:1px solid #FCA5A5!important;color:#DC2626!important}
+.gl-btn-danger:hover{background:#FEF2F2!important}
+.fig-actions.gl-split{display:flex;justify-content:space-between;gap:8px;margin-bottom:14px}
+.fig-actions.gl-split>*{flex:1 1 0}
+.fig-side,.fig-side>.card,.fig-side>.card>*{box-sizing:border-box;max-width:100%;min-width:0}
+.fig-side>.card>:first-child,.fig-side .card-title,.fig-side .card-head,.fig-side .card-header{width:100%;box-sizing:border-box;overflow:hidden}
+.fig-side>.card{overflow:hidden}
+.backup-import-row .gl-dz{flex:1;margin:0}
+/* the empty "INPUTS" shell (title only) that the figure tools leave above their real controls */
+section.card.inputs{width:100%;box-sizing:border-box;overflow:hidden;max-width:100%}
+section.card.inputs:has(>.card-title:only-child){display:none}

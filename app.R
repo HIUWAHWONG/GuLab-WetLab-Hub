@@ -312,6 +312,8 @@ ui <- fluidPage(
     tags$script(src="live-sync.js?v=1"),
     tags$script(src = "gulab-polish.js?v=1", defer = NA),
     tags$script(src = "phase3.js?v=1", defer = NA),
+    tags$link(rel = "stylesheet", href = paste0("dropzone.css?v=", tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0"))),
+    tags$script(src = paste0("dropzone.js?v=", tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0")), defer = NA),
     tags$link(rel = "stylesheet", href = paste0("gulab-core.css?v=", tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0"))),
     tags$script(src = paste0("gulab-core.js?v=", tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0")), defer = NA),
     tags$script(src = paste0("phase4.js?v=", tryCatch(trimws(readLines(file.path(APP_ROOT, "VERSION"), n = 1L, warn = FALSE)), error = function(e) "0")), defer = NA),
