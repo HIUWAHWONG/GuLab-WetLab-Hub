@@ -1,5 +1,10 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.17.0 (2026-12-29)
+- Xook two-column workbenches (Western blot panel composer etc.): the right-hand preview/result column is now sticky (top 20 px, scrolls internally if taller than the window) at 900 px and wider, so it stays in view while the long parameter list on the left is scrolled.
+- Strip cards: Strip name and Ladder markers are bottom-aligned, Ladder markers gets a full-width row so kDa@y coordinates are not cut off, and Move up / Move down / Remove share the full width equally with Remove in a restrained red outline.
+- Added through the /xook mount only (www/workbench.css + workbench.js); Xook files are not modified.
+
 ## v1.16.0 (2026-12-29)
 - Every native "Choose file / No file chosen" input is replaced by one minimal dashed dropzone (upload icon, Select files / Browse images button, drag highlight, "Processed locally in browser"), 14 px above the next field. Applies to Wet Hub pages and, via the /xook mount, to Xook pages (Western blot panel composer, Chromatogram viewer).
 - Western blot panel composer (as served by Wet Hub): Load demo blots becomes a quiet blue-outline button next to a red-outline Clear all; the INPUTS card header can no longer overflow the card.
