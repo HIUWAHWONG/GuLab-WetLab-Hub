@@ -1,5 +1,10 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.17.0 (2026-12-29)
+- Xook home: the category tab bar no longer shows the native horizontal scrollbar or the clipped grey stub at its right end (scrolling by touch/wheel still works). On wide desktop screens (1500 px and up) the page is a little wider and the tabs a little tighter, so All ... Reference tables (20) fit on one row; between 1100 and 1500 px the sidebar leaves less room, so the row can still scroll sideways, without a scrollbar.
+- The text arrows on the Xook home (quick-start cards, "Open tool", the Recipes / Guides / Reference tables tab links) are now 12-14 px line SVG icons.
+- Done by adding `www/xook-home.css/js` to served /xook pages only; nothing inside the Xook folder is changed.
+
 ## v1.15.1 (2026-12-28)
 - Requisitions table: the operator column now reads the stored Order Operator field (the same one as the Edit request dropdown), header "Order Operator", login suffix removed, "\u2014" when empty; it no longer shows the unrelated Request Operator value.
 - The "Merged: N reqs" badge shows only for 2 or more requests and sits at the right of the second line, so the Supplier stays visible.

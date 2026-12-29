@@ -32,7 +32,24 @@ xook_file_response <- function(f, head = FALSE) {
     wasm = "application/wasm", woff2 = "font/woff2", woff = "font/woff", ttf = "font/ttf",
     {m <- tryCatch(mime::guess_type(f), error = function(e) NULL); if (is.null(m) || is.na(m)) "application/octet-stream" else m})
   body <- if (head) raw(0) else readBin(f, "raw", file.info(f)$size)
+  if (!head && ext %in% c("html", "htm")) body <- xook_inject_home_tweaks(body)
   shiny::httpResponse(200, content_type = type, content = body, headers = list("Cache-Control" = "no-cache, must-revalidate"))
+}
+
+# v1.17.0: adds www/xook-home.css/js (tab bar without scrollbar, SVG arrows) to served Xook pages (response only; the Xook folder is never changed).
+xook_inject_home_tweaks <- function(body) {
+  root <- if (exists("APP_ROOT", inherits = TRUE)) get("APP_ROOT", inherits = TRUE) else "."
+  fc <- file.path(root, "www", "xook-home.css"); fj <- file.path(root, "www", "xook-home.js")
+  if (!file.exists(fc) || !file.exists(fj)) return(body)
+  tryCatch({
+    html <- rawToChar(body); Encoding(html) <- "UTF-8"
+    if (grepl("gl-arrow", html, fixed = TRUE)) return(body)
+    css <- paste(readLines(fc, warn = FALSE, encoding = "UTF-8"), collapse = "\n")
+    js <- paste(readLines(fj, warn = FALSE, encoding = "UTF-8"), collapse = "\n")
+    add <- paste0("<style>", css, "</style><script>", js, "</script>")
+    html <- if (grepl("</body>", html, fixed = TRUE)) sub("</body>", paste0(add, "</body>"), html, fixed = TRUE) else paste0(html, add)
+    charToRaw(enc2utf8(html))
+  }, error = function(e) body)
 }
 
 # Returns an httpResponse for /xook*, the harmless service-worker stub, or a root-relative Xook asset; NULL otherwise (Wet Hub continues).

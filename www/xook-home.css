@@ -1,0 +1,17 @@
+/* v1.17.0: Xook home tab bar - no native scrollbar, one row on desktop, thin line arrows. Injected into /xook pages only. */
+.is-home .chips { scrollbar-width: none; -ms-overflow-style: none; }
+.is-home .chips::-webkit-scrollbar { display: none; width: 0; height: 0; }
+@media (min-width: 1100px) {
+  .is-home .chips { gap: 2px; }
+  .is-home .chip { padding-left: 7px; padding-right: 7px; font-size: 13px; }
+}
+@media (min-width: 1500px) {
+  .is-home .page { max-width: 1240px; }
+  .is-home .chips { gap: 12px; }
+  .is-home .chip { font-size: 13.5px; padding-left: 8px; padding-right: 8px; }
+}
+.chip-link::after { content: ""; display: inline-block; width: 12px; height: 12px; margin-left: 5px; vertical-align: -1px; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 11L11 5M6 5h5v5'/%3E%3C/svg%3E") center/contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 11L11 5M6 5h5v5'/%3E%3C/svg%3E") center/contain no-repeat; }
+.gl-arrow { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; margin-left: 4px; }
+.qs-arrow .gl-arrow { margin: 0; }
