@@ -1,5 +1,10 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.16.0 (2026-12-29)
+- Every native "Choose file / No file chosen" input is replaced by one minimal dashed dropzone (upload icon, Select files / Browse images button, drag highlight, "Processed locally in browser"), 14 px above the next field. Applies to Wet Hub pages and, via the /xook mount, to Xook pages (Western blot panel composer, Chromatogram viewer).
+- Western blot panel composer (as served by Wet Hub): Load demo blots becomes a quiet blue-outline button next to a red-outline Clear all; the INPUTS card header can no longer overflow the card.
+- Xook folder files are not modified: the CSS/JS is added to the served HTML only.
+
 ## v1.15.1 (2026-12-28)
 - Requisitions table: the operator column now reads the stored Order Operator field (the same one as the Edit request dropdown), header "Order Operator", login suffix removed, "\u2014" when empty; it no longer shows the unrelated Request Operator value.
 - The "Merged: N reqs" badge shows only for 2 or more requests and sits at the right of the second line, so the Supplier stays visible.
