@@ -1,5 +1,10 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.18.0 (2026-12-29)
+- Xook home: the category tab bar no longer shows the native horizontal scrollbar or the clipped grey stub at its right end (scrolling by touch/wheel still works). On wide desktop screens (1500 px and up) the page is a little wider and the tabs a little tighter, so All ... Reference tables (20) fit on one row; between 1100 and 1500 px the sidebar leaves less room, so the row can still scroll sideways, without a scrollbar.
+- The text arrows on the Xook home (quick-start cards, "Open tool", the Recipes / Guides / Reference tables tab links) are now 12-14 px line SVG icons.
+- Done by adding `www/xook-home.css/js` to served /xook pages only; nothing inside the Xook folder is changed.
+
 ## v1.17.0 (2026-12-29)
 - Xook two-column workbenches (Western blot panel composer etc.): the right-hand preview/result column is now sticky (top 20 px, scrolls internally if taller than the window) at 900 px and wider, so it stays in view while the long parameter list on the left is scrolled.
 - Strip cards: Strip name and Ladder markers are bottom-aligned, Ladder markers gets a full-width row so kDa@y coordinates are not cut off, and Move up / Move down / Remove share the full width equally with Remove in a restrained red outline.
