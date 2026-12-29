@@ -32,7 +32,7 @@ xook_file_response <- function(f, head = FALSE) {
     wasm = "application/wasm", woff2 = "font/woff2", woff = "font/woff", ttf = "font/ttf",
     {m <- tryCatch(mime::guess_type(f), error = function(e) NULL); if (is.null(m) || is.na(m)) "application/octet-stream" else m})
   body <- if (head) raw(0) else readBin(f, "raw", file.info(f)$size)
-  if (!head && ext %in% c("html", "htm")) body <- xook_inject_dropzone(xook_inject_home_tweaks(body))
+  if (!head && ext %in% c("html", "htm")) body <- xook_inject_upset(xook_inject_dropzone(xook_inject_home_tweaks(body)))
   shiny::httpResponse(200, content_type = type, content = body, headers = list("Cache-Control" = "no-cache, must-revalidate"))
 }
 
@@ -63,6 +63,22 @@ xook_inject_dropzone <- function(body) {
     rd <- function(f) paste(readLines(f, warn = FALSE, encoding = "UTF-8"), collapse = "\n")
     add <- paste0("<style>", rd(fl[1]), "\n", rd(fl[3]), "</style><script>", rd(fl[2]), "</script><script>", rd(fl[4]), "</script>")
     html <- if (grepl("</body>", html, fixed = TRUE)) sub("</body>", paste0(gsub("\\", "\\\\", add), "</body>"), html, fixed = FALSE) else paste0(html, add)
+    charToRaw(enc2utf8(html))
+  }, error = function(e) body)
+}
+
+# v1.19.0: adds www/upset-table.css/js (UpSet plot Table / Lists input, padding and result-summary fixes) to served Xook pages (response only).
+xook_inject_upset <- function(body) {
+  root <- if (exists("APP_ROOT", inherits = TRUE)) get("APP_ROOT", inherits = TRUE) else "."
+  fc <- file.path(root, "www", "upset-table.css"); fj <- file.path(root, "www", "upset-table.js")
+  if (!file.exists(fc) || !file.exists(fj)) return(body)
+  tryCatch({
+    html <- rawToChar(body); Encoding(html) <- "UTF-8"
+    if (grepl("gl-ut-seg", html, fixed = TRUE)) return(body)
+    rd <- function(f) paste(readLines(f, warn = FALSE, encoding = "UTF-8"), collapse = "\n")
+    add <- paste0("<style>", rd(fc), "</style><script>", rd(fj), "</script>")
+    pos <- gregexpr("</body>", html, fixed = TRUE)[[1]]
+    html <- if (pos[1] > 0) { k <- pos[length(pos)]; paste0(substr(html, 1, k - 1), add, substr(html, k, nchar(html))) } else paste0(html, add)
     charToRaw(enc2utf8(html))
   }, error = function(e) body)
 }

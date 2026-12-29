@@ -1,0 +1,31 @@
+/* v1.19.0: UpSet plot Table / Lists input and page fixes (injected by the /xook mount). */
+.gl-ut-seg{display:inline-flex;border:1px solid #E5E7EB;border-radius:8px;overflow:hidden;margin-bottom:10px;background:#fff}
+.gl-ut-seg button{border:0;background:#fff;color:#6B7280;font:inherit;font-size:13px;padding:6px 16px;cursor:pointer}
+.gl-ut-seg button+button{border-left:1px solid #E5E7EB}
+.gl-ut-seg button[aria-pressed="true"]{background:#EFF4FF;color:#0a66ff;font-weight:600}
+.gl-up-card.gl-mode-table .upset-head,.gl-up-card.gl-mode-table .upset-acc,.gl-up-card.gl-mode-table .upset-tsv-box{display:none!important}
+.gl-up-card.gl-mode-lists .gl-ut{display:none}
+.gl-ut{display:flex;flex-direction:column;gap:8px;margin-bottom:12px;min-width:0}
+.gl-ut.gl-ut-drop{outline:2px dashed #0a66ff;outline-offset:3px;border-radius:10px}
+.gl-ut-actions{display:flex;flex-wrap:wrap;gap:6px}
+.gl-ut-btn{font-size:13px;padding:5px 10px}
+.gl-ut-scroll{max-height:340px;overflow:auto;border:1px solid #E5E7EB;border-radius:10px;background:#fff}
+.gl-ut-table{border-collapse:separate;border-spacing:0;width:max-content;min-width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+.gl-ut-table th,.gl-ut-table td{border-right:1px solid #EEF0F3;border-bottom:1px solid #EEF0F3;padding:0!important;height:32px;line-height:1;background:#fff;text-transform:none;letter-spacing:0}
+.gl-ut-table thead th{position:sticky;top:0;z-index:2;background:#F9FAFB}
+.gl-ut-table .gl-ut-rn{position:sticky;left:0;z-index:1;width:32px;min-width:32px;text-align:center;color:#9CA3AF;font-weight:400;font-size:11.5px;background:#F9FAFB}
+.gl-ut-table thead .gl-ut-rn{z-index:3}
+.gl-ut-h{position:relative;display:table-cell;min-width:150px}
+.gl-ut-h .gl-ut-dot{position:absolute;left:10px;top:50%;width:9px;height:9px;margin-top:-4.5px;border-radius:50%}
+.gl-ut-table input[type=text]{width:100%!important;min-width:0;box-sizing:border-box;height:32px!important;margin:0!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;font:inherit;font-size:13px;text-align:left!important;padding:0 10px 0 12px!important;color:inherit}
+.gl-ut-table thead input[type=text]{font-weight:600;padding-left:28px!important;padding-right:22px!important}
+.gl-ut-table input[type=text]:focus{outline:2px solid #0a66ff;outline-offset:-2px;background:#fff!important}
+.gl-ut-x{position:absolute;right:3px;top:50%;margin-top:-9px;width:18px;height:18px;line-height:16px;padding:0;border:0;border-radius:4px;background:none;color:#9CA3AF;cursor:pointer;font-size:14px}
+.gl-ut-x:hover{background:#F3F4F6;color:#DC2626}
+.gl-ut-note{margin:0;font-size:12.5px;color:#6B7280}
+.gl-ut-note.gl-ut-warn{color:#B45309}
+/* page fixes: roomier input padding, and the result summary on its own line with the three micro buttons below it */
+body.gl-upset .upset-body input,body.gl-upset .upset-body textarea{padding-left:12px!important}
+body.gl-upset .fig-stage .formula-bar{display:flex!important;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:8px}
+body.gl-upset .fig-stage .formula-bar .formula-text{flex:0 0 100%!important;min-width:0}
+body.gl-upset .fig-stage .formula-bar .formula-copy{flex:none}

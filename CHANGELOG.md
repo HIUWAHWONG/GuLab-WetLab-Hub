@@ -1,5 +1,10 @@
 # Gu Lab Wet Lab Hub changelog
 
+## v1.19.0 (2026-12-29)
+- Xook UpSet plot: the input is now an editable multi-column Table (default) with a Lists switch. Each column is a set (first row = set name, with a colour dot); click any cell to edit, press Ctrl/Cmd+V to paste several columns from Excel (extra columns add sets, up to 8), open or drop a .csv/.tsv/.txt file, and use + Add row, + Add set and Download CSV. Repeated names are counted once and flagged under the table. Lists mode keeps the original accordion, and the two stay in sync both ways.
+- UpSet plot style fixes: the left input boxes have 12 px left padding, and the result summary line (Hypoxia n = 15; ...) sits on its own row with Pin baseline, + Log and Copy grouped underneath.
+- Added through the /xook mount only (www/upset-table.css + upset-table.js); Xook files are not modified.
+
 ## v1.18.0 (2026-12-29)
 - Xook home: the category tab bar no longer shows the native horizontal scrollbar or the clipped grey stub at its right end (scrolling by touch/wheel still works). On wide desktop screens (1500 px and up) the page is a little wider and the tabs a little tighter, so All ... Reference tables (20) fit on one row; between 1100 and 1500 px the sidebar leaves less room, so the row can still scroll sideways, without a scrollbar.
 - The text arrows on the Xook home (quick-start cards, "Open tool", the Recipes / Guides / Reference tables tab links) are now 12-14 px line SVG icons.
